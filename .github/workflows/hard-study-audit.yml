@@ -1,0 +1,102 @@
+
+name: Hard Study - Full Code Audit
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Static Code Analysis
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install audit tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff bandit
+
+      - name: Extract modules archive
+        run: |
+          if [ ! -f "modules.zip" ]; then
+            echo "ERROR: modules.zip was not found"
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/hard-study-modules"
+          unzip -q modules.zip -d "$RUNNER_TEMP/hard-study-modules"
+
+      - name: Check Python syntax
+        run: |
+          python - <<'PY'
+          import pathlib
+          import sys
+
+          roots = [
+              pathlib.Path("."),
+              pathlib.Path(
+                  __import__("os").environ["RUNNER_TEMP"]
+              ) / "hard-study-modules"
+          ]
+
+          excluded = {
+              ".git", ".venv", "venv", "__pycache__"
+          }
+
+          files = []
+
+          for root in roots:
+              for path in root.rglob("*.py"):
+                  if not any(part in excluded for part in path.parts):
+                      files.append(path)
+
+          errors = []
+
+          for path in sorted(set(files)):
+              try:
+                  compile(path.read_bytes(), str(path), "exec")
+              except Exception as exc:
+                  errors.append((path, exc))
+
+          print(f"Python files checked: {len(set(files))}")
+
+          if errors:
+              for path, error in errors:
+                  print(f"ERROR: {path}: {error}")
+              sys.exit(1)
+
+          print("All Python files passed syntax checking.")
+          PY
+
+      - name: Run Ruff analysis
+        continue-on-error: true
+        run: |
+          ruff check \
+            --select E4,E7,E9,F \
+            --output-format github \
+            . "$RUNNER_TEMP/hard-study-modules"
+
+      - name: Run Bandit security analysis
+        continue-on-error: true
+        run: |
+          bandit -r . "$RUNNER_TEMP/hard-study-modules" \
+            -x .git \
+            -f txt
+
+      - name: Audit summary
+        if: always()
+        run: |
+          echo "Hard Study static audit completed."
+          echo "Review the previous steps for reported findings."
