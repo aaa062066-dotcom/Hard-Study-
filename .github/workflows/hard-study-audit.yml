@@ -239,6 +239,111 @@ jobs:
           print("Quiz insert/update compatibility tests passed.")
           PY
 
+      - name: Verify legacy monolith quiz approval compatibility
+        run: |
+          python - <<'PY'
+          import ast
+          import sqlite3
+          from pathlib import Path
+
+          path = Path("Hard_Study_Quiz_1_5_UASE_Bridge_Final.py")
+          source = path.read_text(encoding="utf-8")
+          tree = ast.parse(source, filename=str(path))
+          wanted = {"_quiz_save_question", "_quiz_update_question"}
+          functions = {
+              node.name: node for node in tree.body
+              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+              and node.name in wanted
+          }
+          if functions.keys() != wanted:
+              raise SystemExit("Legacy monolith quiz functions are missing.")
+          code = compile(
+              ast.Module(body=[functions[name] for name in sorted(wanted)], type_ignores=[]),
+              str(path),
+              "exec",
+          )
+
+          def test_schema(legacy):
+              conn = sqlite3.connect(":memory:")
+              legacy_columns = ", question TEXT NOT NULL, quiz_id INTEGER NOT NULL" if legacy else ""
+              conn.execute("""
+                  CREATE TABLE quiz_questions (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      subject TEXT NOT NULL,
+                      file_row_id INTEGER,
+                      question_type TEXT NOT NULL,
+                      question_text TEXT NOT NULL,
+                      explanation TEXT NOT NULL DEFAULT '',
+                      created_by INTEGER NOT NULL,
+                      created_at TEXT NOT NULL,
+                      difficulty TEXT,
+                      source_page INTEGER,
+                      source_evidence TEXT,
+                      generation_source TEXT
+                      %s
+                  )
+              """ % legacy_columns)
+              conn.execute("""
+                  CREATE TABLE quiz_options (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      question_id INTEGER NOT NULL,
+                      option_text TEXT NOT NULL,
+                      is_correct INTEGER NOT NULL
+                  )
+              """)
+              conn.execute("""
+                  CREATE TABLE quiz_accepted_answers (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      question_id INTEGER NOT NULL,
+                      answer_text TEXT NOT NULL
+                  )
+              """)
+              namespace = {
+                  "conn": conn,
+                  "sqlite3": sqlite3,
+                  "_quiz_now": lambda: "2026-12-10 00:00:00",
+                  "_quiz_legacy_required_quiz_id": lambda subject: 41 if legacy else None,
+              }
+              exec(code, namespace)
+              payload = {
+                  "type": "fill",
+                  "question": "Original approved question",
+                  "options": [],
+                  "answers": ["approved answer"],
+                  "explanation": "Test explanation",
+              }
+              conn.execute("BEGIN IMMEDIATE")
+              question_id = namespace["_quiz_save_question"](
+                  "Numerical Analysis", payload, 123, file_row_id=None, commit=False
+              )
+              conn.commit()
+              row = conn.execute(
+                  "SELECT question_text%s FROM quiz_questions WHERE id=?" %
+                  (", question, quiz_id" if legacy else ""),
+                  (question_id,),
+              ).fetchone()
+              if row[0] != payload["question"]:
+                  raise AssertionError("Legacy monolith did not save question_text")
+              if legacy and row[1:] != (payload["question"], 41):
+                  raise AssertionError("Legacy monolith did not fill required legacy columns")
+
+              updated = dict(payload, question="Updated approved question")
+              namespace["_quiz_update_question"](question_id, updated)
+              row = conn.execute(
+                  "SELECT question_text%s FROM quiz_questions WHERE id=?" %
+                  (", question" if legacy else ""),
+                  (question_id,),
+              ).fetchone()
+              if row[0] != updated["question"] or (legacy and row[1] != updated["question"]):
+                  raise AssertionError("Legacy monolith question update failed")
+              conn.close()
+              print("PASS:", "legacy schema" if legacy else "current schema")
+
+          test_schema(False)
+          test_schema(True)
+          print("Legacy monolith approval save/update tests passed.")
+          PY
+
       - name: Test main entrypoint module discovery
         run: |
           python - <<'PY'
