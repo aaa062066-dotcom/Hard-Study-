@@ -38,6 +38,33 @@ jobs:
           mkdir -p "$RUNNER_TEMP/hard-study-modules"
           unzip -q modules.zip -d "$RUNNER_TEMP/hard-study-modules"
 
+      - name: Inspect split module archive
+        run: |
+          python - <<'PY'
+          import ast
+          import pathlib
+          import zipfile
+
+          archive = zipfile.ZipFile("modules.zip")
+          names = [n for n in archive.namelist() if n.endswith(".py")]
+          print("ARCHIVE PYTHON FILES:")
+          for name in names:
+              print(name)
+
+          targets = {"_quiz_save_question", "_quiz_update_question"}
+          for name in names:
+              source = archive.read(name).decode("utf-8")
+              if any(target in source for target in targets):
+                  print(f"\\n===== SOURCE: {name} =====")
+                  lines = source.splitlines()
+                  tree = ast.parse(source)
+                  for node in ast.walk(tree):
+                      if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in targets:
+                          start = max(0, node.lineno - 8)
+                          end = min(len(lines), node.end_lineno + 5)
+                          print("\\n".join(f"{i+1}: {lines[i]}" for i in range(start, end)))
+          PY
+
       - name: Check Python syntax
         run: |
           python - <<'PY'
