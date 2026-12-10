@@ -3087,6 +3087,13 @@ def _quiz_save_question(subject, payload, created_by, file_row_id=None, commit=T
         payload.get("difficulty", "medium"), payload.get("source_page"),
         payload.get("source_evidence", ""), payload.get("generation_source", "manual")
     ]
+    table_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(quiz_questions)")
+    }
+    if "question" in table_columns:
+        columns.append("question")
+        values.append(payload["question"])
+
     legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)
     if legacy_quiz_id is not None:
         columns.append("quiz_id")
@@ -3117,7 +3124,19 @@ def _quiz_save_question(subject, payload, created_by, file_row_id=None, commit=T
 def _quiz_update_question(question_id, payload):
     try:
         conn.execute("BEGIN")
-        conn.execute("UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?", (payload["type"], payload["question"], payload.get("explanation", ""), question_id))
+        table_columns = {
+            row[1] for row in conn.execute("PRAGMA table_info(quiz_questions)")
+        }
+        if "question" in table_columns:
+            conn.execute(
+                "UPDATE quiz_questions SET question_type=?,question_text=?,question=?,explanation=? WHERE id=?",
+                (payload["type"], payload["question"], payload["question"], payload.get("explanation", ""), question_id)
+            )
+        else:
+            conn.execute(
+                "UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?",
+                (payload["type"], payload["question"], payload.get("explanation", ""), question_id)
+            )
         conn.execute("DELETE FROM quiz_options WHERE question_id=?", (question_id,))
         conn.execute("DELETE FROM quiz_accepted_answers WHERE question_id=?", (question_id,))
         for option in payload.get("options", []):
