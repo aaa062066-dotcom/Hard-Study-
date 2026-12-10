@@ -67,15 +67,15 @@ jobs:
       - name: Inspect runtime path dependencies
         run: |
           python - <<'PY'
-          import re
           import zipfile
 
+          needles = ("__file__", "open(", "os.path", "Path(", "chdir(", "sys.path", "uase_telegram_bridge")
           with zipfile.ZipFile("modules.zip") as archive:
               for name in sorted(n for n in archive.namelist() if n.endswith(".py")):
                   source = archive.read(name).decode("utf-8").splitlines()
                   matches = []
                   for number, line in enumerate(source, 1):
-                      if re.search(r"__file__|open\\(|os\\.path|Path\\(|chdir\\(|sys\\.path|uase_telegram_bridge", line):
+                      if any(needle in line for needle in needles):
                           matches.append(f"{number}: {line}")
                   if matches:
                       print(f"\\n--- {name} ---")
