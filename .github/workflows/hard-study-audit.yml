@@ -86,39 +86,43 @@ jobs:
               found = True
               code = data.decode("utf-8")
 
-              old_insert = '''    legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)
-    if legacy_quiz_id is not None:
-'''
-              new_insert = '''    table_columns = {
-        row[1] for row in conn.execute("PRAGMA table_info(quiz_questions)")
-    }
-    if "question" in table_columns:
-        columns.append("question")
-        values.append(payload["question"])
-
-    legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)
-    if legacy_quiz_id is not None:
-'''
+              old_insert = "\n".join([
+                  "    legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)",
+                  "    if legacy_quiz_id is not None:",
+              ])
+              new_insert = "\n".join([
+                  "    table_columns = {",
+                  "        row[1] for row in conn.execute(\"PRAGMA table_info(quiz_questions)\")",
+                  "    }",
+                  "    if \"question\" in table_columns:",
+                  "        columns.append(\"question\")",
+                  "        values.append(payload[\"question\"])",
+                  "",
+                  "    legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)",
+                  "    if legacy_quiz_id is not None:",
+              ])
               if code.count(old_insert) != 1:
                   raise SystemExit("Could not uniquely locate quiz insert compatibility point")
               code = code.replace(old_insert, new_insert, 1)
 
-              old_update = '''        conn.execute("UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?", (payload["type"], payload["question"], payload.get("explanation", ""), question_id))
-'''
-              new_update = '''        table_columns = {
-            row[1] for row in conn.execute("PRAGMA table_info(quiz_questions)")
-        }
-        if "question" in table_columns:
-            conn.execute(
-                "UPDATE quiz_questions SET question_type=?,question_text=?,question=?,explanation=? WHERE id=?",
-                (payload["type"], payload["question"], payload["question"], payload.get("explanation", ""), question_id)
-            )
-        else:
-            conn.execute(
-                "UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?",
-                (payload["type"], payload["question"], payload.get("explanation", ""), question_id)
-            )
-'''
+              old_update = "\n".join([
+                  "        conn.execute(\"UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?\", (payload[\"type\"], payload[\"question\"], payload.get(\"explanation\", \"\"), question_id))",
+              ])
+              new_update = "\n".join([
+                  "        table_columns = {",
+                  "            row[1] for row in conn.execute(\"PRAGMA table_info(quiz_questions)\")",
+                  "        }",
+                  "        if \"question\" in table_columns:",
+                  "            conn.execute(",
+                  "                \"UPDATE quiz_questions SET question_type=?,question_text=?,question=?,explanation=? WHERE id=?\",",
+                  "                (payload[\"type\"], payload[\"question\"], payload[\"question\"], payload.get(\"explanation\", \"\"), question_id)",
+                  "            )",
+                  "        else:",
+                  "            conn.execute(",
+                  "                \"UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?\",",
+                  "                (payload[\"type\"], payload[\"question\"], payload.get(\"explanation\", \"\"), question_id)",
+                  "            )",
+              ])
               if code.count(old_update) != 1:
                   raise SystemExit("Could not uniquely locate quiz update statement")
               code = code.replace(old_update, new_update, 1)
