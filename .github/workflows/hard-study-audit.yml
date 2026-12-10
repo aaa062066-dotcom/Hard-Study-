@@ -82,90 +82,113 @@ jobs:
                       print("\\n".join(matches[:100]))
           PY
 
-      - name: Fix legacy quiz question column compatibility
+      - name: Verify legacy quiz question column compatibility
         run: |
           python - <<'PY'
-          import io
+          import ast
+          import sqlite3
           import zipfile
 
-          archive_path = "modules.zip"
           target = ".fadehost/code/modules/18_quiz_engine_and_handlers.py"
+          with zipfile.ZipFile("modules.zip") as archive:
+              source = archive.read(target).decode("utf-8")
 
-          with zipfile.ZipFile(archive_path, "r") as source:
-              members = [(info, source.read(info.filename)) for info in source.infolist()]
+          tree = ast.parse(source, filename=target)
+          wanted = {"_quiz_save_question", "_quiz_update_question"}
+          functions = {
+              node.name: node
+              for node in tree.body
+              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+              and node.name in wanted
+          }
+          if functions.keys() != wanted:
+              raise SystemExit("Quiz save/update functions were not both found.")
 
-          found = False
-          updated_members = []
-          for info, data in members:
-              if info.filename != target:
-                  updated_members.append((info, data))
-                  continue
+          code = compile(
+              ast.Module(body=[functions[name] for name in sorted(wanted)], type_ignores=[]),
+              target,
+              "exec",
+          )
 
-              found = True
-              code = data.decode("utf-8")
+          def run_case(legacy):
+              conn = sqlite3.connect(":memory:")
+              conn.execute("""
+                  CREATE TABLE quiz_questions (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      subject TEXT NOT NULL,
+                      file_row_id INTEGER,
+                      question_type TEXT NOT NULL,
+                      question_text TEXT NOT NULL,
+                      explanation TEXT NOT NULL DEFAULT '',
+                      created_by INTEGER NOT NULL,
+                      created_at TEXT NOT NULL,
+                      difficulty TEXT,
+                      source_page INTEGER,
+                      source_evidence TEXT,
+                      generation_source TEXT
+                      %s
+                  )
+              """ % (", question TEXT NOT NULL, quiz_id INTEGER NOT NULL" if legacy else ""))
+              conn.execute("""
+                  CREATE TABLE quiz_options (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      question_id INTEGER NOT NULL,
+                      option_text TEXT NOT NULL,
+                      is_correct INTEGER NOT NULL
+                  )
+              """)
+              conn.execute("""
+                  CREATE TABLE quiz_accepted_answers (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      question_id INTEGER NOT NULL,
+                      answer_text TEXT NOT NULL
+                  )
+              """)
 
-              old_insert = "\n".join([
-                  "    legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)",
-                  "    if legacy_quiz_id is not None:",
-              ])
-              new_insert = "\n".join([
-                  "    table_columns = {",
-                  "        row[1] for row in conn.execute(\"PRAGMA table_info(quiz_questions)\")",
-                  "    }",
-                  "    if \"question\" in table_columns:",
-                  "        columns.append(\"question\")",
-                  "        values.append(payload[\"question\"])",
-                  "",
-                  "    legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)",
-                  "    if legacy_quiz_id is not None:",
-              ])
-              if code.count(old_insert) != 1:
-                  raise SystemExit("Could not uniquely locate quiz insert compatibility point")
-              code = code.replace(old_insert, new_insert, 1)
+              namespace = {
+                  "conn": conn,
+                  "_quiz_now": lambda: "2026-12-10 00:00:00",
+                  "_quiz_legacy_required_quiz_id": lambda subject: 41 if legacy else None,
+              }
+              exec(code, namespace)
+              payload = {
+                  "type": "fill",
+                  "question": "Original question",
+                  "options": [],
+                  "answers": ["first answer"],
+                  "explanation": "Initial explanation",
+              }
+              question_id = namespace["_quiz_save_question"](
+                  "Numerical Analysis", payload, 123
+              )
+              row = conn.execute(
+                  "SELECT question_text%s FROM quiz_questions WHERE id=?" %
+                  (", question, quiz_id" if legacy else ""),
+                  (question_id,),
+              ).fetchone()
+              if row[0] != "Original question":
+                  raise AssertionError("Insert did not save question_text")
+              if legacy and row[1:] != ("Original question", 41):
+                  raise AssertionError("Insert did not populate legacy columns")
 
-              old_update = "\n".join([
-                  "        conn.execute(\"UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?\", (payload[\"type\"], payload[\"question\"], payload.get(\"explanation\", \"\"), question_id))",
-              ])
-              new_update = "\n".join([
-                  "        table_columns = {",
-                  "            row[1] for row in conn.execute(\"PRAGMA table_info(quiz_questions)\")",
-                  "        }",
-                  "        if \"question\" in table_columns:",
-                  "            conn.execute(",
-                  "                \"UPDATE quiz_questions SET question_type=?,question_text=?,question=?,explanation=? WHERE id=?\",",
-                  "                (payload[\"type\"], payload[\"question\"], payload[\"question\"], payload.get(\"explanation\", \"\"), question_id)",
-                  "            )",
-                  "        else:",
-                  "            conn.execute(",
-                  "                \"UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?\",",
-                  "                (payload[\"type\"], payload[\"question\"], payload.get(\"explanation\", \"\"), question_id)",
-                  "            )",
-              ])
-              if code.count(old_update) != 1:
-                  raise SystemExit("Could not uniquely locate quiz update statement")
-              code = code.replace(old_update, new_update, 1)
-              compile(code, target, "exec")
-              updated_members.append((info, code.encode("utf-8")))
+              updated = dict(payload, question="Updated question", answers=["second answer"])
+              namespace["_quiz_update_question"](question_id, updated)
+              row = conn.execute(
+                  "SELECT question_text%s FROM quiz_questions WHERE id=?" %
+                  (", question, quiz_id" if legacy else ""),
+                  (question_id,),
+              ).fetchone()
+              if row[0] != "Updated question":
+                  raise AssertionError("Update did not update question_text")
+              if legacy and row[1] != "Updated question":
+                  raise AssertionError("Update did not update legacy question")
+              conn.close()
+              print("PASS:", "legacy schema" if legacy else "current schema")
 
-          if not found:
-              raise SystemExit(f"Target module missing from archive: {target}")
-
-          buffer = io.BytesIO()
-          with zipfile.ZipFile(buffer, "w") as output:
-              for info, data in updated_members:
-                  output.writestr(info, data)
-
-          with open(archive_path, "wb") as output:
-              output.write(buffer.getvalue())
-
-          print("Patched quiz save/update functions for legacy question column.")
+          run_case(False)
+          run_case(True)
+          print("Quiz insert/update compatibility tests passed.")
           PY
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add modules.zip
-          git commit -m "Fix legacy quiz question column compatibility"
-          git push origin HEAD:hard-study-main-entrypoint-fix
 
       - name: Check Python syntax
         run: |
