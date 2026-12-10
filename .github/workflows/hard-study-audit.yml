@@ -64,6 +64,39 @@ jobs:
                   print(f"{index}: {line}")
           PY
 
+      - name: Inspect quiz approval callback flow
+        run: |
+          python - <<'PY'
+          import ast
+          import zipfile
+
+          target = ".fadehost/code/modules/18_quiz_engine_and_handlers.py"
+          with zipfile.ZipFile("modules.zip") as archive:
+              source = archive.read(target).decode("utf-8")
+          lines = source.splitlines()
+          tree = ast.parse(source, filename=target)
+
+          print("QUIZ MODULE FUNCTION INDEX:")
+          for node in tree.body:
+              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                  print(f"{node.lineno}-{node.end_lineno}: {node.name}")
+
+          keywords = ("approve", "approval", "stage", "pending", "save_question",
+                      "update_question", "callback", "selected")
+          selected = []
+          for node in tree.body:
+              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                  name = node.name.lower()
+                  if any(word in name for word in keywords):
+                      selected.append(node)
+
+          print("\nQUIZ APPROVAL RELATED FUNCTION SOURCE:")
+          for node in selected:
+              print(f"\n===== {node.name} ({node.lineno}-{node.end_lineno}) =====")
+              for number in range(node.lineno, node.end_lineno + 1):
+                  print(f"{number}: {lines[number - 1]}")
+          PY
+
       - name: Inspect runtime path dependencies
         run: |
           python - <<'PY'
