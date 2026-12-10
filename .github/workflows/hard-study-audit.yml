@@ -64,6 +64,24 @@ jobs:
                   print(f"{index}: {line}")
           PY
 
+      - name: Inspect runtime path dependencies
+        run: |
+          python - <<'PY'
+          import re
+          import zipfile
+
+          with zipfile.ZipFile("modules.zip") as archive:
+              for name in sorted(n for n in archive.namelist() if n.endswith(".py")):
+                  source = archive.read(name).decode("utf-8").splitlines()
+                  matches = []
+                  for number, line in enumerate(source, 1):
+                      if re.search(r"__file__|open\\(|os\\.path|Path\\(|chdir\\(|sys\\.path|uase_telegram_bridge", line):
+                          matches.append(f"{number}: {line}")
+                  if matches:
+                      print(f"\\n--- {name} ---")
+                      print("\\n".join(matches[:100]))
+          PY
+
       - name: Fix legacy quiz question column compatibility
         run: |
           python - <<'PY'
