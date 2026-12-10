@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   audit:
@@ -63,6 +63,87 @@ jobs:
               for index, line in enumerate(lines[:limit], 1):
                   print(f"{index}: {line}")
           PY
+
+      - name: Fix legacy quiz question column compatibility
+        run: |
+          python - <<'PY'
+          import io
+          import zipfile
+
+          archive_path = "modules.zip"
+          target = ".fadehost/code/modules/18_quiz_engine_and_handlers.py"
+
+          with zipfile.ZipFile(archive_path, "r") as source:
+              members = [(info, source.read(info.filename)) for info in source.infolist()]
+
+          found = False
+          updated_members = []
+          for info, data in members:
+              if info.filename != target:
+                  updated_members.append((info, data))
+                  continue
+
+              found = True
+              code = data.decode("utf-8")
+
+              old_insert = '''    legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)
+    if legacy_quiz_id is not None:
+'''
+              new_insert = '''    table_columns = {
+        row[1] for row in conn.execute("PRAGMA table_info(quiz_questions)")
+    }
+    if "question" in table_columns:
+        columns.append("question")
+        values.append(payload["question"])
+
+    legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)
+    if legacy_quiz_id is not None:
+'''
+              if code.count(old_insert) != 1:
+                  raise SystemExit("Could not uniquely locate quiz insert compatibility point")
+              code = code.replace(old_insert, new_insert, 1)
+
+              old_update = '''        conn.execute("UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?", (payload["type"], payload["question"], payload.get("explanation", ""), question_id))
+'''
+              new_update = '''        table_columns = {
+            row[1] for row in conn.execute("PRAGMA table_info(quiz_questions)")
+        }
+        if "question" in table_columns:
+            conn.execute(
+                "UPDATE quiz_questions SET question_type=?,question_text=?,question=?,explanation=? WHERE id=?",
+                (payload["type"], payload["question"], payload["question"], payload.get("explanation", ""), question_id)
+            )
+        else:
+            conn.execute(
+                "UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?",
+                (payload["type"], payload["question"], payload.get("explanation", ""), question_id)
+            )
+'''
+              if code.count(old_update) != 1:
+                  raise SystemExit("Could not uniquely locate quiz update statement")
+              code = code.replace(old_update, new_update, 1)
+              compile(code, target, "exec")
+              updated_members.append((info, code.encode("utf-8")))
+
+          if not found:
+              raise SystemExit(f"Target module missing from archive: {target}")
+
+          buffer = io.BytesIO()
+          with zipfile.ZipFile(buffer, "w") as output:
+              for info, data in updated_members:
+                  output.writestr(info, data)
+
+          with open(archive_path, "wb") as output:
+              output.write(buffer.getvalue())
+
+          print("Patched quiz save/update functions for legacy question column.")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add modules.zip
+          git commit -m "Fix legacy quiz question column compatibility"
+          git push origin HEAD:hard-study-main-entrypoint-fix
 
       - name: Check Python syntax
         run: |
