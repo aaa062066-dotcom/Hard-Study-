@@ -82,7 +82,8 @@ jobs:
                   print(f"{node.lineno}-{node.end_lineno}: {node.name}")
 
           keywords = ("approve", "approval", "stage", "pending", "save_question",
-                      "update_question", "callback", "selected")
+                      "update_question", "callback", "selected", "import_review",
+                      "handle_pdf_upload", "validate_questions", "create_job_from_chunks")
           selected = []
           for node in tree.body:
               if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -95,6 +96,21 @@ jobs:
               print(f"\n===== {node.name} ({node.lineno}-{node.end_lineno}) =====")
               for number in range(node.lineno, node.end_lineno + 1):
                   print(f"{number}: {lines[number - 1]}")
+
+          print("\nSTAGING TABLE REFERENCES ACROSS ALL MODULES:")
+          with zipfile.ZipFile("modules.zip") as archive:
+              for member in sorted(n for n in archive.namelist() if n.endswith(".py")):
+                  module_lines = archive.read(member).decode("utf-8").splitlines()
+                  hits = [i for i, line in enumerate(module_lines)
+                          if "quiz_import_staging" in line]
+                  if hits:
+                      print(f"\n===== {member} =====")
+                      shown = set()
+                      for hit in hits:
+                          for number in range(max(0, hit - 4), min(len(module_lines), hit + 5)):
+                              if number not in shown:
+                                  print(f"{number + 1}: {module_lines[number]}")
+                                  shown.add(number)
           PY
 
       - name: Inspect runtime path dependencies
