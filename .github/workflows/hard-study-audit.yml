@@ -204,7 +204,7 @@ jobs:
 
           sources = entrypoint.discover_module_sources(pathlib.Path("."))
           names = [name for name, source, origin in sources]
-          expected_count = 19
+          expected_count = 20
           if len(sources) != expected_count:
               raise SystemExit(f"Expected {expected_count} modules, found {len(sources)}")
           if names != sorted(names):
