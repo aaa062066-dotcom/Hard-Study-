@@ -28,6 +28,47 @@ jobs:
           python -m pip install --upgrade pip
           pip install ruff bandit
 
+      - name: Sync reviewed quiz module into the runtime archive
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import os
+
+          archive_path = Path("modules.zip")
+          source_path = Path(".audit-source/18_quiz_engine_and_handlers.py")
+          member = ".fadehost/code/modules/18_quiz_engine_and_handlers.py"
+          if not source_path.is_file():
+              raise SystemExit("Reviewed quiz module source is missing.")
+          source = source_path.read_bytes()
+          temp_path = archive_path.with_suffix(".zip.tmp")
+          replaced = False
+          with ZipFile(archive_path, "r") as original, ZipFile(temp_path, "w") as rebuilt:
+              for info in original.infolist():
+                  data = original.read(info.filename)
+                  if info.filename == member:
+                      data = source
+                      replaced = True
+                  rebuilt.writestr(info, data)
+          if not replaced:
+              temp_path.unlink(missing_ok=True)
+              raise SystemExit(f"Runtime module not found in archive: {member}")
+          os.replace(temp_path, archive_path)
+          with ZipFile(archive_path, "r") as check:
+              if check.read(member) != source:
+                  raise SystemExit("Runtime archive verification failed.")
+          print("Runtime quiz module synchronized and verified.")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add modules.zip
+          if git diff --cached --quiet; then
+            echo "Runtime archive already matches reviewed source."
+          else
+            git commit -m "Sync reviewed quiz compatibility fix into runtime archive"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+
       - name: Extract modules archive
         run: |
           if [ ! -f "modules.zip" ]; then
@@ -261,6 +302,156 @@ jobs:
           run_case(False)
           run_case(True)
           print("Quiz insert/update compatibility tests passed.")
+          PY
+
+      - name: Verify legacy denormalized MCQ schema compatibility
+        run: |
+          python - <<'PY'
+          import ast
+          import json
+          import sqlite3
+          import zipfile
+
+          target = ".fadehost/code/modules/18_quiz_engine_and_handlers.py"
+          with zipfile.ZipFile("modules.zip") as archive:
+              source = archive.read(target).decode("utf-8")
+          tree = ast.parse(source, filename=target)
+          wanted = {
+              "_quiz_question_column_values",
+              "_quiz_save_question",
+              "_quiz_update_question",
+          }
+          functions = {
+              node.name: node for node in tree.body
+              if isinstance(node, ast.FunctionDef) and node.name in wanted
+          }
+          if functions.keys() != wanted:
+              raise SystemExit("Adaptive quiz storage functions are missing.")
+          code = compile(
+              ast.Module(body=[functions[name] for name in (
+                  "_quiz_question_column_values", "_quiz_save_question", "_quiz_update_question"
+              )], type_ignores=[]),
+              target,
+              "exec",
+          )
+
+          def test_schema(legacy):
+              conn = sqlite3.connect(":memory:")
+              legacy_columns = """
+                  , question TEXT NOT NULL
+                  , quiz_id INTEGER NOT NULL
+                  , option1 TEXT NOT NULL
+                  , option2 TEXT NOT NULL
+                  , option3 TEXT NOT NULL
+                  , option4 TEXT NOT NULL
+                  , correct_option TEXT NOT NULL
+                  , correct_answer TEXT NOT NULL
+              """ if legacy else ""
+              conn.execute("""
+                  CREATE TABLE quiz_questions (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      subject TEXT NOT NULL,
+                      file_row_id INTEGER,
+                      question_type TEXT NOT NULL,
+                      question_text TEXT NOT NULL,
+                      explanation TEXT NOT NULL DEFAULT '',
+                      created_by INTEGER NOT NULL,
+                      created_at TEXT NOT NULL,
+                      difficulty TEXT,
+                      source_page INTEGER,
+                      source_evidence TEXT,
+                      generation_source TEXT
+                      %s
+                  )
+              """ % legacy_columns)
+              conn.execute("""
+                  CREATE TABLE quiz_options (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      question_id INTEGER NOT NULL,
+                      option_text TEXT NOT NULL,
+                      is_correct INTEGER NOT NULL
+                  )
+              """)
+              conn.execute("""
+                  CREATE TABLE quiz_accepted_answers (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      question_id INTEGER NOT NULL,
+                      answer_text TEXT NOT NULL
+                  )
+              """)
+              namespace = {
+                  "conn": conn,
+                  "sqlite3": sqlite3,
+                  "json": json,
+                  "re": __import__("re"),
+                  "_quiz_now": lambda: "2026-12-16 00:00:00",
+                  "_quiz_legacy_required_quiz_id": lambda subject: 41 if legacy else None,
+              }
+              exec(code, namespace)
+              payload = {
+                  "type": "mcq",
+                  "question": "Which polarization is used in GPS?",
+                  "options": [
+                      {"text": "Vertical", "correct": False},
+                      {"text": "Horizontal", "correct": False},
+                      {"text": "Circular", "correct": True},
+                      {"text": "Slant", "correct": False},
+                  ],
+                  "answers": [],
+                  "explanation": "Circular polarization is used in GPS.",
+                  "difficulty": "easy",
+                  "source_page": 1,
+                  "source_evidence": "GPS uses circular polarization.",
+                  "generation_source": "pdf",
+              }
+              conn.execute("BEGIN IMMEDIATE")
+              question_id = namespace["_quiz_save_question"](
+                  "Antennas and Waves", payload, 123, file_row_id=7, commit=False
+              )
+              conn.commit()
+              row = conn.execute(
+                  "SELECT question_text%s FROM quiz_questions WHERE id=?" %
+                  (", question, quiz_id, option1, option2, option3, option4, correct_option, correct_answer" if legacy else ""),
+                  (question_id,),
+              ).fetchone()
+              if row[0] != payload["question"]:
+                  raise AssertionError("Question text was not saved.")
+              if legacy and row[1:] != (
+                  payload["question"], 41, "Vertical", "Horizontal", "Circular", "Slant", "C", "Circular"
+              ):
+                  raise AssertionError(f"Legacy MCQ columns mismatch: {row[1:]!r}")
+              stored_options = conn.execute(
+                  "SELECT option_text,is_correct FROM quiz_options WHERE question_id=? ORDER BY id",
+                  (question_id,),
+              ).fetchall()
+              if stored_options != [
+                  ("Vertical", 0), ("Horizontal", 0), ("Circular", 1), ("Slant", 0)
+              ]:
+                  raise AssertionError("Normalized quiz options were not saved.")
+              updated = dict(payload, question="Updated GPS polarization question", options=[
+                  {"text": "Linear", "correct": False},
+                  {"text": "Circular", "correct": True},
+                  {"text": "Random", "correct": False},
+                  {"text": "None", "correct": False},
+              ])
+              namespace["_quiz_update_question"](question_id, updated)
+              row = conn.execute(
+                  "SELECT question_text%s FROM quiz_questions WHERE id=?" %
+                  (", question, option1, option2, option3, option4, correct_option, correct_answer" if legacy else ""),
+                  (question_id,),
+              ).fetchone()
+              if row[0] != updated["question"]:
+                  raise AssertionError("Question update failed.")
+              if legacy and row[1:] != (
+                  updated["question"], "Linear", "Circular", "Random", "None", "B", "Circular"
+              ):
+                  raise AssertionError(f"Legacy update mismatch: {row[1:]!r}")
+              conn.close()
+              print("PASS:", "legacy denormalized schema" if legacy else "current normalized schema")
+
+          test_schema(False)
+          test_schema(True)
+          print("Legacy MCQ option-column compatibility tests passed.")
           PY
 
       - name: Verify legacy monolith quiz approval compatibility
