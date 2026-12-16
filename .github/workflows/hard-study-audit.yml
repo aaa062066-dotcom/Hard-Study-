@@ -200,6 +200,8 @@ jobs:
         run: |
           python - <<'PY'
           import ast
+          import json
+          import re
           import sqlite3
           import zipfile
 
@@ -208,7 +210,7 @@ jobs:
               source = archive.read(target).decode("utf-8")
 
           tree = ast.parse(source, filename=target)
-          wanted = {"_quiz_save_question", "_quiz_update_question"}
+          wanted = {"_quiz_question_column_values", "_quiz_save_question", "_quiz_update_question"}
           functions = {
               node.name: node
               for node in tree.body
@@ -458,13 +460,15 @@ jobs:
         run: |
           python - <<'PY'
           import ast
+          import json
+          import re
           import sqlite3
           from pathlib import Path
 
           path = Path("Hard_Study_Quiz_1_5_UASE_Bridge_Final.py")
           source = path.read_text(encoding="utf-8")
           tree = ast.parse(source, filename=str(path))
-          wanted = {"_quiz_save_question", "_quiz_update_question"}
+          wanted = {"_quiz_question_column_values", "_quiz_save_question", "_quiz_update_question"}
           functions = {
               node.name: node for node in tree.body
               if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
