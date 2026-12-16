@@ -38,6 +38,30 @@ jobs:
           mkdir -p "$RUNNER_TEMP/hard-study-modules"
           unzip -q modules.zip -d "$RUNNER_TEMP/hard-study-modules"
 
+      - name: Export the exact runtime quiz module for source review
+        run: |
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          target = ".fadehost/code/modules/18_quiz_engine_and_handlers.py"
+          with zipfile.ZipFile("modules.zip") as archive:
+              source = archive.read(target).decode("utf-8")
+          output = Path(".audit-source/18_quiz_engine_and_handlers.py")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_text(source, encoding="utf-8")
+          print(f"Exported {target} ({len(source.splitlines())} lines).")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .audit-source/18_quiz_engine_and_handlers.py
+          if git diff --cached --quiet; then
+            echo "No source export changes."
+          else
+            git commit -m "Export runtime quiz module for compatibility review"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+
       - name: Inspect split module structure and quiz database code
         run: |
           python - <<'PY'
