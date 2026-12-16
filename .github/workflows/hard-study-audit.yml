@@ -263,6 +263,9 @@ jobs:
 
               namespace = {
                   "conn": conn,
+                  "sqlite3": sqlite3,
+                  "json": json,
+                  "re": re,
                   "_quiz_now": lambda: "2026-12-10 00:00:00",
                   "_quiz_legacy_required_quiz_id": lambda subject: 41 if legacy else None,
               }
@@ -520,6 +523,8 @@ jobs:
               namespace = {
                   "conn": conn,
                   "sqlite3": sqlite3,
+                  "json": json,
+                  "re": re,
                   "_quiz_now": lambda: "2026-12-10 00:00:00",
                   "_quiz_legacy_required_quiz_id": lambda subject: 41 if legacy else None,
               }
