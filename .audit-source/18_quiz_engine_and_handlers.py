@@ -163,80 +163,160 @@ def _quiz_legacy_required_quiz_id(subject):
     return existing[0] if existing else 1
 
 
-def _quiz_save_question(subject, payload, created_by, file_row_id=None, commit=True):
-    columns = [
-        "subject", "file_row_id", "question_type", "question_text", "explanation",
-        "created_by", "created_at", "difficulty", "source_page",
-        "source_evidence", "generation_source"
-    ]
-    values = [
-        subject, file_row_id, payload["type"], payload["question"],
-        payload.get("explanation", ""), created_by, _quiz_now(),
-        payload.get("difficulty", "medium"), payload.get("source_page"),
-        payload.get("source_evidence", ""), payload.get("generation_source", "manual")
-    ]
-    table_columns = {
-        row[1] for row in conn.execute("PRAGMA table_info(quiz_questions)")
-    }
-    if "question" in table_columns:
-        columns.append("question")
-        values.append(payload["question"])
-
-    legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)
-    if legacy_quiz_id is not None:
-        columns.append("quiz_id")
-        values.append(legacy_quiz_id)
-
-    placeholders = ",".join("?" for _ in values)
-    column_sql = ",".join('"' + name + '"' for name in columns)
-    cur = conn.execute(
-        f"INSERT INTO quiz_questions({column_sql}) VALUES({placeholders})",
-        values
+def _quiz_question_column_values(subject, payload, created_by, file_row_id=None, include_quiz_id=True):
+    """Build values for both current quiz tables and older denormalized schemas."""
+    question = str(payload.get("question") or "")
+    options = payload.get("options") or []
+    option_texts = [str(item.get("text") or "") for item in options]
+    correct_index = next(
+        (index for index, item in enumerate(options) if item.get("correct")),
+        None,
     )
-    qid = cur.lastrowid
+    correct_letter = chr(65 + correct_index) if correct_index is not None else ""
+    correct_text = option_texts[correct_index] if correct_index is not None else ""
+    answers = [str(value) for value in (payload.get("answers") or []) if str(value).strip()]
+    answer_text = " | ".join(answers) if answers else correct_text
+    now = _quiz_now()
+
+    values = {
+        "subject": subject,
+        "file_row_id": file_row_id,
+        "question_type": payload.get("type", "mcq"),
+        "type": payload.get("type", "mcq"),
+        "question_text": question,
+        "question": question,
+        "text": question,
+        "explanation": payload.get("explanation", ""),
+        "points": payload.get("points", 1),
+        "created_by": created_by,
+        "created_at": now,
+        "updated_at": now,
+        "is_active": 1,
+        "difficulty": payload.get("difficulty", "medium"),
+        "source_page": payload.get("source_page"),
+        "source_evidence": payload.get("source_evidence", ""),
+        "generation_source": payload.get("generation_source", "manual"),
+        "answer": answer_text,
+        "answer_text": answer_text,
+        "correct_answer": correct_text or answer_text,
+        "correct_option": correct_letter,
+        "correct_option_index": correct_index,
+        "correct_index": correct_index,
+        "answer_index": correct_index,
+        "options_json": json.dumps(option_texts, ensure_ascii=False),
+    }
+
+    for index in range(4):
+        values[f"option{index + 1}"] = option_texts[index] if index < len(option_texts) else ""
+        values[f"option_{index + 1}"] = option_texts[index] if index < len(option_texts) else ""
+        values[f"option_{chr(97 + index)}"] = option_texts[index] if index < len(option_texts) else ""
+
+    if include_quiz_id:
+        legacy_quiz_id = _quiz_legacy_required_quiz_id(subject)
+        if legacy_quiz_id is not None:
+            values["quiz_id"] = legacy_quiz_id
+
+    return values, correct_index
+
+
+def _quiz_save_question(subject, payload, created_by, file_row_id=None, commit=True):
+    table_info = conn.execute("PRAGMA table_info(quiz_questions)").fetchall()
+    values, correct_index = _quiz_question_column_values(
+        subject, payload, created_by, file_row_id
+    )
+
+    columns = []
+    insert_values = []
+    unsupported_required = []
+    for column in table_info:
+        name, declared_type = column[1], (column[2] or "").upper()
+        not_null, default_value, is_primary_key = column[3], column[4], column[5]
+        if name in values:
+            value = values[name]
+            if name == "correct_option" and ("INT" in declared_type or "REAL" in declared_type):
+                value = (correct_index + 1) if correct_index is not None else 0
+            columns.append(name)
+            insert_values.append(value)
+        elif is_primary_key:
+            continue
+        elif not_null and default_value is None:
+            unsupported_required.append(name)
+
+    if unsupported_required:
+        raise sqlite3.IntegrityError(
+            "Unsupported required legacy quiz_questions columns: "
+            + ", ".join(unsupported_required)
+        )
+
+    quoted_columns = ",".join('"' + name.replace('"', '""') + '"' for name in columns)
+    placeholders = ",".join("?" for _ in insert_values)
+    cur = conn.execute(
+        f"INSERT INTO quiz_questions({quoted_columns}) VALUES({placeholders})",
+        insert_values,
+    )
+    question_id = cur.lastrowid
+
     for option in payload.get("options", []):
         conn.execute(
             "INSERT INTO quiz_options(question_id,option_text,is_correct) VALUES(?,?,?)",
-            (qid, option["text"], int(option["correct"]))
+            (question_id, option["text"], int(option["correct"])),
         )
     for answer in payload.get("answers", []):
         conn.execute(
             "INSERT INTO quiz_accepted_answers(question_id,answer_text) VALUES(?,?)",
-            (qid, answer)
+            (question_id, answer),
         )
     if commit:
         conn.commit()
-    return qid
+    return question_id
 
 
 def _quiz_update_question(question_id, payload):
     try:
         conn.execute("BEGIN")
-        table_columns = {
-            row[1] for row in conn.execute("PRAGMA table_info(quiz_questions)")
-        }
-        if "question" in table_columns:
+        current = conn.execute(
+            "SELECT subject,file_row_id,created_by FROM quiz_questions WHERE id=?",
+            (question_id,),
+        ).fetchone()
+        if not current:
+            raise sqlite3.IntegrityError("Question not found.")
+        subject, file_row_id, created_by = current
+        values, correct_index = _quiz_question_column_values(
+            subject, payload, created_by, file_row_id, include_quiz_id=False
+        )
+        table_info = conn.execute("PRAGMA table_info(quiz_questions)").fetchall()
+        assignments, update_values = [], []
+        for column in table_info:
+            name, declared_type = column[1], (column[2] or "").upper()
+            if name not in values or column[5]:
+                continue
+            value = values[name]
+            if name == "correct_option" and ("INT" in declared_type or "REAL" in declared_type):
+                value = (correct_index + 1) if correct_index is not None else 0
+            assignments.append('"' + name.replace('"', '""') + '"=?')
+            update_values.append(value)
+        if assignments:
             conn.execute(
-                "UPDATE quiz_questions SET question_type=?,question_text=?,question=?,explanation=? WHERE id=?",
-                (payload["type"], payload["question"], payload["question"], payload.get("explanation", ""), question_id)
-            )
-        else:
-            conn.execute(
-                "UPDATE quiz_questions SET question_type=?,question_text=?,explanation=? WHERE id=?",
-                (payload["type"], payload["question"], payload.get("explanation", ""), question_id)
+                "UPDATE quiz_questions SET " + ",".join(assignments) + " WHERE id=?",
+                update_values + [question_id],
             )
         conn.execute("DELETE FROM quiz_options WHERE question_id=?", (question_id,))
         conn.execute("DELETE FROM quiz_accepted_answers WHERE question_id=?", (question_id,))
         for option in payload.get("options", []):
-            conn.execute("INSERT INTO quiz_options(question_id,option_text,is_correct) VALUES(?,?,?)", (question_id, option["text"], int(option["correct"])))
+            conn.execute(
+                "INSERT INTO quiz_options(question_id,option_text,is_correct) VALUES(?,?,?)",
+                (question_id, option["text"], int(option["correct"])),
+            )
         for answer in payload.get("answers", []):
-            conn.execute("INSERT INTO quiz_accepted_answers(question_id,answer_text) VALUES(?,?)", (question_id, answer))
+            conn.execute(
+                "INSERT INTO quiz_accepted_answers(question_id,answer_text) VALUES(?,?)",
+                (question_id, answer),
+            )
         conn.commit()
         return True
     except sqlite3.Error:
         conn.rollback()
         raise
-
 
 def show_quiz_home(chat_id):
     current_screen[chat_id] = "quiz_home"
