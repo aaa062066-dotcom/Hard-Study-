@@ -3112,9 +3112,9 @@ def _quiz_question_column_values(subject, payload, created_by, file_row_id=None,
         "answer_text": answer_text,
         "correct_answer": correct_text or answer_text,
         "correct_option": correct_letter,
-        "correct_option_index": correct_index,
-        "correct_index": correct_index,
-        "answer_index": correct_index,
+        "correct_option_index": correct_index if correct_index is not None else 0,
+        "correct_index": correct_index if correct_index is not None else 0,
+        "answer_index": correct_index if correct_index is not None else 0,
         "options_json": json.dumps(option_texts, ensure_ascii=False),
     }
 
