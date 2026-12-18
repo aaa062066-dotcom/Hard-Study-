@@ -205,7 +205,7 @@ def safe_calculate(expression):
 
 
 def tasks_screen(chat_id, user_id):
-    with db_lock, db_connect() as conn:
+    with db_lock, closing(db_connect()) as conn:
         rows = conn.execute(
             "SELECT id,title,due_text,priority,is_done FROM hs_tasks "
             "WHERE user_id=? ORDER BY is_done ASC,id DESC LIMIT 12",
@@ -249,7 +249,7 @@ def tasks_screen(chat_id, user_id):
 
 
 def personal_screen(chat_id, user_id):
-    with db_lock, db_connect() as conn:
+    with db_lock, closing(db_connect()) as conn:
         profile = conn.execute(
             "SELECT full_name,university,department,stage FROM hs_profiles WHERE user_id=?",
             (user_id,)
@@ -401,7 +401,7 @@ def callback_handler(call):
         action, raw_id = data.split(":", 1)
         try:
             task_id = int(raw_id)
-            with db_lock, db_connect() as conn:
+            with db_lock, closing(db_connect()) as conn:
                 if action == "task_del":
                     conn.execute("DELETE FROM hs_tasks WHERE id=? AND user_id=?", (task_id, user_id))
                 else:
@@ -460,7 +460,7 @@ def callback_handler(call):
         set_state(user_id, "note")
         show_panel(chat_id, "➕ إضافة ملاحظة\n\nأرسل عنوان الملاحظة ثم | ثم محتواها.\nمثال: فكرة مشروع | أبحث عن موضوع للطائرة بدون طيار", back_keyboard(), user_id)
     elif data == "notes_list":
-        with db_lock, db_connect() as conn:
+        with db_lock, closing(db_connect()) as conn:
             rows = conn.execute(
                 "SELECT id,title,body,created_at FROM hs_notes WHERE user_id=? ORDER BY id DESC LIMIT 15",
                 (user_id,)
@@ -502,7 +502,7 @@ def text_handler(message):
             return
         if priority not in ("عالية", "متوسطة", "منخفضة"):
             priority = "متوسطة"
-        with db_lock, db_connect() as conn:
+        with db_lock, closing(db_connect()) as conn:
             conn.execute(
                 "INSERT INTO hs_tasks(user_id,title,due_text,priority,created_at) VALUES(?,?,?,?,?)",
                 (user_id, title[:180], due[:100], priority, now_text())
@@ -532,7 +532,7 @@ def text_handler(message):
     elif state == "profile":
         parts = [part.strip() for part in text.split("|", 3)]
         parts += [""] * (4 - len(parts))
-        with db_lock, db_connect() as conn:
+        with db_lock, closing(db_connect()) as conn:
             conn.execute(
                 "INSERT INTO hs_profiles(user_id,full_name,university,department,stage,updated_at) "
                 "VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET "
@@ -548,7 +548,7 @@ def text_handler(message):
         if not separator or not body.strip():
             show_panel(message.chat.id, "يرجى إرسال العنوان والمحتوى بهذا الشكل:\nالعنوان | محتوى الملاحظة", back_keyboard(), user_id)
             return
-        with db_lock, db_connect() as conn:
+        with db_lock, closing(db_connect()) as conn:
             conn.execute(
                 "INSERT INTO hs_notes(user_id,title,body,created_at) VALUES(?,?,?,?)",
                 (user_id, title.strip()[:100] or "ملاحظة", body.strip()[:3000], now_text())
