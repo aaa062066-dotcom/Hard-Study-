@@ -4,6 +4,7 @@ import operator
 import os
 import sqlite3
 import threading
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -66,13 +67,13 @@ CONSTANTS = {"pi": math.pi, "e": math.e, "tau": math.tau}
 def db_connect():
     conn = sqlite3.connect(DB_PATH, timeout=20)
     conn.execute("PRAGMA busy_timeout=20000")
-    conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
 
 def init_db():
-    with db_lock, db_connect() as conn:
+    with db_lock, closing(db_connect()) as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS hs_tasks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
