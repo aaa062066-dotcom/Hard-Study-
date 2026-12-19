@@ -11,7 +11,8 @@ from telebot import apihelper
 from telebot.types import (
     InlineKeyboardButton, InlineKeyboardMarkup, InputFile,
     InputRichMessage, InputRichBlockSectionHeading, InputRichBlockParagraph,
-    InputRichBlockTable, RichBlockTableCell, WebAppInfo,
+    InputRichBlockTable, RichBlockTableCell, RichMessageButton,
+    RichTextButton, WebAppInfo,
 )
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
@@ -163,7 +164,17 @@ def task_screen(chat, uid):
                 RichBlockTableCell(text=task_name, align="right", valign="middle"),
                 RichBlockTableCell(text=due_label, align="center", valign="middle"),
                 RichBlockTableCell(text=priority_label, align="center", valign="middle"),
-                RichBlockTableCell(text="✅  🗑️", align="center", valign="middle"),
+                RichBlockTableCell(
+                    text=[
+                        RichTextButton(button=RichMessageButton(
+                            text="✅", style="success", callback_data=f"task_toggle:{tid}"
+                        )),
+                        RichTextButton(button=RichMessageButton(
+                            text="🗑️", style="danger", callback_data=f"task_delete:{tid}"
+                        )),
+                    ],
+                    align="center", valign="middle",
+                ),
             ])
     else:
         table_rows.append([
@@ -186,10 +197,6 @@ def task_screen(chat, uid):
     k = InlineKeyboardMarkup(row_width=2)
     k.row(InlineKeyboardButton("➕ إضافة مهمة", callback_data="task_add"),
           InlineKeyboardButton("🔄 تحديث", callback_data="tasks"))
-    for tid, title, due, priority, done in rows:
-        k.row(InlineKeyboardButton("↩️" if done else "✅",
-                                   callback_data=f"task_toggle:{tid}"),
-              InlineKeyboardButton("🗑️", callback_data=f"task_delete:{tid}"))
     k.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
     show_rich(chat, rich_message, k, uid)
 
