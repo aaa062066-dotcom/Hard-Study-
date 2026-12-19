@@ -160,7 +160,7 @@ function fmt(n){if(Object.is(n,-0))n=0;if(Number.isInteger(n)&&Math.abs(n)<1e15)
 function render(){exprEl.textContent=expression||"0";resultEl.textContent=lastResult;exprEl.scrollLeft=exprEl.scrollWidth;resultEl.scrollLeft=resultEl.scrollWidth;$("screenMode").textContent=angleMode==="DEG"?"D":"R"}
 function insert(v){if(v==="pi")v="pi";if(v==="(-)")v="-";if(v==="×")v="×";if(v==="÷")v="÷";expression+=v;statusEl.textContent="";render()}
 function calculate(){try{if(!expression.trim())return;let v=evaluate(expression);ans=v;lastResult=fmt(v);expression=lastResult;statusEl.textContent="تم الحساب";render()}catch(e){statusEl.textContent=e.message||"خطأ في العملية"}}
-function del(){if(!expression)return;let m=expression.match(/[a-zA-Z]+\\($/);expression=m?expression.slice(0,-m[0].length):expression.slice(0,-1);render()}
+function del(){if(!expression)return;let m=expression.match(/[a-zA-Z]+\($/);expression=m?expression.slice(0,-m[0].length):expression.slice(0,-1);render()}
 function clear(){expression="";lastResult="0";statusEl.textContent="تم المسح";render()}
 document.querySelector(".calculator").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;let a=b.dataset.action,v=b.dataset.value;
  if(a==="equals"){calculate();return}if(a==="clear"){clear();return}if(a==="delete"){del();return}
