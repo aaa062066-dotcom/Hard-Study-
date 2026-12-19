@@ -1,264 +1,184 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="theme-color" content="#101827">
-  <title>الحاسبة العلمية | مساعد المهندس</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    :root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--panel2:#1a2940;--line:#293b55;--text:#f3f6fb;--muted:#91a4bd;--accent:#59c3a5;--accent2:#2c987c;--danger:#f07878;--key:#1c2b40;--key2:#263a54;--shadow:0 18px 50px #0005}
-    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#25405c 0,transparent 55%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom);display:flex;justify-content:center}
-    .app{width:min(100%,520px);padding:18px 0 24px;display:flex;flex-direction:column;gap:14px}
-    header{display:flex;align-items:center;justify-content:space-between;padding:4px 2px}
-    .brand{display:flex;align-items:center;gap:11px}.logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#63d4b2,#23856e);display:grid;place-items:center;font-size:22px;box-shadow:0 8px 24px #2aaf8b40}
-    h1{font-size:17px;margin:0;font-weight:800}.sub{font-size:11px;color:var(--muted);margin-top:3px;letter-spacing:.2px}
-    .mode{display:flex;background:#111d2c;border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
-    .mode button{border:0;background:transparent;color:var(--muted);padding:8px 12px;border-radius:9px;font-weight:700;font-size:12px}
-    .mode button.active{background:var(--accent);color:#06251d}
-    .screen{background:linear-gradient(155deg,#18283c,#101a2a);border:1px solid #30435d;border-radius:22px;padding:18px 17px 16px;box-shadow:var(--shadow);min-height:142px;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
-    .screen-top{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:11px}
-    .expression{width:100%;min-height:38px;direction:ltr;text-align:left;overflow-x:auto;white-space:nowrap;font-size:clamp(20px,5vw,27px);font-weight:600;outline:none;scrollbar-width:none;color:#dce8f6}
-    .expression:empty:before{content:"0";color:#71859e}
-    .result{direction:ltr;text-align:left;font-size:clamp(30px,8vw,39px);font-weight:800;letter-spacing:-1px;overflow-x:auto;white-space:nowrap;color:var(--accent);scrollbar-width:none;min-height:48px}
-    .tools{display:flex;justify-content:space-between;align-items:center;padding:0 3px;color:var(--muted);font-size:11px}
-    .tool-actions{display:flex;gap:7px}
-    .tool-actions button{border:1px solid var(--line);background:#142237;color:#dce6f2;border-radius:9px;padding:7px 10px;font-size:12px}
-    .keypad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
-    .key{min-height:56px;border:1px solid #2b3e57;border-radius:15px;background:linear-gradient(160deg,var(--key2),var(--key));color:var(--text);font-size:17px;font-weight:700;box-shadow:0 4px 0 #091321;touch-action:manipulation;transition:transform .08s,filter .08s}
-    .key:active{transform:translateY(2px);box-shadow:0 2px 0 #091321;filter:brightness(1.2)}
-    .key.fn{font-size:14px;color:#a9d9ce}.key.op{background:#20374b;color:#8ce0c9}.key.util{color:#ffaaa3;background:#342b39;border-color:#55404a}.key.equal{background:linear-gradient(145deg,#5ed4b0,#299779);border-color:#69d9b9;color:#06271f;font-size:22px}
-    .key.wide{grid-column:span 2}.foot{text-align:center;color:#647991;font-size:10px;padding-top:2px}
-    @media(max-width:370px){.app{padding-top:12px;gap:11px}.keypad{gap:7px}.key{min-height:51px;border-radius:12px;font-size:15px}.screen{padding:15px;min-height:130px}}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#dfe3e9">
+<title>Casio fx-991ES PLUS | مساعد المهندس</title>
+<script defer src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:light;--case:#f5f5f3;--edge:#17234b;--ink:#17191e;--blue:#172d75;--key:#fbfbfa;--shadow:#aeb3bb;--orange:#d85b22}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:linear-gradient(145deg,#e8edf3,#cbd2dc);font-family:Arial,system-ui,sans-serif;color:var(--ink);padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom);display:flex;justify-content:center;align-items:flex-start}
+.app{width:min(100%,440px);padding:14px 0 20px}
+.calculator{position:relative;background:linear-gradient(110deg,#18234c 0 3%,#f7f7f5 4% 96%,#17234b 97%);border:2px solid #17234b;border-radius:36px 36px 44px 44px;padding:18px 17px 22px;box-shadow:0 16px 35px #18233b40,inset 0 0 0 2px #fff9}
+.brandline{display:flex;justify-content:space-between;align-items:flex-start;padding:0 8px 10px;color:#17191e}
+.brand{font-size:20px;font-weight:900;letter-spacing:1px}.model{font-size:10px;font-style:italic;font-weight:700;color:#3d4655;margin-top:3px}.model b{display:block;color:#49736f;font-size:9px;letter-spacing:.4px}
+.solar{height:37px;width:39%;border:3px solid #b6b9bd;border-radius:5px;background:repeating-linear-gradient(90deg,#37343b 0 24%,#6a6267 25% 26%,#37343b 27% 49%);box-shadow:inset 0 1px 5px #0008}
+.screen{height:118px;background:#d8e1d0;border:5px solid #929b91;border-radius:9px;box-shadow:inset 0 0 9px #5b655a88,0 2px 4px #0002;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;color:#263d73;font-family:"Courier New",monospace;overflow:hidden}
+.screenmeta{display:flex;justify-content:space-between;font-size:10px;font-weight:bold;min-height:13px}
+.expression{font-size:clamp(18px,5vw,23px);direction:ltr;text-align:left;white-space:nowrap;overflow-x:auto;min-height:29px;scrollbar-width:none}
+.result{font-size:clamp(21px,6vw,28px);direction:ltr;text-align:right;white-space:nowrap;overflow-x:auto;min-height:31px;font-weight:bold;scrollbar-width:none}
+.toprow{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0 7px;align-items:center}
+.topkey{height:39px;border:1px solid #aeb2b8;border-radius:45% 45% 40% 40%;background:linear-gradient(#fff,#d9dce1);box-shadow:0 3px 0 #a7aab0;color:#1a2140;font-weight:bold;font-size:12px;position:relative}
+.topkey small{position:absolute;top:-13px;left:50%;transform:translateX(-50%);font-size:8px;color:#4e4a3e;white-space:nowrap}
+.navrow{display:grid;grid-template-columns:1fr 1.15fr 1fr;align-items:center;gap:8px;margin:2px 0 8px}
+.roundkey{height:47px;border-radius:50%;background:linear-gradient(#8790b6,#525d91);border:2px solid #555d82;color:white;font-size:10px;font-weight:bold;box-shadow:0 3px 0 #aeb1ba}
+.navpad{height:73px;width:73px;justify-self:center;border-radius:50%;background:radial-gradient(circle,#7e88b0,#59638e);border:3px solid #424d78;box-shadow:0 3px 0 #aeb1ba;display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr 1fr;gap:1px;padding:5px}
+.navpad button{border:0;background:transparent;color:#f5f5fa;font-size:13px;font-weight:bold;padding:0}
+.navpad .center{font-size:8px;color:#d9dced}
+.function-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:7px 0}
+.keywrap{min-width:0;position:relative;padding-top:10px}
+.shiftlabel{position:absolute;top:0;left:3px;right:3px;text-align:center;font-size:8px;line-height:10px;color:#5d573e;white-space:nowrap;overflow:hidden}
+.key{width:100%;height:39px;border:1px solid #aeb2b8;border-radius:17px;background:linear-gradient(180deg,#fff 0%,#f7f7f5 52%,#d9dce0 100%);box-shadow:0 3px 0 #a9adb3;color:#10131a;font-size:clamp(11px,3vw,14px);font-weight:700;padding:0 2px;touch-action:manipulation}
+.key:active,.topkey:active{transform:translateY(2px);box-shadow:0 1px 0 #9da2aa}
+.key.fn{font-size:12px}.key.orange{background:linear-gradient(#f78a43,#c94e1c);color:#fff;border-color:#a64b25}.key.dark{background:linear-gradient(#3b3d43,#191b20);color:#fff;border-color:#15171b}.key.op{font-size:19px}.key.equal{font-size:21px}
+.keypad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:7px}
+.numeric .keywrap{padding-top:9px}
+.numeric .key{height:48px;border-radius:15px;font-size:21px}
+.numeric .shiftlabel{font-size:8px}
+.status{min-height:16px;text-align:center;color:#565d6b;font-size:10px;padding-top:9px}
+@media(max-width:360px){.calculator{padding:14px 12px 18px;border-radius:29px}.keypad{gap:5px}.function-row{gap:5px}.key{height:36px}.numeric .key{height:44px}.toprow{gap:5px}.screen{height:108px}}
+</style>
 </head>
 <body>
-  <main class="app">
-    <header>
-      <div class="brand"><div class="logo">∑</div><div><h1>الحاسبة العلمية</h1><div class="sub">مساعد المهندس · SCIENTIFIC CALCULATOR</div></div></div>
-      <div class="mode" role="group" aria-label="Angle mode"><button id="deg" class="active" type="button">DEG</button><button id="rad" type="button">RAD</button></div>
-    </header>
-    <section class="screen" aria-label="Calculator display">
-      <div class="screen-top"><span>EXPRESSION</span><span id="status">جاهزة للحساب</span></div>
-      <div id="expression" class="expression" dir="ltr"></div>
-      <div id="result" class="result" dir="ltr">0</div>
-    </section>
-    <div class="tools"><span>الدوال العلمية</span><div class="tool-actions"><button id="copy" type="button">نسخ الناتج</button><button id="clear" type="button">مسح الكل</button></div></div>
-    <section class="keypad" id="keypad">
-      <button class="key util" data-action="clear">AC</button>
-      <button class="key util" data-action="delete">⌫</button>
-      <button class="key op" data-value="(">(</button>
-      <button class="key op" data-value=")">)</button>
-      <button class="key op" data-value="÷">÷</button>
-
-      <button class="key fn" data-value="sin(">sin</button>
-      <button class="key fn" data-value="cos(">cos</button>
-      <button class="key fn" data-value="tan(">tan</button>
-      <button class="key fn" data-value="sqrt(">√</button>
-      <button class="key op" data-value="×">×</button>
-
-      <button class="key" data-value="7">7</button>
-      <button class="key" data-value="8">8</button>
-      <button class="key" data-value="9">9</button>
-      <button class="key fn" data-value="log(">log</button>
-      <button class="key op" data-value="-">−</button>
-
-      <button class="key" data-value="4">4</button>
-      <button class="key" data-value="5">5</button>
-      <button class="key" data-value="6">6</button>
-      <button class="key fn" data-value="ln(">ln</button>
-      <button class="key op" data-value="+">+</button>
-
-      <button class="key" data-value="1">1</button>
-      <button class="key" data-value="2">2</button>
-      <button class="key" data-value="3">3</button>
-      <button class="key fn" data-value="^2">x²</button>
-      <button class="key op" data-value="^">xʸ</button>
-
-      <button class="key" data-value="0">0</button>
-      <button class="key" data-value=".">.</button>
-      <button class="key fn" data-value="pi">π</button>
-      <button class="key fn" data-value="e">e</button>
-      <button class="key fn" data-value="!">x!</button>
-
-      <button class="key fn" data-value="asin(">sin⁻¹</button>
-      <button class="key fn" data-value="acos(">cos⁻¹</button>
-      <button class="key fn" data-value="atan(">tan⁻¹</button>
-      <button class="key fn" data-value="abs(">abs</button>
-      <button class="key equal" data-action="equals">=</button>
-    </section>
-    <div class="foot">تعمل داخل Telegram أو من المتصفح · الحسابات تتم على جهازك</div>
-  </main>
+<main class="app">
+<div class="calculator">
+<div class="brandline"><div><div class="brand">CASIO</div><div class="model">fx-991ES PLUS <b>NATURAL-V.P.A.M.</b></div></div><div class="solar" aria-label="Solar panel"></div></div>
+<section class="screen">
+<div class="screenmeta"><span id="screenMode">D</span><span id="screenStatus">MATH</span><span id="memoryFlag"></span></div>
+<div id="expression" class="expression">0</div><div id="result" class="result">0</div>
+</section>
+<div class="toprow">
+<button class="topkey" data-action="shift"><small>SHIFT</small>SHIFT</button>
+<button class="topkey" data-action="alpha"><small>ALPHA</small>ALPHA</button>
+<button class="topkey" data-action="nav" aria-label="Navigation">REPLAY</button>
+<button class="topkey" data-action="mode"><small>MODE SETUP</small>MODE</button>
+<button class="topkey" data-action="on"><small>ON</small>ON</button>
+</div>
+<div class="navrow">
+<button class="roundkey" data-value="CALC" data-action="solve">CALC</button>
+<div class="navpad">
+<button data-action="cursorUp">▲</button><button class="center" data-action="cursorUp">REPLAY</button><button data-action="cursorUp">▲</button>
+<button data-action="cursorLeft">◀</button><button class="center" data-action="cursorOk">OK</button><button data-action="cursorRight">▶</button>
+<button data-action="cursorDown">▼</button><button class="center" data-action="cursorDown">▼</button><button data-action="cursorDown">▼</button>
+</div>
+<button class="roundkey" data-value="=" data-action="equals">=</button>
+</div>
+<div class="function-row">
+<div class="keywrap"><span class="shiftlabel">SOLVE</span><button class="key dark" data-action="solve">CALC</button></div>
+<div class="keywrap"><span class="shiftlabel">∫  d/dx</span><button class="key dark" data-value="sqrt(">∫</button></div>
+<div class="keywrap"><span class="shiftlabel">x!</span><button class="key dark" data-value="^(-1)">x⁻¹</button></div>
+<div class="keywrap"><span class="shiftlabel">∛</span><button class="key dark" data-value="^(1/3)">log□</button></div>
+<div class="keywrap"><span class="shiftlabel">CONST</span><button class="key fn" data-value="sqrt(">√</button></div>
+<div class="keywrap"><span class="shiftlabel">CONV</span><button class="key fn" data-value="^2">x²</button></div>
+</div>
+<div class="function-row">
+<div class="keywrap"><span class="shiftlabel">x³</span><button class="key fn" data-value="^3">x³</button></div>
+<div class="keywrap"><span class="shiftlabel">DEC</span><button class="key fn" data-value="^">xʸ</button></div>
+<div class="keywrap"><span class="shiftlabel">ⁿ√</span><button class="key fn" data-value="^(1/">ⁿ√</button></div>
+<div class="keywrap"><span class="shiftlabel">10ˣ</span><button class="key fn" data-value="10^(">10ˣ</button></div>
+<div class="keywrap"><span class="shiftlabel">BIN</span><button class="key fn" data-value="log(">log</button></div>
+<div class="keywrap"><span class="shiftlabel">eˣ</span><button class="key fn" data-value="ln(">ln</button></div>
+</div>
+<div class="function-row">
+<div class="keywrap"><span class="shiftlabel">a b/c</span><button class="key dark" data-value="(-)">(-)</button></div>
+<div class="keywrap"><span class="shiftlabel">° ′ ″</span><button class="key dark" data-value="°">°′″</button></div>
+<div class="keywrap"><span class="shiftlabel">Abs</span><button class="key dark" data-value="abs(">hyp</button></div>
+<div class="keywrap"><span class="shiftlabel">sin⁻¹</span><button class="key dark" data-value="sin(">sin</button></div>
+<div class="keywrap"><span class="shiftlabel">cos⁻¹</span><button class="key dark" data-value="cos(">cos</button></div>
+<div class="keywrap"><span class="shiftlabel">tan⁻¹</span><button class="key dark" data-value="tan(">tan</button></div>
+</div>
+<div class="function-row">
+<div class="keywrap"><span class="shiftlabel">STO</span><button class="key dark" data-action="recall">RCL</button></div>
+<div class="keywrap"><span class="shiftlabel">ENG</span><button class="key dark" data-value="E">ENG</button></div>
+<div class="keywrap"><span class="shiftlabel">i</span><button class="key dark" data-value="(">(</button></div>
+<div class="keywrap"><span class="shiftlabel">%</span><button class="key dark" data-value=")">)</button></div>
+<div class="keywrap"><span class="shiftlabel">nPr</span><button class="key dark" data-action="sdt">S⇔D</button></div>
+<div class="keywrap"><span class="shiftlabel">M−</span><button class="key dark" data-action="memoryAdd">M+</button></div>
+</div>
+<div class="keypad numeric">
+<div class="keywrap"><span class="shiftlabel">CONST</span><button class="key" data-value="7">7</button></div>
+<div class="keywrap"><span class="shiftlabel">CONV</span><button class="key" data-value="8">8</button></div>
+<div class="keywrap"><span class="shiftlabel">CLR</span><button class="key" data-value="9">9</button></div>
+<div class="keywrap"><span class="shiftlabel">INS</span><button class="key orange" data-action="delete">DEL</button></div>
+<div class="keywrap"><span class="shiftlabel">OFF</span><button class="key orange" data-action="clear">AC</button></div>
+<div class="keywrap"><span class="shiftlabel">MATRIX</span><button class="key" data-value="4">4</button></div>
+<div class="keywrap"><span class="shiftlabel">VECTOR</span><button class="key" data-value="5">5</button></div>
+<div class="keywrap"><span class="shiftlabel">nPr</span><button class="key" data-value="6">6</button></div>
+<div class="keywrap"><span class="shiftlabel">Pol</span><button class="key op" data-value="×">×</button></div>
+<div class="keywrap"><span class="shiftlabel">Rec</span><button class="key op" data-value="÷">÷</button></div>
+<div class="keywrap"><span class="shiftlabel">STAT</span><button class="key" data-value="1">1</button></div>
+<div class="keywrap"><span class="shiftlabel">CMPLX</span><button class="key" data-value="2">2</button></div>
+<div class="keywrap"><span class="shiftlabel">BASE-N</span><button class="key" data-value="3">3</button></div>
+<div class="keywrap"><span class="shiftlabel">Pol</span><button class="key op" data-value="+">+</button></div>
+<div class="keywrap"><span class="shiftlabel">Rec</span><button class="key op" data-value="-">−</button></div>
+<div class="keywrap"><span class="shiftlabel">Rnd</span><button class="key" data-value="0">0</button></div>
+<div class="keywrap"><span class="shiftlabel">Ran#</span><button class="key" data-value=".">.</button></div>
+<div class="keywrap"><span class="shiftlabel">π</span><button class="key" data-value="pi">×10ˣ</button></div>
+<div class="keywrap"><span class="shiftlabel">e</span><button class="key" data-action="ans">Ans</button></div>
+<div class="keywrap"><span class="shiftlabel">DRG▶</span><button class="key equal" data-action="equals">=</button></div>
+</div>
+<div id="status" class="status">جاهزة للحساب · DEG</div>
+</div>
+</main>
 <script>
-(() => {
-  const tg = window.Telegram && window.Telegram.WebApp;
-  if (tg) { tg.ready(); tg.expand(); }
-  const expressionEl = document.getElementById("expression");
-  const resultEl = document.getElementById("result");
-  const statusEl = document.getElementById("status");
-  const degBtn = document.getElementById("deg");
-  const radBtn = document.getElementById("rad");
-  let expression = "";
-  let angleMode = "DEG";
-  let lastResult = "0";
-
-  function tokenize(input) {
-    input = input.trim();
-    if (!input) throw new Error("أدخل عملية أولاً");
-    const out = [];
-    const re = /\s*(?:(\d+(?:\.\d*)?|\.\d+)(?:([eE][+-]?\d+))?|([a-zA-Z]+)|([+\-*/^!(),]))/gy;
-    let pos = 0;
-    while (pos < input.length) {
-      re.lastIndex = pos;
-      const m = re.exec(input);
-      if (!m) throw new Error("صيغة غير صحيحة");
-      pos = re.lastIndex;
-      if (m[1] !== undefined) out.push({type:"num", value:Number(m[1] + (m[2] || ""))});
-      else if (m[3]) out.push({type:"id", value:m[3].toLowerCase()});
-      else out.push({type:m[4], value:m[4]});
-    }
-    return out;
-  }
-  function evaluate(input) {
-    const t = tokenize(input);
-    let i = 0;
-    const peek = () => t[i];
-    const take = () => t[i++];
-    const expect = ch => { if (!peek() || peek().type !== ch) throw new Error("أقواس أو معاملات غير مكتملة"); take(); };
-    const toRad = x => angleMode === "DEG" ? x * Math.PI / 180 : x;
-    const fromRad = x => angleMode === "DEG" ? x * 180 / Math.PI : x;
-    const funcs = {
-      sin:x=>Math.sin(toRad(x)), cos:x=>Math.cos(toRad(x)), tan:x=>Math.tan(toRad(x)),
-      asin:x=>fromRad(Math.asin(x)), acos:x=>fromRad(Math.acos(x)), atan:x=>fromRad(Math.atan(x)),
-      sqrt:Math.sqrt, log:Math.log10, ln:Math.log, exp:Math.exp, abs:Math.abs
-    };
-    function primary() {
-      const token = take();
-      if (!token) throw new Error("أدخل عملية أولاً");
-      if (token.type === "num") return token.value;
-      if (token.type === "(") { const v = add(); expect(")"); return v; }
-      if (token.type === "id") {
-        if (token.value === "pi") return Math.PI;
-        if (token.value === "e") return Math.E;
-        if (!funcs[token.value]) throw new Error("دالة غير مدعومة");
-        expect("("); const v = add(); expect(")");
-        return funcs[token.value](v);
-      }
-      throw new Error("صيغة غير صحيحة");
-    }
-    function postfix() {
-      let v = primary();
-      while (peek() && peek().type === "!") {
-        take();
-        if (!Number.isInteger(v) || v < 0 || v > 170) throw new Error("المضروب يقبل أعداداً صحيحة من 0 إلى 170");
-        let f = 1; for (let n=2;n<=v;n++) f *= n; v = f;
-      }
-      return v;
-    }
-    function power() {
-      let v = postfix();
-      if (peek() && peek().type === "^") { take(); v = Math.pow(v, unary()); }
-      return v;
-    }
-    function unary() {
-      if (peek() && peek().type === "+") { take(); return unary(); }
-      if (peek() && peek().type === "-") { take(); return -unary(); }
-      return power();
-    }
-    function multiply() {
-      let v = unary();
-      while (peek()) {
-        if (peek().type === "*" || peek().type === "/") {
-          const op = take().type, r = unary(); v = op === "*" ? v*r : v/r;
-        } else if (peek().type === "num" || peek().type === "id" || peek().type === "(") {
-          v *= unary();
-        } else break;
-      }
-      return v;
-    }
-    function add() {
-      let v = multiply();
-      while (peek() && (peek().type === "+" || peek().type === "-")) {
-        const op = take().type, r = multiply(); v = op === "+" ? v+r : v-r;
-      }
-      return v;
-    }
-    const value = add();
-    if (i !== t.length) throw new Error("تحقق من ترتيب العملية");
-    if (!Number.isFinite(value)) throw new Error("الناتج غير معرّف");
-    return value;
-  }
-  function format(value) {
-    if (Object.is(value,-0)) value = 0;
-    if (Number.isInteger(value) && Math.abs(value) < 1e15) return String(value);
-    return Number(value.toPrecision(12)).toString();
-  }
-  function render() {
-    expressionEl.textContent = expression || "0";
-    resultEl.textContent = lastResult;
-    expressionEl.scrollLeft = expressionEl.scrollWidth;
-    resultEl.scrollLeft = resultEl.scrollWidth;
-  }
-  function insert(value) {
-    if (value === "^2") expression += "^2";
-    else expression += value;
-    statusEl.textContent = "جاهزة للحساب";
-    render();
-  }
-  function clear() { expression = ""; lastResult = "0"; statusEl.textContent = "تم المسح"; render(); }
-  function calculate() {
-    try {
-      if (!expression.trim()) return;
-      const answer = evaluate(expression.replaceAll("×","*").replaceAll("÷","/"));
-      lastResult = format(answer);
-      expression = lastResult;
-      statusEl.textContent = "تم الحساب بنجاح";
-      render();
-    } catch (err) {
-      statusEl.textContent = err.message || "تعذر حساب العملية";
-    }
-  }
-  function removeLast() {
-    if (!expression) return;
-    if (expression.endsWith("(")) {
-      const match = expression.match(/[a-zA-Z]+\($/);
-      expression = match ? expression.slice(0,-match[0].length) : expression.slice(0,-1);
-    } else expression = expression.slice(0,-1);
-    render();
-  }
-  document.getElementById("keypad").addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.action === "clear") clear();
-    else if (b.dataset.action === "delete") removeLast();
-    else if (b.dataset.action === "equals") calculate();
-    else if (b.dataset.value) insert(b.dataset.value);
-  });
-  document.getElementById("clear").addEventListener("click", clear);
-  document.getElementById("copy").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(lastResult);
-      statusEl.textContent = "تم نسخ الناتج";
-      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
-    } catch (_) { statusEl.textContent = "تعذر النسخ من هذا المتصفح"; }
-  });
-  function setMode(mode) {
-    angleMode = mode;
-    degBtn.classList.toggle("active",mode==="DEG");
-    radBtn.classList.toggle("active",mode==="RAD");
-    statusEl.textContent = "وضع الزوايا: "+mode;
-  }
-  degBtn.addEventListener("click",()=>setMode("DEG"));
-  radBtn.addEventListener("click",()=>setMode("RAD"));
-  document.addEventListener("keydown", e => {
-    if (/^[0-9.]$/.test(e.key)) insert(e.key);
-    else if (["+","-","/","*","^","(",")","!"].includes(e.key)) insert(e.key==="*"?"×":e.key==="/"?"÷":e.key);
-    else if (e.key==="Enter" || e.key==="=") { e.preventDefault(); calculate(); }
-    else if (e.key==="Backspace") removeLast();
-    else if (e.key==="Escape") clear();
-  });
-  render();
+(()=>{
+const tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand()}
+const $=id=>document.getElementById(id),exprEl=$("expression"),resultEl=$("result"),statusEl=$("status");
+let expression="",lastResult="0",angleMode="DEG",memory=0,shift=false,alpha=false,ans=0;
+const clean=s=>s.replaceAll("×","*").replaceAll("÷","/").replaceAll("−","-");
+function tokenize(src){
+ let s=clean(src).replace(/π/g,"pi").replace(/√\(/g,"sqrt(").replace(/Ans/g,"ans").trim();
+ if(!s)throw Error("أدخل عملية أولاً");
+ let t=[],re=/\s*(?:(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?|([a-zA-Z]+)|([+\-*/^!(),]))/gy,p=0;
+ while(p<s.length){re.lastIndex=p;let m=re.exec(s);if(!m)throw Error("تحقق من صيغة العملية");p=re.lastIndex;
+ if(m[1]!==undefined)t.push({type:"num",value:Number(m[1]+(m[2]||""))});
+ else if(m[3])t.push({type:"id",value:m[3].toLowerCase()});else t.push({type:m[4],value:m[4]});}
+ // Complete only unmatched opening parentheses at the end of an otherwise valid expression.
+ let balance=0;for(const x of t){if(x.type==="(")balance++;if(x.type===")"){balance--;if(balance<0)throw Error("يوجد قوس إغلاق زائد");}}
+ if(balance>0){const last=t[t.length-1];if(last&&(["+","-","*","/","^",",","("].includes(last.type)))throw Error("العملية غير مكتملة");while(balance-->0)t.push({type:")",value:")"});}
+ return t;
+}
+function evaluate(src){
+ const t=tokenize(src);let i=0;const peek=()=>t[i],take=()=>t[i++],expect=x=>{if(!peek()||peek().type!==x)throw Error("صيغة غير مكتملة");take()};
+ const rad=x=>angleMode==="DEG"?x*Math.PI/180:x,deg=x=>angleMode==="DEG"?x*180/Math.PI:x;
+ const fn={sin:x=>Math.sin(rad(x)),cos:x=>Math.cos(rad(x)),tan:x=>Math.tan(rad(x)),asin:x=>deg(Math.asin(x)),acos:x=>deg(Math.acos(x)),atan:x=>deg(Math.atan(x)),sqrt:Math.sqrt,log:Math.log10,ln:Math.log,abs:Math.abs,exp:Math.exp};
+ function primary(){let z=take();if(!z)throw Error("عملية غير مكتملة");if(z.type==="num")return z.value;
+ if(z.type==="("){let v=add();expect(")");return v}
+ if(z.type==="id"){if(z.value==="pi")return Math.PI;if(z.value==="e")return Math.E;if(z.value==="ans")return ans;if(!fn[z.value])throw Error("دالة غير مدعومة: "+z.value);expect("(");let v=add();expect(")");return fn[z.value](v)}
+ throw Error("صيغة غير صحيحة")}
+ function post(){let v=primary();while(peek()&&peek().type==="!"){take();if(!Number.isInteger(v)||v<0||v>170)throw Error("المضروب يقبل أعداداً صحيحة من 0 إلى 170");let n=1;for(let k=2;k<=v;k++)n*=k;v=n}return v}
+ function power(){let v=post();if(peek()&&peek().type==="^"){take();v=Math.pow(v,unary())}return v}
+ function unary(){if(peek()&&peek().type==="+"){take();return unary()}if(peek()&&peek().type==="-"){take();return -unary()}return power()}
+ function mul(){let v=unary();while(peek()){if(["*","/"].includes(peek().type)){let op=take().type,r=unary();v=op==="*"?v*r:v/r}
+ else if(["num","id","("].includes(peek().type))v*=unary();else break}return v}
+ function add(){let v=mul();while(peek()&&["+","-"].includes(peek().type)){let op=take().type,r=mul();v=op==="+"?v+r:v-r}return v}
+ let v=add();if(i!==t.length)throw Error("تحقق من ترتيب العملية");if(!Number.isFinite(v))throw Error("الناتج غير معرّف");return v;
+}
+function fmt(n){if(Object.is(n,-0))n=0;if(Number.isInteger(n)&&Math.abs(n)<1e15)return String(n);return Number(n.toPrecision(12)).toString()}
+function render(){exprEl.textContent=expression||"0";resultEl.textContent=lastResult;exprEl.scrollLeft=exprEl.scrollWidth;resultEl.scrollLeft=resultEl.scrollWidth;$("screenMode").textContent=angleMode==="DEG"?"D":"R"}
+function insert(v){if(v==="pi")v="pi";if(v==="(-)")v="-";if(v==="×")v="×";if(v==="÷")v="÷";expression+=v;statusEl.textContent="";render()}
+function calculate(){try{if(!expression.trim())return;let v=evaluate(expression);ans=v;lastResult=fmt(v);expression=lastResult;statusEl.textContent="تم الحساب";render()}catch(e){statusEl.textContent=e.message||"خطأ في العملية"}}
+function del(){if(!expression)return;let m=expression.match(/[a-zA-Z]+\\($/);expression=m?expression.slice(0,-m[0].length):expression.slice(0,-1);render()}
+function clear(){expression="";lastResult="0";statusEl.textContent="تم المسح";render()}
+document.querySelector(".calculator").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;let a=b.dataset.action,v=b.dataset.value;
+ if(a==="equals"){calculate();return}if(a==="clear"){clear();return}if(a==="delete"){del();return}
+ if(a==="shift"){shift=!shift;alpha=false;statusEl.textContent=shift?"SHIFT":"SHIFT OFF";b.style.background=shift?"#f5d36c":"";return}
+ if(a==="alpha"){alpha=!alpha;shift=false;statusEl.textContent=alpha?"ALPHA":"ALPHA OFF";b.style.background=alpha?"#b7d7ed":"";return}
+ if(a==="mode"){statusEl.textContent="الوضع العلمي · DEG/RAD";return}
+ if(a==="on"){clear();return}
+ if(a==="solve"){calculate();return}
+ if(a==="ans"){insert("ans");return}
+ if(a==="recall"){insert(fmt(memory));return}
+ if(a==="memoryAdd"){try{memory+=evaluate(expression);statusEl.textContent="M = "+fmt(memory)}catch(_){statusEl.textContent="أدخل عملية صحيحة أولاً"}return}
+ if(a==="sdt"){statusEl.textContent="الناتج: "+lastResult;return}
+ if(a==="cursorLeft"){exprEl.scrollLeft-=40;return}if(a==="cursorRight"){exprEl.scrollLeft+=40;return}
+ if(a==="cursorOk"||a==="nav"||a==="cursorUp"||a==="cursorDown")return;
+ if(v)insert(v);
+});
+document.addEventListener("keydown",e=>{if(/^[0-9.]$/.test(e.key))insert(e.key);else if(["+","-","/","*","^","(",")","!"].includes(e.key))insert(e.key==="*"?"×":e.key==="/ "?"÷":e.key);else if(e.key==="Enter"||e.key==="="){e.preventDefault();calculate()}else if(e.key==="Backspace")del();else if(e.key==="Escape")clear()});
+render();
 })();
 </script>
-</body>
-</html>
+</body></html>
