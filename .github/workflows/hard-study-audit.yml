@@ -582,18 +582,17 @@ jobs:
           required = (
               'HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"',
               'callback_data="tasks"',
-              'callback_data="calc"',
+              'WebAppInfo(url=CALCULATOR_URL)',
+              'CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/calculator/"',
               'def task_screen(',
               'def show_rich(',
               'InputRichBlockTable(',
               'RichBlockTableCell(',
               'bot.send_rich_message',
               'rich_message=rich_message',
-              'def safe_calc(',
-              'def calculator_screen(',
               'task_toggle:',
               'task_delete:',
-              'factorial',
+              'text="✅  🗑️"',
           )
           for token in required:
               if token not in source:
@@ -603,17 +602,27 @@ jobs:
           task_source = source[task_start:task_end]
           if "<pre>" in task_source:
               raise SystemExit("Task manager must not use a text/preformatted table.")
-          if task_source.count("is_header=True") != 3:
-              raise SystemExit("Rich task table must have exactly three header cells.")
-          if "colspan=3" not in task_source or "is_rtl=True" not in task_source:
-              raise SystemExit("Rich task table must preserve its three-column empty state and RTL layout.")
+          if task_source.count("is_header=True") != 4:
+              raise SystemExit("Rich task table must have exactly four header cells.")
+          if "colspan=4" not in task_source or "is_rtl=True" not in task_source:
+              raise SystemExit("Rich task table must preserve its four-column empty state and RTL layout.")
+          if 'InlineKeyboardButton("🗑️", callback_data=f"task_delete:{tid}")' not in task_source:
+              raise SystemExit("Task delete icon button is missing.")
           requirements = Path("requirements(8).txt").read_text(encoding="utf-8")
           if "pyTelegramBotAPI>=4.37.1" not in requirements:
               raise SystemExit("pyTelegramBotAPI Rich Message support is required.")
+          calculator = Path("calculator/index.html").read_text(encoding="utf-8")
+          for token in ('id="keypad"', 'id="deg"', 'id="rad"', 'function evaluate(', 'sin:x=>', 'Telegram.WebApp'):
+              if token not in calculator:
+                  raise SystemExit(f"Calculator Mini App is missing: {token}")
+          if "eval(" in calculator:
+              raise SystemExit("Calculator must not use dynamic eval().")
+          if "calc_key:" in source or "def calculator_screen(" in source:
+              raise SystemExit("Legacy message-based calculator must be removed.")
           for obsolete in ('callback_data="report"', 'callback_data="calendar"'):
               if obsolete in source:
                   raise SystemExit(f"Obsolete menu button remains: {obsolete}")
-          print("PASS: focused task manager and scientific calculator.")
+          print("PASS: rich task table and scientific calculator Mini App.")
           PY
 
       - name: Check Python syntax
