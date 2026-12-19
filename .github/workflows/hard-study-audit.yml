@@ -583,7 +583,7 @@ jobs:
               'HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"',
               'callback_data="tasks"',
               'WebAppInfo(url=CALCULATOR_URL)',
-              'CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/calculator/"',
+              'CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/"',
               'def task_screen(',
               'def show_rich(',
               'InputRichBlockTable(',
@@ -614,7 +614,7 @@ jobs:
           if "pyTelegramBotAPI>=4.37.1" not in requirements:
               raise SystemExit("pyTelegramBotAPI Rich Message support is required.")
           calculator = Path("calculator/index.html").read_text(encoding="utf-8")
-          for token in ('id="keypad"', 'id="deg"', 'id="rad"', 'function evaluate(', 'sin:x=>', 'Telegram.WebApp'):
+          for token in ('id="expression"', 'id="result"', 'let expression=""', 'function evaluate(', 'sin:x=>', 'Telegram.WebApp', 'let balance=0'):
               if token not in calculator:
                   raise SystemExit(f"Calculator Mini App is missing: {token}")
           if "eval(" in calculator:
