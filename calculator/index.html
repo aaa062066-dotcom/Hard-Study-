@@ -70,7 +70,7 @@ body{margin:0;min-height:100vh;background:linear-gradient(145deg,#e8edf3,#cbd2dc
 <div class="keywrap"><span class="shiftlabel">∫  d/dx</span><button class="key dark" data-value="sqrt(">∫</button></div>
 <div class="keywrap"><span class="shiftlabel">x!</span><button class="key dark" data-value="^(-1)">x⁻¹</button></div>
 <div class="keywrap"><span class="shiftlabel">∛</span><button class="key dark" data-value="^(1/3)">log□</button></div>
-<div class="keywrap"><span class="shiftlabel">CONST</span><button class="key fn" data-value="sqrt(">√</button></div>
+<div class="keywrap"><span class="shiftlabel">CONST</span><button class="key fn" data-value="sqrt(" data-shift="cbrt(">√</button></div>
 <div class="keywrap"><span class="shiftlabel">CONV</span><button class="key fn" data-value="^2">x²</button></div>
 </div>
 <div class="function-row">
@@ -78,16 +78,16 @@ body{margin:0;min-height:100vh;background:linear-gradient(145deg,#e8edf3,#cbd2dc
 <div class="keywrap"><span class="shiftlabel">DEC</span><button class="key fn" data-value="^">xʸ</button></div>
 <div class="keywrap"><span class="shiftlabel">ⁿ√</span><button class="key fn" data-value="^(1/">ⁿ√</button></div>
 <div class="keywrap"><span class="shiftlabel">10ˣ</span><button class="key fn" data-value="10^(">10ˣ</button></div>
-<div class="keywrap"><span class="shiftlabel">BIN</span><button class="key fn" data-value="log(">log</button></div>
-<div class="keywrap"><span class="shiftlabel">eˣ</span><button class="key fn" data-value="ln(">ln</button></div>
+<div class="keywrap"><span class="shiftlabel">BIN</span><button class="key fn" data-value="log(" data-shift="10^(">log</button></div>
+<div class="keywrap"><span class="shiftlabel">eˣ</span><button class="key fn" data-value="ln(" data-shift="exp(">ln</button></div>
 </div>
 <div class="function-row">
 <div class="keywrap"><span class="shiftlabel">a b/c</span><button class="key dark" data-value="(-)">(-)</button></div>
-<div class="keywrap"><span class="shiftlabel">° ′ ″</span><button class="key dark" data-value="°">°′″</button></div>
+<div class="keywrap"><span class="shiftlabel">° ′ ″</span><button class="key dark" data-action="toggleAngle">°′″</button></div>
 <div class="keywrap"><span class="shiftlabel">Abs</span><button class="key dark" data-value="abs(">hyp</button></div>
-<div class="keywrap"><span class="shiftlabel">sin⁻¹</span><button class="key dark" data-value="sin(">sin</button></div>
-<div class="keywrap"><span class="shiftlabel">cos⁻¹</span><button class="key dark" data-value="cos(">cos</button></div>
-<div class="keywrap"><span class="shiftlabel">tan⁻¹</span><button class="key dark" data-value="tan(">tan</button></div>
+<div class="keywrap"><span class="shiftlabel">sin⁻¹</span><button class="key dark" data-value="sin(" data-shift="asin(">sin</button></div>
+<div class="keywrap"><span class="shiftlabel">cos⁻¹</span><button class="key dark" data-value="cos(" data-shift="acos(">cos</button></div>
+<div class="keywrap"><span class="shiftlabel">tan⁻¹</span><button class="key dark" data-value="tan(" data-shift="atan(">tan</button></div>
 </div>
 <div class="function-row">
 <div class="keywrap"><span class="shiftlabel">STO</span><button class="key dark" data-action="recall">RCL</button></div>
@@ -143,7 +143,7 @@ function tokenize(src){
 function evaluate(src){
  const t=tokenize(src);let i=0;const peek=()=>t[i],take=()=>t[i++],expect=x=>{if(!peek()||peek().type!==x)throw Error("صيغة غير مكتملة");take()};
  const rad=x=>angleMode==="DEG"?x*Math.PI/180:x,deg=x=>angleMode==="DEG"?x*180/Math.PI:x;
- const fn={sin:x=>Math.sin(rad(x)),cos:x=>Math.cos(rad(x)),tan:x=>Math.tan(rad(x)),asin:x=>deg(Math.asin(x)),acos:x=>deg(Math.acos(x)),atan:x=>deg(Math.atan(x)),sqrt:Math.sqrt,log:Math.log10,ln:Math.log,abs:Math.abs,exp:Math.exp};
+ const fn={sin:x=>Math.sin(rad(x)),cos:x=>Math.cos(rad(x)),tan:x=>Math.tan(rad(x)),asin:x=>deg(Math.asin(x)),acos:x=>deg(Math.acos(x)),atan:x=>deg(Math.atan(x)),sqrt:Math.sqrt,cbrt:Math.cbrt,log:Math.log10,ln:Math.log,abs:Math.abs,exp:Math.exp};
  function primary(){let z=take();if(!z)throw Error("عملية غير مكتملة");if(z.type==="num")return z.value;
  if(z.type==="("){let v=add();expect(")");return v}
  if(z.type==="id"){if(z.value==="pi")return Math.PI;if(z.value==="e")return Math.E;if(z.value==="ans")return ans;if(!fn[z.value])throw Error("دالة غير مدعومة: "+z.value);expect("(");let v=add();expect(")");return fn[z.value](v)}
@@ -172,10 +172,10 @@ document.querySelector(".calculator").addEventListener("click",e=>{const b=e.tar
  if(a==="ans"){insert("ans");return}
  if(a==="recall"){insert(fmt(memory));return}
  if(a==="memoryAdd"){try{memory+=evaluate(expression);statusEl.textContent="M = "+fmt(memory)}catch(_){statusEl.textContent="أدخل عملية صحيحة أولاً"}return}
- if(a==="sdt"){statusEl.textContent="الناتج: "+lastResult;return}
+ if(a==="sdt"){statusEl.textContent="الناتج: "+lastResult;return}if(a==="toggleAngle"){angleMode=angleMode==="DEG"?"RAD":"DEG";statusEl.textContent="وضع الزوايا: "+angleMode;render();return}
  if(a==="cursorLeft"){exprEl.scrollLeft-=40;return}if(a==="cursorRight"){exprEl.scrollLeft+=40;return}
  if(a==="cursorOk"||a==="nav"||a==="cursorUp"||a==="cursorDown")return;
- if(v)insert(v);
+ if(v)insert(shift&&b.dataset.shift?b.dataset.shift:v);if(shift){shift=false;document.querySelector('[data-action="shift"]').style.background="";}
 });
 document.addEventListener("keydown",e=>{if(/^[0-9.]$/.test(e.key))insert(e.key);else if(["+","-","/","*","^","(",")","!"].includes(e.key))insert(e.key==="*"?"×":e.key==="/ "?"÷":e.key);else if(e.key==="Enter"||e.key==="="){e.preventDefault();calculate()}else if(e.key==="Backspace")del();else if(e.key==="Escape")clear()});
 render();
