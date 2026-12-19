@@ -104,6 +104,8 @@
   let lastResult = "0";
 
   function tokenize(input) {
+    input = input.trim();
+    if (!input) throw new Error("أدخل عملية أولاً");
     const out = [];
     const re = /\s*(?:(\d+(?:\.\d*)?|\.\d+)(?:([eE][+-]?\d+))?|([a-zA-Z]+)|([+\-*/^!(),]))/gy;
     let pos = 0;
