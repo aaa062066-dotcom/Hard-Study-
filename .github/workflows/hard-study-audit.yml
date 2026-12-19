@@ -584,6 +584,11 @@ jobs:
               'callback_data="tasks"',
               'callback_data="calc"',
               'def task_screen(',
+              'def show_rich(',
+              'InputRichBlockTable(',
+              'RichBlockTableCell(',
+              'bot.send_rich_message',
+              'rich_message=rich_message',
               'def safe_calc(',
               'def calculator_screen(',
               'task_toggle:',
@@ -593,6 +598,18 @@ jobs:
           for token in required:
               if token not in source:
                   raise SystemExit(f"Missing required feature marker: {token}")
+          task_start = source.index("def task_screen(")
+          task_end = source.index("\\ndef add_task_prompt", task_start)
+          task_source = source[task_start:task_end]
+          if "<pre>" in task_source:
+              raise SystemExit("Task manager must not use a text/preformatted table.")
+          if task_source.count("is_header=True") != 3:
+              raise SystemExit("Rich task table must have exactly three header cells.")
+          if "colspan=3" not in task_source or "is_rtl=True" not in task_source:
+              raise SystemExit("Rich task table must preserve its three-column empty state and RTL layout.")
+          requirements = Path("requirements(8).txt").read_text(encoding="utf-8")
+          if "pyTelegramBotAPI>=4.37.1" not in requirements:
+              raise SystemExit("pyTelegramBotAPI Rich Message support is required.")
           for obsolete in ('callback_data="report"', 'callback_data="calendar"'):
               if obsolete in source:
                   raise SystemExit(f"Obsolete menu button remains: {obsolete}")
