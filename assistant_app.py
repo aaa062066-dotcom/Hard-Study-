@@ -33,7 +33,7 @@ db_lock = threading.RLock()
 ui_lock = threading.RLock()
 panel_ids = {}
 states = {}
-CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/calculator/"
+CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/"
 HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"
 
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
