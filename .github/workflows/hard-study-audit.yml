@@ -599,7 +599,7 @@ jobs:
               if token not in source:
                   raise SystemExit(f"Missing required feature marker: {token}")
           task_start = source.index("def task_screen(")
-          task_end = source.index("\\ndef add_task_prompt", task_start)
+          task_end = source.index("\ndef add_task_prompt", task_start)
           task_source = source[task_start:task_end]
           if "<pre>" in task_source:
               raise SystemExit("Task manager must not use a text/preformatted table.")
