@@ -12,7 +12,11 @@ from pathlib import Path
 import requests
 import telebot
 from telebot import apihelper
-from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, InputFile
+from telebot.types import (
+    InlineKeyboardButton, InlineKeyboardMarkup, InputFile,
+    InputRichMessage, InputRichBlockSectionHeading, InputRichBlockParagraph,
+    InputRichBlockTable, RichBlockTableCell,
+)
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 if not BOT_TOKEN:
@@ -111,6 +115,30 @@ def show(chat_id, text, kb=None, uid=None, parse_mode=None):
         panel_ids[uid] = msg.message_id
         return msg.message_id
 
+def show_rich(chat_id, rich_message, kb=None, uid=None):
+    """Create or update the user's single task-panel message as a native Rich Message."""
+    uid = uid or chat_id
+    with ui_lock:
+        mid = panel_ids.get(uid)
+        if mid:
+            try:
+                bot.edit_message_text(
+                    chat_id=chat_id, message_id=mid,
+                    reply_markup=kb, rich_message=rich_message,
+                )
+                return mid
+            except Exception as e:
+                message = str(e).lower()
+                if "message is not modified" in message:
+                    return mid
+                if ("message to edit not found" not in message
+                        and "can't be edited" not in message):
+                    print("Rich panel edit:", str(e)[:180])
+                    raise
+        msg = bot.send_rich_message(chat_id, rich_message, reply_markup=kb)
+        panel_ids[uid] = msg.message_id
+        return msg.message_id
+
 
 def home_kb():
     k = InlineKeyboardMarkup(row_width=2)
@@ -130,30 +158,50 @@ def task_screen(chat, uid):
         rows = c.execute("SELECT id,title,due_text,priority,is_done FROM hs_tasks "
                          "WHERE user_id=? ORDER BY is_done,due_text,id DESC LIMIT 8", (uid,)).fetchall()
         left = c.execute("SELECT count(*) FROM hs_tasks WHERE user_id=? AND is_done=0", (uid,)).fetchone()[0]
-    # Telegram Bot API has no native HTML table element. A compact monospace table
-    # preserves aligned columns, with per-row inline controls immediately below it.
-    lines = ["📝 <b>قائمة المهام</b>  |  المتبقي: " + str(left), "",
-             "<pre>الحالة | المهمة        | الموعد     | الأهمية",
-             "────────────────────────────────────────"]
+
+    header = [
+        RichBlockTableCell(text="اسم المهمة", align="right", valign="middle", is_header=True),
+        RichBlockTableCell(text="الموعد", align="center", valign="middle", is_header=True),
+        RichBlockTableCell(text="الأهمية", align="center", valign="middle", is_header=True),
+    ]
+    table_rows = [header]
     if rows:
-        for tid, title, due, stars, done in rows:
-            mark = "✓" if done else "○"
-            name = title[:12].replace("\n", " ")
-            when = (due[:10] if due else "بدون موعد")
-            star = "★" * max(1, min(5, int(stars)))
-            lines.append(f"{mark} | {name:<12} | {when:<10} | {star}")
+        for tid, title, due, priority, done in rows:
+            task_name = ("✓ " if done else "○ ") + title.replace("\\n", " ").strip()
+            due_label = due[:10] if due else "بدون موعد"
+            priority_label = "★" * max(1, min(5, int(priority)))
+            table_rows.append([
+                RichBlockTableCell(text=task_name, align="right", valign="middle"),
+                RichBlockTableCell(text=due_label, align="center", valign="middle"),
+                RichBlockTableCell(text=priority_label, align="center", valign="middle"),
+            ])
     else:
-        lines.append("لا توجد مهام حالياً.")
-    lines.append("</pre>")
+        table_rows.append([
+            RichBlockTableCell(
+                text="لا توجد مهام حالياً", align="center", valign="middle", colspan=3
+            )
+        ])
+
+    rich_message = InputRichMessage(
+        blocks=[
+            InputRichBlockSectionHeading(text="📝 قائمة المهام", size=3),
+            InputRichBlockParagraph(text=f"المهام غير المكتملة: {left}"),
+            InputRichBlockTable(
+                cells=table_rows, is_bordered=True, is_striped=True, is_compact=True
+            ),
+        ],
+        is_rtl=True,
+    )
+
     k = InlineKeyboardMarkup(row_width=2)
     k.row(InlineKeyboardButton("➕ إضافة مهمة", callback_data="task_add"),
           InlineKeyboardButton("🔄 تحديث", callback_data="tasks"))
-    for tid, title, due, stars, done in rows:
+    for tid, title, due, priority, done in rows:
         k.row(InlineKeyboardButton(("↩️ " if done else "✅ ") + title[:22],
                                    callback_data=f"task_toggle:{tid}"),
               InlineKeyboardButton("🗑 حذف", callback_data=f"task_delete:{tid}"))
     k.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
-    show(chat, "\n".join(lines), k, uid, "HTML")
+    show_rich(chat, rich_message, k, uid)
 
 
 def add_task_prompt(chat, uid):
