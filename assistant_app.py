@@ -1,28 +1,24 @@
 import ast
+import calendar
+import html
 import math
 import operator
 import os
 import sqlite3
 import threading
 from contextlib import closing
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import requests
 import telebot
 from telebot import apihelper
-from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup
-
-
-# ============================================================
-# Hard Study Assistant: four focused tools, one edited message
-# ============================================================
+from telebot.types import InlineKeyboardButton, InlineKeyboardMarkup, InputFile
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 if not BOT_TOKEN:
     raise RuntimeError("BOT_TOKEN is missing.")
 
-# Preserve the existing Cloudflare Telegram proxy configuration.
 WORKER_URL = "https://aliak-telegram-proxy.aaa062066.workers.dev"
 ACCESS_KEY = os.getenv("CF_ACCESS_KEY", "").strip()
 if ACCESS_KEY:
@@ -32,543 +28,396 @@ if ACCESS_KEY:
 DATA_DIR = Path("/data")
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "lectures.db"
-
 bot = telebot.TeleBot(BOT_TOKEN, threaded=True, num_threads=4)
 db_lock = threading.RLock()
 ui_lock = threading.RLock()
 panel_ids = {}
-user_states = {}
-
+states = {}
+calc_values = {}
 HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"
 
-# Keep calculations local and deterministic. No eval(), exec(), or external API.
-BINARY_OPERATORS = {
-    ast.Add: operator.add,
-    ast.Sub: operator.sub,
-    ast.Mult: operator.mul,
-    ast.Div: operator.truediv,
-    ast.FloorDiv: operator.floordiv,
-    ast.Mod: operator.mod,
-    ast.Pow: operator.pow,
-}
-UNARY_OPERATORS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
-FUNCTIONS = {
-    "sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "tan": math.tan,
-    "asin": math.asin, "acos": math.acos, "atan": math.atan,
-    "sinh": math.sinh, "cosh": math.cosh, "tanh": math.tanh,
-    "log": math.log10, "ln": math.log, "exp": math.exp,
-    "abs": abs, "ceil": math.ceil, "floor": math.floor,
-    "factorial": math.factorial, "degrees": math.degrees,
-    "radians": math.radians,
-}
-CONSTANTS = {"pi": math.pi, "e": math.e, "tau": math.tau}
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+       ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod}
+UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
+FUNCS = {"sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "tan": math.tan,
+         "asin": math.asin, "acos": math.acos, "atan": math.atan,
+         "log": math.log10, "ln": math.log, "exp": math.exp,
+         "abs": abs, "pi": math.pi, "e": math.e}
+CONSTS = {"pi": math.pi, "e": math.e}
 
 
-def db_connect():
-    conn = sqlite3.connect(DB_PATH, timeout=20)
-    conn.execute("PRAGMA busy_timeout=20000")
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+def db():
+    c = sqlite3.connect(DB_PATH, timeout=20)
+    c.execute("PRAGMA busy_timeout=20000")
+    c.execute("PRAGMA foreign_keys=ON")
+    return c
 
 
 def init_db():
-    with db_lock, closing(db_connect()) as conn:
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.executescript("""
-        CREATE TABLE IF NOT EXISTS hs_tasks (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            title TEXT NOT NULL,
-            due_text TEXT NOT NULL DEFAULT '',
-            priority TEXT NOT NULL DEFAULT 'متوسطة',
-            is_done INTEGER NOT NULL DEFAULT 0,
-            created_at TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_hs_tasks_user
-            ON hs_tasks(user_id, is_done, id DESC);
-
-        CREATE TABLE IF NOT EXISTS hs_profiles (
-            user_id INTEGER PRIMARY KEY,
-            full_name TEXT NOT NULL DEFAULT '',
-            university TEXT NOT NULL DEFAULT '',
-            department TEXT NOT NULL DEFAULT '',
-            stage TEXT NOT NULL DEFAULT '',
-            updated_at TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS hs_notes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
-            title TEXT NOT NULL DEFAULT 'ملاحظة',
-            body TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_hs_notes_user
-            ON hs_notes(user_id, id DESC);
+    with db_lock, closing(db()) as c:
+        c.execute("PRAGMA journal_mode=WAL")
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS hs_tasks(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,
+          title TEXT NOT NULL,due_text TEXT NOT NULL DEFAULT '',
+          priority INTEGER NOT NULL DEFAULT 3,is_done INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS hs_tasks_user ON hs_tasks(user_id,due_text,is_done);
+        CREATE TABLE IF NOT EXISTS hs_profiles(
+          user_id INTEGER PRIMARY KEY,full_name TEXT NOT NULL DEFAULT '',
+          university TEXT NOT NULL DEFAULT '',department TEXT NOT NULL DEFAULT '',
+          stage TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS hs_notes(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,
+          title TEXT NOT NULL DEFAULT 'ملاحظة',body TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS hs_calendar(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,
+          task_id INTEGER,title TEXT NOT NULL,event_date TEXT NOT NULL,
+          created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS hs_calendar_user_date ON hs_calendar(user_id,event_date);
         """)
-        conn.commit()
+        # Migrate existing task priority text safely, without touching old records.
+        cols = {r[1] for r in c.execute("PRAGMA table_info(hs_tasks)")}
+        if "priority" in cols:
+            c.execute("UPDATE hs_tasks SET priority=CASE lower(priority) "
+                      "WHEN 'عالية' THEN 5 WHEN 'متوسطة' THEN 3 WHEN 'منخفضة' THEN 1 "
+                      "WHEN 'high' THEN 5 WHEN 'medium' THEN 3 WHEN 'low' THEN 1 "
+                      "WHEN '1' THEN 1 WHEN '2' THEN 2 WHEN '3' THEN 3 "
+                      "WHEN '4' THEN 4 WHEN '5' THEN 5 ELSE 3 END "
+                      "WHERE typeof(priority)='text'")
+        c.commit()
 
 
-def now_text():
+def now():
     return datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
 
 
-def home_keyboard():
-    kb = InlineKeyboardMarkup(row_width=2)
-    kb.row(
-        InlineKeyboardButton("📝 قائمة المهام", callback_data="tasks"),
-        InlineKeyboardButton("✍️ مساعد الكتابة", callback_data="writer"),
-    )
-    kb.row(
-        InlineKeyboardButton("🧮 الحاسبة العلمية", callback_data="calculator"),
-        InlineKeyboardButton("👤 المساحة الشخصية", callback_data="personal"),
-    )
-    return kb
-
-
-def back_keyboard():
-    kb = InlineKeyboardMarkup()
-    kb.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
-    return kb
-
-
-def show_panel(chat_id, text, markup=None, user_id=None):
-    """Edit the same bot message whenever possible; send only the first panel."""
-    target = user_id if user_id is not None else chat_id
+def show(chat_id, text, kb=None, uid=None, parse_mode=None):
+    uid = uid or chat_id
     with ui_lock:
-        message_id = panel_ids.get(target)
-        if message_id:
+        mid = panel_ids.get(uid)
+        if mid:
             try:
-                bot.edit_message_text(
-                    text, chat_id, message_id,
-                    reply_markup=markup, disable_web_page_preview=True
-                )
-                return message_id
-            except Exception as exc:
-                # Telegram reports "message is not modified" for identical content.
-                if "message is not modified" in str(exc).lower():
-                    return message_id
-                if "message to edit not found" not in str(exc).lower() and \
-                   "message can't be edited" not in str(exc).lower():
-                    print("Panel edit warning:", str(exc)[:250])
-        sent = bot.send_message(
-            chat_id, text, reply_markup=markup, disable_web_page_preview=True
-        )
-        panel_ids[target] = sent.message_id
-        return sent.message_id
+                bot.edit_message_text(text, chat_id, mid, reply_markup=kb,
+                                      parse_mode=parse_mode, disable_web_page_preview=True)
+                return mid
+            except Exception as e:
+                if "message is not modified" in str(e).lower():
+                    return mid
+                if "message to edit not found" not in str(e).lower() and "can't be edited" not in str(e).lower():
+                    print("Panel edit:", str(e)[:180])
+        msg = bot.send_message(chat_id, text, reply_markup=kb,
+                               parse_mode=parse_mode, disable_web_page_preview=True)
+        panel_ids[uid] = msg.message_id
+        return msg.message_id
 
 
-def set_state(user_id, state):
-    user_states[user_id] = state
+def home_kb():
+    k = InlineKeyboardMarkup(row_width=2)
+    k.row(InlineKeyboardButton("📝 قائمة المهام", callback_data="tasks"),
+          InlineKeyboardButton("📄 مولّد التقارير", callback_data="report"))
+    k.row(InlineKeyboardButton("🧮 الحاسبة العلمية", callback_data="calc"),
+          InlineKeyboardButton("📅 التقويم", callback_data="calendar"))
+    return k
 
 
-def clear_state(user_id):
-    user_states.pop(user_id, None)
+def back():
+    k = InlineKeyboardMarkup()
+    k.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
+    return k
 
 
-def safe_calculate(expression):
-    expression = expression.strip().replace("^", "**").replace("×", "*").replace("÷", "/")
-    if not expression or len(expression) > 160:
-        raise ValueError("أدخل تعبيراً رياضياً صحيحاً.")
-    tree = ast.parse(expression, mode="eval")
+def task_screen(chat, uid):
+    with db_lock, closing(db()) as c:
+        rows = c.execute("SELECT id,title,due_text,priority,is_done FROM hs_tasks "
+                         "WHERE user_id=? ORDER BY is_done,due_text,id DESC LIMIT 8", (uid,)).fetchall()
+        left = c.execute("SELECT count(*) FROM hs_tasks WHERE user_id=? AND is_done=0", (uid,)).fetchone()[0]
+    # Telegram Bot API has no native HTML table element. A compact monospace table
+    # preserves aligned columns, with per-row inline controls immediately below it.
+    lines = ["📝 <b>قائمة المهام</b>  |  المتبقي: " + str(left), "",
+             "<pre>الحالة  المهمة          الموعد       الأهمية",
+             "────────────────────────────────────"]
+    if rows:
+        for tid, title, due, stars, done in rows:
+            mark = "✓" if done else "○"
+            name = title[:13].replace("\n", " ")
+            when = (due[:10] if due else "—")
+            star = "★" * max(1, min(5, int(stars))) + "☆" * (5-max(1,min(5,int(stars))))
+            lines.append(f"{mark}  {name:<13} {when:<11} {star}")
+    else:
+        lines.append("لا توجد مهام حالياً.")
+    lines.append("</pre>")
+    k = InlineKeyboardMarkup(row_width=2)
+    k.row(InlineKeyboardButton("➕ إضافة مهمة", callback_data="task_add"),
+          InlineKeyboardButton("🔄 تحديث", callback_data="tasks"))
+    for tid, title, due, stars, done in rows:
+        k.row(InlineKeyboardButton(("↩️ " if done else "✅ ") + title[:22],
+                                   callback_data=f"task_toggle:{tid}"),
+              InlineKeyboardButton("🗑 حذف", callback_data=f"task_delete:{tid}"))
+    k.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
+    show(chat, "\n".join(lines), k, uid, "HTML")
 
-    def visit(node):
-        if isinstance(node, ast.Expression):
-            return visit(node.body)
-        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-            return node.value
-        if isinstance(node, ast.Name):
-            if node.id in CONSTANTS:
-                return CONSTANTS[node.id]
-            if node.id in FUNCTIONS:
-                return FUNCTIONS[node.id]
-            raise ValueError("اسم أو دالة غير مدعومة.")
-        if isinstance(node, ast.BinOp) and type(node.op) in BINARY_OPERATORS:
-            left, right = visit(node.left), visit(node.right)
-            if isinstance(node.op, ast.Pow) and abs(right) > 1000:
-                raise ValueError("الأس كبير جداً.")
-            return BINARY_OPERATORS[type(node.op)](left, right)
-        if isinstance(node, ast.UnaryOp) and type(node.op) in UNARY_OPERATORS:
-            return UNARY_OPERATORS[type(node.op)](visit(node.operand))
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            name = node.func.id
-            if name not in FUNCTIONS or node.keywords or len(node.args) > 2:
-                raise ValueError("الدالة أو صيغة استخدامها غير مدعومة.")
-            args = [visit(arg) for arg in node.args]
-            return FUNCTIONS[name](*args)
-        raise ValueError("التعبير يحتوي على صيغة غير مسموحة.")
 
-    result = visit(tree)
-    if isinstance(result, (int, float)) and not math.isfinite(result):
-        raise ValueError("الناتج غير محدود.")
+def add_task_prompt(chat, uid):
+    states[uid] = "task_add"
+    show(chat, "➕ أرسل تفاصيل المهمة بهذا الترتيب:\n\nاسم المهمة / الموعد / الأهمية من 1 إلى 5\n\n"
+               "مثال:\nتسليم تقرير الاهتزازات / 2026-12-25 / 4\n\n"
+               "يمكن ترك الموعد فارغاً:\nقراءة المحاضرة / / 3", back(), uid)
+
+
+def safe_calc(expr):
+    expr = expr.strip().replace("^", "**").replace("×", "*").replace("÷", "/")
+    if not expr or len(expr) > 120:
+        raise ValueError("تعبير غير صالح")
+    root = ast.parse(expr, mode="eval")
+    def ev(n):
+        if isinstance(n, ast.Expression): return ev(n.body)
+        if isinstance(n, ast.Constant) and type(n.value) in (int, float): return n.value
+        if isinstance(n, ast.Name):
+            if n.id in CONSTS: return CONSTS[n.id]
+            if n.id in FUNCS: return FUNCS[n.id]
+            raise ValueError("دالة غير مدعومة")
+        if isinstance(n, ast.BinOp) and type(n.op) in OPS:
+            a,b=ev(n.left),ev(n.right)
+            if isinstance(n.op,ast.Pow) and abs(b)>100: raise ValueError("الأس كبير")
+            return OPS[type(n.op)](a,b)
+        if isinstance(n, ast.UnaryOp) and type(n.op) in UNARY: return UNARY[type(n.op)](ev(n.operand))
+        if isinstance(n, ast.Call) and isinstance(n.func,ast.Name) and n.func.id in FUNCS:
+            if n.keywords or len(n.args)>2: raise ValueError("صيغة الدالة غير صحيحة")
+            return FUNCS[n.func.id](*[ev(x) for x in n.args])
+        raise ValueError("تعبير غير مسموح")
+    result=ev(root)
+    if isinstance(result,(int,float)) and not math.isfinite(result): raise ValueError("الناتج غير محدود")
     return result
 
 
-def tasks_screen(chat_id, user_id):
-    with db_lock, closing(db_connect()) as conn:
-        rows = conn.execute(
-            "SELECT id,title,due_text,priority,is_done FROM hs_tasks "
-            "WHERE user_id=? ORDER BY is_done ASC,id DESC LIMIT 12",
-            (user_id,)
-        ).fetchall()
-        total = conn.execute(
-            "SELECT COUNT(*) FROM hs_tasks WHERE user_id=? AND is_done=0",
-            (user_id,)
-        ).fetchone()[0]
-    lines = [f"📝 قائمة مهامك | المتبقي: {total}", ""]
-    if not rows:
-        lines.append("لا توجد مهام بعد. أضف أول مهمة من الزر أدناه.")
-    else:
-        for task_id, title, due, priority, done in rows:
-            mark = "✅" if done else "▫️"
-            line = f"{mark} {title[:65]}"
-            if due:
-                line += f"\n   📅 {due[:40]}"
-            if not done:
-                line += f"  · {priority}"
-            lines.append(line)
-    kb = InlineKeyboardMarkup(row_width=2)
-    kb.row(
-        InlineKeyboardButton("➕ إضافة مهمة", callback_data="task_add"),
-        InlineKeyboardButton("🔄 تحديث", callback_data="tasks"),
-    )
-    for task_id, title, due, priority, done in rows:
-        if not done:
-            kb.add(InlineKeyboardButton(
-                f"☑️ إنجاز: {title[:30]}", callback_data=f"task_done:{task_id}"
-            ))
-        else:
-            kb.add(InlineKeyboardButton(
-                f"↩️ استعادة: {title[:30]}", callback_data=f"task_undo:{task_id}"
-            ))
-        kb.add(InlineKeyboardButton(
-            f"🗑 حذف: {title[:25]}", callback_data=f"task_del:{task_id}"
-        ))
-    kb.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
-    show_panel(chat_id, "\n".join(lines), kb, user_id)
-
-
-def personal_screen(chat_id, user_id):
-    with db_lock, closing(db_connect()) as conn:
-        profile = conn.execute(
-            "SELECT full_name,university,department,stage FROM hs_profiles WHERE user_id=?",
-            (user_id,)
-        ).fetchone()
-        notes = conn.execute(
-            "SELECT id,title,body FROM hs_notes WHERE user_id=? ORDER BY id DESC LIMIT 5",
-            (user_id,)
-        ).fetchall()
-    if profile:
-        name, university, department, stage = profile
-    else:
-        name = university = department = stage = ""
-    lines = [
-        "👤 مساحتك الشخصية", "",
-        f"الاسم: {name or 'غير محدد'}",
-        f"الجامعة: {university or 'غير محددة'}",
-        f"القسم: {department or 'غير محدد'}",
-        f"المرحلة: {stage or 'غير محددة'}",
-        "", "📒 آخر ملاحظاتك:"
+def calculator_screen(chat, uid):
+    expr = calc_values.get(uid, "")
+    display = expr[-22:] if expr else "0"
+    k = InlineKeyboardMarkup(row_width=4)
+    keys = [
+        ("AC","C"),("(",")"),("⌫","DEL"),("÷","÷"),
+        ("7","7"),("8","8"),("9","9"),("×","×"),
+        ("4","4"),("5","5"),("6","6"),("-","-"),
+        ("1","1"),("2","2"),("3","3"),("+","+"),
+        ("0","0"),(".","."),("^","^"),("=","="),
+        ("sin","sin("),("cos","cos("),("tan","tan("),("√","sqrt("),
+        ("log","log("),("ln","ln("),("π","pi"),("e","e"),
     ]
-    if notes:
-        for note_id, title, body in notes:
-            lines.append(f"• {title[:35]}: {body[:75]}")
-    else:
-        lines.append("لا توجد ملاحظات محفوظة.")
-    kb = InlineKeyboardMarkup(row_width=2)
-    kb.row(
-        InlineKeyboardButton("🪪 تعديل بياناتي", callback_data="profile_edit"),
-        InlineKeyboardButton("➕ إضافة ملاحظة", callback_data="note_add"),
-    )
-    if notes:
-        kb.add(InlineKeyboardButton("📚 كل الملاحظات", callback_data="notes_list"))
-    kb.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
-    show_panel(chat_id, "\n".join(lines), kb, user_id)
+    for label, value in keys:
+        k.add(InlineKeyboardButton(label, callback_data="calc_key:"+value))
+    k.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
+    show(chat, f"🧮 <b>الحاسبة العلمية</b>\n\n<pre>{html.escape(display)}</pre>\n\n"
+               "استخدم الأزرار أو اكتب التعبير مباشرة. الزوايا بالراديان.", k, uid, "HTML")
 
 
-def writer_prompt(chat_id, user_id):
-    set_state(user_id, "writer")
-    kb = back_keyboard()
-    show_panel(
-        chat_id,
-        "✍️ مساعد الكتابة\n\nأرسل النص الذي تريد العمل عليه، واكتب في بدايته ما تريده مثل:\n"
-        "• حسّن الصياغة\n• صحّح الأخطاء\n• لخّص النص\n• اكتب رسالة رسمية\n\n"
-        "سأحافظ على المعنى وأرتّب النص.",
-        kb, user_id
-    )
+def calendar_screen(chat, uid, year=None, month=None):
+    today=date.today()
+    year,month=year or today.year,month or today.month
+    cal=calendar.Calendar(firstweekday=5)
+    with db_lock, closing(db()) as c:
+        events=c.execute("SELECT event_date,count(*) FROM hs_calendar WHERE user_id=? "
+                         "AND substr(event_date,1,7)=? GROUP BY event_date",
+                         (uid,f"{year:04d}-{month:02d}")).fetchall()
+    counts={d:int(n) for d,n in events}
+    lines=[f"📅 <b>{calendar.month_name[month]} {year}</b>","<pre>Su Mo Tu We Th Fr Sa"]
+    for week in cal.monthdayscalendar(year,month):
+        cells=[]
+        for day in week:
+            cells.append("  " if not day else (f"{day:2d}•" if counts.get(f"{year:04d}-{month:02d}-{day:02d}") else f"{day:2d} "))
+        lines.append(" ".join(cells))
+    lines.append("</pre>")
+    lines.append("\n• النقطة تعني وجود مهمة في ذلك اليوم.")
+    k=InlineKeyboardMarkup(row_width=3)
+    prev=(date(year,month,1).replace(day=1))
+    py,pm=(year-1,12) if month==1 else (year,month-1)
+    ny,nm=(year+1,1) if month==12 else (year,month+1)
+    k.row(InlineKeyboardButton("◀️",callback_data=f"cal:{py}:{pm}"),
+          InlineKeyboardButton("اليوم",callback_data="calendar"),
+          InlineKeyboardButton("▶️",callback_data=f"cal:{ny}:{nm}"))
+    for day in range(1,calendar.monthrange(year,month)[1]+1):
+        if counts.get(f"{year:04d}-{month:02d}-{day:02d}"):
+            k.add(InlineKeyboardButton(f"{day} ({counts[f'{year:04d}-{month:02d}-{day:02d}']})",
+                                       callback_data=f"calday:{year}:{month}:{day}"))
+    k.row(InlineKeyboardButton("➕ إضافة موعد",callback_data="cal_add"),
+          InlineKeyboardButton("📋 مواعيدي",callback_data="cal_list"))
+    k.add(InlineKeyboardButton("⬅️ الرئيسية",callback_data="home"))
+    show(chat,"\n".join(lines),k,uid,"HTML")
 
 
-def ai_write(prompt):
-    """Use a configured provider if available; never block basic bot tools on AI."""
-    system_prompt = (
-        "You are a concise Arabic and English writing assistant for university students. "
-        "Follow the user's requested operation, preserve factual meaning, do not invent "
-        "sources or facts, and return only the useful result."
-    )
-    groq_key = os.getenv("GROQ_API_KEY", "").strip()
-    openai_key = os.getenv("OPENAI_API_KEY", "").strip() or os.getenv("openai", "").strip()
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    timeout = (4, 18)
-
-    if groq_key:
-        response = requests.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            headers={"Authorization": f"Bearer {groq_key}"},
-            json={
-                "model": os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": prompt}
-                ],
-                "temperature": 0.3,
-                "max_tokens": 1400
-            },
-            timeout=timeout
-        )
-        response.raise_for_status()
-        return response.json()["choices"][0]["message"]["content"].strip()
-
-    if openai_key:
-        response = requests.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {openai_key}"},
-            json={
-                "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": prompt}
-                ],
-                "temperature": 0.3,
-                "max_tokens": 1400
-            },
-            timeout=timeout
-        )
-        response.raise_for_status()
-        return response.json()["choices"][0]["message"]["content"].strip()
-
-    if gemini_key:
-        model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
-        response = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            params={"key": gemini_key},
-            json={
-                "systemInstruction": {"parts": [{"text": system_prompt}]},
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1400}
-            },
-            timeout=timeout
-        )
-        response.raise_for_status()
-        return response.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-
-    raise RuntimeError("لم يتم إعداد مفتاح خدمة الذكاء الاصطناعي في إعدادات البوت.")
+def report_prompt(chat,uid):
+    states[uid]="report"
+    show(chat,"📄 <b>مولّد التقارير</b>\n\nأرسل تفاصيل التقرير في رسالة واحدة بهذا الترتيب، باستخدام / للفصل:\n\n"
+         "الموضوع / المحاور / عدد الصفحات / عدد الصور / حجم العنوان / حجم العناوين الفرعية / حجم النص\n\n"
+         "مثال:\n"
+         "Vibration isolation in UAVs / Introduction, Model, Results, Conclusion / 5 / 2 / 18 / 14 / 12\n\n"
+         "سيُنشأ PDF. لا تضع معلومات أو نتائج علمية غير موثقة على أنها حقائق.",back(),uid,"HTML")
 
 
-@bot.message_handler(commands=["start", "menu"])
-def start_handler(message):
-    if message.chat.type != "private":
-        return
-    clear_state(message.from_user.id)
-    show_panel(message.chat.id, HOME_TEXT, home_keyboard(), message.from_user.id)
+def generate_report_pdf(uid, raw):
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
+    from reportlab.lib.units import mm
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak
+    import re
+    parts=[x.strip() for x in raw.split("/")]
+    if len(parts)<7: raise ValueError("أرسل الحقول السبعة مفصولة بعلامة /.")
+    topic,outline=parts[0],parts[1]
+    pages=max(1,min(20,int(parts[2])))
+    images=max(0,min(8,int(parts[3])))
+    title_size=max(14,min(28,int(parts[4])))
+    sub_size=max(11,min(20,int(parts[5])))
+    body_size=max(9,min(14,int(parts[6])))
+    # ReportLab requires a real TTF. Do not silently substitute another font.
+    candidates=[
+      Path("/usr/share/fonts/truetype/msttcorefonts/times.ttf"),
+      Path("/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf"),
+      Path("/app/fonts/times.ttf"), Path("fonts/times.ttf")
+    ]
+    font=next((p for p in candidates if p.exists()),None)
+    if not font:
+        raise RuntimeError("خط Times New Roman غير مثبت على الخادم. أضف ملف times.ttf مرخّصاً إلى مجلد fonts أولاً.")
+    pdfmetrics.registerFont(TTFont("TimesNewRoman",str(font)))
+    out=DATA_DIR/f"hardstudy_report_{uid}.pdf"
+    doc=SimpleDocTemplate(str(out),pagesize=A4,rightMargin=22*mm,leftMargin=22*mm,topMargin=20*mm,bottomMargin=20*mm)
+    styles=getSampleStyleSheet()
+    title=ParagraphStyle("T",parent=styles["Title"],fontName="TimesNewRoman",fontSize=title_size,leading=title_size*1.25,alignment=TA_CENTER,spaceAfter=18)
+    sub=ParagraphStyle("S",parent=styles["Heading2"],fontName="TimesNewRoman",fontSize=sub_size,leading=sub_size*1.25,spaceBefore=12,spaceAfter=6)
+    body=ParagraphStyle("B",parent=styles["BodyText"],fontName="TimesNewRoman",fontSize=body_size,leading=body_size*1.45,alignment=TA_JUSTIFY,spaceAfter=7)
+    story=[Paragraph(html.escape(topic),title)]
+    sections=[s.strip() for s in re.split(r"[,;\n]+",outline) if s.strip()]
+    for i,section in enumerate(sections or ["Introduction","Main Discussion","Conclusion"]):
+        story.append(Paragraph(html.escape(section),sub))
+        story.append(Paragraph(
+            "This section should be completed with verified technical information, relevant evidence, "
+            "and references supplied or approved by the student. The generated document provides a "
+            "structured academic draft and does not invent experimental measurements or citations.",body))
+        if images and i < images:
+            story.append(Paragraph(f"[Insert requested figure {i+1} here: add a caption and cite its source.]",body))
+    story.append(Spacer(1,10))
+    story.append(Paragraph("References",sub))
+    story.append(Paragraph("Add and verify the sources used in this report before submission.",body))
+    doc.build(story)
+    return out
 
 
-@bot.callback_query_handler(func=lambda call: True)
-def callback_handler(call):
-    user_id = call.from_user.id
-    chat_id = call.message.chat.id
-    data = call.data or ""
-    try:
-        bot.answer_callback_query(call.id)
-    except Exception:
-        pass
+@bot.message_handler(commands=["start","menu"])
+def start(m):
+    if m.chat.type=="private":
+        states.pop(m.from_user.id,None)
+        show(m.chat.id,HOME_TEXT,home_kb(),m.from_user.id)
 
-    if data == "home":
-        clear_state(user_id)
-        show_panel(chat_id, HOME_TEXT, home_keyboard(), user_id)
-    elif data == "tasks":
-        clear_state(user_id)
-        tasks_screen(chat_id, user_id)
-    elif data == "task_add":
-        set_state(user_id, "task_add")
-        show_panel(
-            chat_id,
-            "➕ إضافة مهمة\n\nأرسل تفاصيل المهمة بهذا الشكل:\n"
-            "اسم المهمة | الموعد (اختياري) | الأولوية (عالية/متوسطة/منخفضة)\n\n"
-            "مثال: تسليم التقرير | الأحد 8 مساءً | عالية",
-            back_keyboard(), user_id
-        )
-    elif data.startswith(("task_done:", "task_undo:", "task_del:")):
-        action, raw_id = data.split(":", 1)
-        try:
-            task_id = int(raw_id)
-            with db_lock, closing(db_connect()) as conn:
-                if action == "task_del":
-                    conn.execute("DELETE FROM hs_tasks WHERE id=? AND user_id=?", (task_id, user_id))
-                else:
-                    done = 1 if action == "task_done" else 0
-                    conn.execute("UPDATE hs_tasks SET is_done=? WHERE id=? AND user_id=?", (done, task_id, user_id))
-                conn.commit()
-        except (ValueError, sqlite3.Error):
-            pass
-        tasks_screen(chat_id, user_id)
-    elif data == "writer":
-        writer_prompt(chat_id, user_id)
-    elif data == "calculator":
-        set_state(user_id, "calculator")
-        kb = InlineKeyboardMarkup(row_width=3)
-        kb.row(
-            InlineKeyboardButton("sin", callback_data="calc_help"),
-            InlineKeyboardButton("cos", callback_data="calc_help"),
-            InlineKeyboardButton("tan", callback_data="calc_help"),
-        )
-        kb.row(
-            InlineKeyboardButton("√", callback_data="calc_help"),
-            InlineKeyboardButton("log", callback_data="calc_help"),
-            InlineKeyboardButton("ln", callback_data="calc_help"),
-        )
-        kb.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
-        show_panel(
-            chat_id,
-            "🧮 الحاسبة العلمية\n\nأرسل العملية الحسابية، مثال:\n"
-            "sqrt(25) + 3^2\n\n"
-            "الدوال: sin, cos, tan, asin, acos, atan, sqrt, log, ln, exp, "
-            "abs, ceil, floor, factorial, degrees, radians\n"
-            "الثوابت: pi, e, tau\n\n"
-            "ملاحظة: الدوال المثلثية تستخدم الراديان.",
-            kb, user_id
-        )
-    elif data == "calc_help":
-        show_panel(
-            chat_id,
-            "اكتب العملية مباشرة. أمثلة:\nsin(pi/2)\ncos(pi)\nsqrt(144)\nlog(100)\n"
-            "factorial(5)\n2^8",
-            back_keyboard(), user_id
-        )
-    elif data == "personal":
-        clear_state(user_id)
-        personal_screen(chat_id, user_id)
-    elif data == "profile_edit":
-        set_state(user_id, "profile")
-        show_panel(
-            chat_id,
-            "🪪 بياناتك الشخصية\n\nأرسلها بهذا الترتيب، وافصل بينها بعلامة |:\n"
-            "الاسم الكامل | الجامعة | القسم | المرحلة\n\n"
-            "مثال: علي أحمد | الجامعة التكنولوجية | هندسة | الثالثة",
-            back_keyboard(), user_id
-        )
-    elif data == "note_add":
-        set_state(user_id, "note")
-        show_panel(chat_id, "➕ إضافة ملاحظة\n\nأرسل عنوان الملاحظة ثم | ثم محتواها.\nمثال: فكرة مشروع | أبحث عن موضوع للطائرة بدون طيار", back_keyboard(), user_id)
-    elif data == "notes_list":
-        with db_lock, closing(db_connect()) as conn:
-            rows = conn.execute(
-                "SELECT id,title,body,created_at FROM hs_notes WHERE user_id=? ORDER BY id DESC LIMIT 15",
-                (user_id,)
-            ).fetchall()
-        lines = ["📚 ملاحظاتك"]
-        lines += [f"\n{n}. {title}\n{body[:220]}\n{created}" for n, title, body, created in rows]
-        show_panel(chat_id, "\n".join(lines)[:3900] if rows else "لا توجد ملاحظات محفوظة.", back_keyboard(), user_id)
-    else:
-        show_panel(chat_id, HOME_TEXT, home_keyboard(), user_id)
+
+@bot.callback_query_handler(func=lambda q:True)
+def callbacks(q):
+    uid,chat,data=q.from_user.id,q.message.chat.id,q.data or ""
+    try: bot.answer_callback_query(q.id)
+    except Exception: pass
+    if data=="home":
+        states.pop(uid,None); show(chat,HOME_TEXT,home_kb(),uid)
+    elif data=="tasks": states.pop(uid,None); task_screen(chat,uid)
+    elif data=="task_add": add_task_prompt(chat,uid)
+    elif data.startswith(("task_toggle:","task_delete:")):
+        action,tid=data.split(":"); tid=int(tid)
+        with db_lock,closing(db()) as c:
+            if action=="task_delete": c.execute("DELETE FROM hs_tasks WHERE id=? AND user_id=?",(tid,uid))
+            else: c.execute("UPDATE hs_tasks SET is_done=1-is_done WHERE id=? AND user_id=?",(tid,uid))
+            c.commit()
+        task_screen(chat,uid)
+    elif data=="calc":
+        states[uid]="calculator"; calc_values[uid]=""; calculator_screen(chat,uid)
+    elif data.startswith("calc_key:"):
+        key=data.split(":",1)[1]
+        expr=calc_values.get(uid,"")
+        if key=="AC": expr=""
+        elif key=="DEL": expr=expr[:-1]
+        elif key=="=":
+            try:
+                result=safe_calc(expr)
+                expr=f"{result:.12g}" if isinstance(result,float) else str(result)
+            except Exception as e: expr="خطأ: "+str(e)
+        else: expr+=key
+        calc_values[uid]=expr
+        calculator_screen(chat,uid)
+    elif data=="calendar": states.pop(uid,None); calendar_screen(chat,uid)
+    elif data.startswith("cal:"):
+        _,y,m=data.split(":"); calendar_screen(chat,uid,int(y),int(m))
+    elif data=="cal_add":
+        states[uid]="cal_add"
+        show(chat,"➕ أرسل الموعد بهذا الشكل:\nعنوان المهمة / YYYY-MM-DD\nمثال: تسليم التقرير / 2026-12-25",back(),uid)
+    elif data=="cal_list":
+        with db_lock,closing(db()) as c:
+            rows=c.execute("SELECT id,title,event_date FROM hs_calendar WHERE user_id=? ORDER BY event_date LIMIT 20",(uid,)).fetchall()
+        text="📋 <b>مواعيدك</b>\n\n"+"\n".join(f"• {d}  {t}" for _,t,d in rows) if rows else "لا توجد مواعيد محفوظة."
+        show(chat,text,back(),uid,"HTML")
+    elif data.startswith("calday:"):
+        _,y,m,d=data.split(":"); day=f"{int(y):04d}-{int(m):02d}-{int(d):02d}"
+        with db_lock,closing(db()) as c:
+            rows=c.execute("SELECT title FROM hs_calendar WHERE user_id=? AND event_date=?",(uid,day)).fetchall()
+        show(chat,f"📅 {day}\n\n"+"\n".join("• "+r[0] for r in rows) if rows else f"لا توجد مهام في {day}.",back(),uid)
+    elif data=="report": report_prompt(chat,uid)
+    else: show(chat,HOME_TEXT,home_kb(),uid)
 
 
 @bot.message_handler(content_types=["text"])
-def text_handler(message):
-    if message.chat.type != "private" or not message.from_user:
-        return
-    user_id = message.from_user.id
-    text = (message.text or "").strip()
-    if text.startswith("/"):
-        return
-
-    # Remove the student's input message to keep the chat visually tidy.
-    try:
-        bot.delete_message(message.chat.id, message.message_id)
-    except Exception:
-        pass
-
-    state = user_states.get(user_id)
-    if not state:
-        show_panel(message.chat.id, HOME_TEXT, home_keyboard(), user_id)
-        return
-
-    if state == "task_add":
-        parts = [part.strip() for part in text.split("|")]
-        title = parts[0] if parts else ""
-        due = parts[1] if len(parts) > 1 else ""
-        priority = parts[2] if len(parts) > 2 else "متوسطة"
-        if not title:
-            show_panel(message.chat.id, "لم أجد اسم المهمة. أرسل اسم المهمة من جديد.", back_keyboard(), user_id)
-            return
-        if priority not in ("عالية", "متوسطة", "منخفضة"):
-            priority = "متوسطة"
-        with db_lock, closing(db_connect()) as conn:
-            conn.execute(
-                "INSERT INTO hs_tasks(user_id,title,due_text,priority,created_at) VALUES(?,?,?,?,?)",
-                (user_id, title[:180], due[:100], priority, now_text())
-            )
-            conn.commit()
-        clear_state(user_id)
-        tasks_screen(message.chat.id, user_id)
-    elif state == "writer":
-        set_state(user_id, "writer_busy")
-        show_panel(message.chat.id, "⏳ جارٍ تجهيز النص...", None, user_id)
+def text_messages(m):
+    if m.chat.type!="private" or not m.from_user: return
+    uid,txt=m.from_user.id,(m.text or "").strip()
+    if txt.startswith("/"): return
+    try: bot.delete_message(m.chat.id,m.message_id)
+    except Exception: pass
+    state=states.get(uid)
+    if state=="task_add":
+        p=[x.strip() for x in txt.split("/")]
+        if not p[0]: show(m.chat.id,"اسم المهمة مطلوب.",back(),uid); return
+        due=p[1] if len(p)>1 else ""
+        try: stars=max(1,min(5,int(p[2]))) if len(p)>2 and p[2] else 3
+        except ValueError: stars=3
+        with db_lock,closing(db()) as c:
+            c.execute("INSERT INTO hs_tasks(user_id,title,due_text,priority,is_done,created_at) VALUES(?,?,?,?,0,?)",
+                      (uid,p[0][:160],due[:40],stars,now())); c.commit()
+            task_id=c.execute("SELECT last_insert_rowid()").fetchone()[0]
+            if due:
+                try:
+                    date.fromisoformat(due)
+                    c.execute("INSERT INTO hs_calendar(user_id,task_id,title,event_date,created_at) VALUES(?,?,?,?,?)",
+                              (uid,task_id,p[0][:160],due,now())); c.commit()
+                except ValueError: pass
+        states.pop(uid,None); task_screen(m.chat.id,uid)
+    elif state=="cal_add":
+        p=[x.strip() for x in txt.split("/",1)]
         try:
-            result = ai_write(text)
-            clear_state(user_id)
-            show_panel(message.chat.id, "✍️ النتيجة\n\n" + result[:3600], back_keyboard(), user_id)
-        except Exception as exc:
-            set_state(user_id, "writer")
-            show_panel(message.chat.id, "تعذر تنفيذ الطلب حالياً.\n"
-                        + str(exc)[:500]
-                        + "\n\nيمكنك المحاولة مرة أخرى بإرسال النص.", back_keyboard(), user_id)
-    elif state == "calculator":
+            if len(p)!=2: raise ValueError()
+            date.fromisoformat(p[1])
+            with db_lock,closing(db()) as c:
+                c.execute("INSERT INTO hs_calendar(user_id,title,event_date,created_at) VALUES(?,?,?,?)",(uid,p[0][:160],p[1],now())); c.commit()
+            states.pop(uid,None); calendar_screen(m.chat.id,uid)
+        except ValueError: show(m.chat.id,"صيغة غير صحيحة. استخدم: عنوان المهمة / YYYY-MM-DD",back(),uid)
+    elif state=="report":
         try:
-            result = safe_calculate(text)
-            rendered = f"{result:.12g}" if isinstance(result, float) else str(result)
-            show_panel(message.chat.id, f"🧮 الناتج\n\n{rendered}\n\nأرسل عملية أخرى أو ارجع للرئيسية.", back_keyboard(), user_id)
-        except Exception as exc:
-            show_panel(message.chat.id, f"⚠️ {str(exc)[:250]}\n\nأرسل عملية صحيحة للمحاولة مجدداً.", back_keyboard(), user_id)
-    elif state == "profile":
-        parts = [part.strip() for part in text.split("|", 3)]
-        parts += [""] * (4 - len(parts))
-        with db_lock, closing(db_connect()) as conn:
-            conn.execute(
-                "INSERT INTO hs_profiles(user_id,full_name,university,department,stage,updated_at) "
-                "VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET "
-                "full_name=excluded.full_name,university=excluded.university,"
-                "department=excluded.department,stage=excluded.stage,updated_at=excluded.updated_at",
-                (user_id, parts[0][:100], parts[1][:120], parts[2][:120], parts[3][:50], now_text())
-            )
-            conn.commit()
-        clear_state(user_id)
-        personal_screen(message.chat.id, user_id)
-    elif state == "note":
-        title, separator, body = text.partition("|")
-        if not separator or not body.strip():
-            show_panel(message.chat.id, "يرجى إرسال العنوان والمحتوى بهذا الشكل:\nالعنوان | محتوى الملاحظة", back_keyboard(), user_id)
-            return
-        with db_lock, closing(db_connect()) as conn:
-            conn.execute(
-                "INSERT INTO hs_notes(user_id,title,body,created_at) VALUES(?,?,?,?)",
-                (user_id, title.strip()[:100] or "ملاحظة", body.strip()[:3000], now_text())
-            )
-            conn.commit()
-        clear_state(user_id)
-        personal_screen(message.chat.id, user_id)
-    elif state == "writer_busy":
-        show_panel(message.chat.id, "طلبك السابق قيد المعالجة. انتظر لحظة أو ارجع للرئيسية.", back_keyboard(), user_id)
+            path=generate_report_pdf(uid,txt)
+            states.pop(uid,None)
+            with open(path,"rb") as f: bot.send_document(m.chat.id,InputFile(f,filename="Hard_Study_Report.pdf"),caption="تم إنشاء مسودة التقرير. راجع المحتوى وأضف المصادر والصور الفعلية قبل التسليم.")
+            show(m.chat.id,"📄 تم إنشاء ملف التقرير. يمكنك العودة للرئيسية.",back(),uid)
+        except Exception as e:
+            show(m.chat.id,"تعذر إنشاء PDF:\n"+str(e)[:500]+"\n\nأعد إرسال التفاصيل بالصيغة المطلوبة.",back(),uid)
+    elif state=="calculator":
+        try:
+            result=safe_calc(txt); show(m.chat.id,"🧮 الناتج: "+str(result),back(),uid)
+        except Exception as e: show(m.chat.id,"خطأ في العملية: "+str(e),back(),uid)
     else:
-        clear_state(user_id)
-        show_panel(message.chat.id, HOME_TEXT, home_keyboard(), user_id)
+        show(m.chat.id,HOME_TEXT,home_kb(),uid)
 
 
 def main():
     init_db()
     print(f"Hard Study Assistant starting. Database: {DB_PATH}")
-    print("Enabled tools: tasks, writing assistant, scientific calculator, personal space.")
-    bot.infinity_polling(skip_pending=True, timeout=20, long_polling_timeout=20)
+    print("Enabled: task table, report PDF draft, scientific keypad, calendar.")
+    bot.infinity_polling(skip_pending=True,timeout=20,long_polling_timeout=20)
 
 
-if __name__ == "__main__":
+if __name__=="__main__":
     main()
