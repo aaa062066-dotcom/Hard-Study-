@@ -167,7 +167,7 @@ def task_screen(chat, uid):
     table_rows = [header]
     if rows:
         for tid, title, due, priority, done in rows:
-            task_name = ("✓ " if done else "○ ") + title.replace("\\n", " ").strip()
+            task_name = ("✓ " if done else "○ ") + title.replace(chr(10), " ").replace(chr(13), " ").strip()
             due_label = due[:10] if due else "بدون موعد"
             priority_label = "★" * max(1, min(5, int(priority)))
             table_rows.append([
