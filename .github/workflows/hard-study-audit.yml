@@ -568,7 +568,7 @@ jobs:
           print("Legacy monolith approval save/update tests passed.")
           PY
 
-      - name: Test redesigned assistant
+      - name: Test focused task manager and scientific calculator
         run: |
           python - <<'PY'
           import ast
@@ -579,12 +579,24 @@ jobs:
               ast.parse(source, filename=filename)
               print(f"PASS: {filename}")
           source = Path("assistant_app.py").read_text(encoding="utf-8")
-          for token in ('"tasks"', '"report"', '"calc"', '"calendar"',
-                        'HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"',
-                        'split("/")', 'Times New Roman'):
+          required = (
+              'HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"',
+              'callback_data="tasks"',
+              'callback_data="calc"',
+              'def task_screen(',
+              'def safe_calc(',
+              'def calculator_screen(',
+              'task_toggle:',
+              'task_delete:',
+              'factorial',
+          )
+          for token in required:
               if token not in source:
-                  raise SystemExit(f"Missing expected feature marker: {token}")
-          print("PASS: tasks, report, calculator, calendar and exact greeting.")
+                  raise SystemExit(f"Missing required feature marker: {token}")
+          for obsolete in ('callback_data="report"', 'callback_data="calendar"'):
+              if obsolete in source:
+                  raise SystemExit(f"Obsolete menu button remains: {obsolete}")
+          print("PASS: focused task manager and scientific calculator.")
           PY
 
       - name: Check Python syntax
