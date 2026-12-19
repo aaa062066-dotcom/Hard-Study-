@@ -39,6 +39,26 @@ body{margin:0;min-height:100vh;background:linear-gradient(145deg,#e8edf3,#cbd2dc
 .numeric .shiftlabel{font-size:8px}
 .status{min-height:16px;text-align:center;color:#565d6b;font-size:10px;padding-top:9px}
 @media(max-width:360px){.calculator{padding:14px 12px 18px;border-radius:29px}.keypad{gap:5px}.function-row{gap:5px}.key{height:36px}.numeric .key{height:44px}.toprow{gap:5px}.screen{height:108px}}
+
+body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
+.calculator{background:linear-gradient(145deg,#c8c8c8 0%,rgb(173,173,173) 42%,#999 100%);border-color:#626262;box-shadow:0 16px 35px #3335,inset 0 0 0 2px #eee8}
+.toprow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-items:center;direction:ltr;margin:14px 0 12px}
+.topkey{height:42px;border-radius:45%;font-size:clamp(9px,2.7vw,12px);padding:0 2px}
+.topkey.shiftkey{background:linear-gradient(#e7b875,#d4984e);border-color:#b77c38;color:#39230d}
+.topkey.alphakey{background:linear-gradient(#dc8192,#c94b62);border-color:#a9364d;color:white}
+.navpad{position:relative;justify-self:center;width:72px;height:72px;border-radius:50%;background:radial-gradient(circle,#777,#4c4c4c 78%);border:3px solid #353535;box-shadow:0 3px 0 #777;display:block;padding:0;direction:ltr}
+.navpad button{position:absolute;width:28px;height:24px;border:0;background:transparent;color:#fff;font-size:15px;font-weight:900;padding:0;line-height:24px}
+.navpad .up{top:1px;left:50%;transform:translateX(-50%)}.navpad .down{bottom:1px;left:50%;transform:translateX(-50%)}
+.navpad .left{left:1px;top:50%;transform:translateY(-50%)}.navpad .right{right:1px;top:50%;transform:translateY(-50%)}
+.navpad .center{width:40px;height:26px;left:50%;top:50%;transform:translate(-50%,-50%);font-size:10px;color:#fff;white-space:nowrap}
+.function-row,.keypad{direction:ltr;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.function-row{margin:8px 0}.keywrap{padding-top:11px}.shiftlabel{color:#d4984e;font-size:8px}
+.keywrap:has([data-alpha]) .shiftlabel{color:#c94b62}
+.key{border-radius:13px}.key.dark{background:linear-gradient(#555,#292929);border-color:#202020;color:#fff}
+.key.orange{background:linear-gradient(#e5b16d,#d4984e);border-color:#b77c38;color:#2c1c0b}
+.keypad{grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:9px}
+.numeric .key{height:47px;font-size:clamp(16px,4.8vw,21px)}.numeric .keywrap{padding-top:10px}
+@media(max-width:360px){.toprow{gap:4px}.topkey{height:38px;font-size:9px}.navpad{width:64px;height:64px}.function-row{gap:4px}.numeric .key{height:43px}}
 </style>
 </head>
 <body>
@@ -50,74 +70,42 @@ body{margin:0;min-height:100vh;background:linear-gradient(145deg,#e8edf3,#cbd2dc
 <div id="expression" class="expression">0</div><div id="result" class="result">0</div>
 </section>
 <div class="toprow">
-<button class="topkey" data-action="shift"><small>SHIFT</small>SHIFT</button>
-<button class="topkey" data-action="alpha"><small>ALPHA</small>ALPHA</button>
-<button class="topkey" data-action="nav" aria-label="Navigation">REPLAY</button>
-<button class="topkey" data-action="mode"><small>MODE SETUP</small>MODE</button>
-<button class="topkey" data-action="on"><small>ON</small>ON</button>
+<button class="topkey shiftkey" data-action="shift">SHIFT</button>
+<button class="topkey alphakey" data-action="alpha">ALPHA</button>
+<div class="navpad" aria-label="REPLY navigation">
+<button class="up" data-action="cursorUp" aria-label="Up">▲</button><button class="left" data-action="cursorLeft" aria-label="Left">◀</button><button class="center" data-action="cursorOk">Reply</button><button class="right" data-action="cursorRight" aria-label="Right">▶</button><button class="down" data-action="cursorDown" aria-label="Down">▼</button>
 </div>
-<div class="navrow">
-<button class="roundkey" data-value="CALC" data-action="solve">CALC</button>
-<div class="navpad">
-<button data-action="cursorUp">▲</button><button class="center" data-action="cursorUp">REPLAY</button><button data-action="cursorUp">▲</button>
-<button data-action="cursorLeft">◀</button><button class="center" data-action="cursorOk">OK</button><button data-action="cursorRight">▶</button>
-<button data-action="cursorDown">▼</button><button class="center" data-action="cursorDown">▼</button><button data-action="cursorDown">▼</button>
-</div>
-<button class="roundkey" data-value="=" data-action="equals">=</button>
+<button class="topkey" data-action="mode">MODE</button><button class="topkey" data-action="on">ON</button>
 </div>
 <div class="function-row">
-<div class="keywrap"><span class="shiftlabel">SOLVE</span><button class="key dark" data-action="solve">CALC</button></div>
-<div class="keywrap"><span class="shiftlabel">∫  d/dx</span><button class="key dark" data-value="sqrt(">∫</button></div>
-<div class="keywrap"><span class="shiftlabel">x!</span><button class="key dark" data-value="^(-1)">x⁻¹</button></div>
-<div class="keywrap"><span class="shiftlabel">∛</span><button class="key dark" data-value="^(1/3)">log□</button></div>
-<div class="keywrap"><span class="shiftlabel">CONST</span><button class="key fn" data-value="sqrt(" data-shift="cbrt(">√</button></div>
-<div class="keywrap"><span class="shiftlabel">CONV</span><button class="key fn" data-value="^2">x²</button></div>
+<div class="keywrap"><span class="shiftlabel">x!</span><button class="key dark" data-value="^(-1)" data-shift="!">x⁻¹</button></div>
+<div class="keywrap"><span class="shiftlabel">POWER</span><button class="key dark" data-value="^">^</button></div>
+<div class="keywrap"><span class="shiftlabel">x²</span><button class="key dark" data-value="^2">x²</button></div>
+<div class="keywrap"><span class="shiftlabel">x³</span><button class="key dark" data-value="^3">x³</button></div>
+<div class="keywrap"><span class="shiftlabel">10ˣ</span><button class="key dark" data-value="log(" data-shift="10^(">log</button></div>
+<div class="keywrap"><span class="shiftlabel">eˣ <i>e</i></span><button class="key dark" data-value="ln(" data-shift="exp(" data-alpha="e">ln</button></div>
 </div>
 <div class="function-row">
-<div class="keywrap"><span class="shiftlabel">x³</span><button class="key fn" data-value="^3">x³</button></div>
-<div class="keywrap"><span class="shiftlabel">DEC</span><button class="key fn" data-value="^">xʸ</button></div>
-<div class="keywrap"><span class="shiftlabel">ⁿ√</span><button class="key fn" data-value="^(1/">ⁿ√</button></div>
-<div class="keywrap"><span class="shiftlabel">10ˣ</span><button class="key fn" data-value="10^(">10ˣ</button></div>
-<div class="keywrap"><span class="shiftlabel">BIN</span><button class="key fn" data-value="log(" data-shift="10^(">log</button></div>
-<div class="keywrap"><span class="shiftlabel">eˣ</span><button class="key fn" data-value="ln(" data-shift="exp(">ln</button></div>
+<div class="keywrap"><span class="shiftlabel">√</span><button class="key fn" data-value="sqrt(">√</button></div>
+<div class="keywrap"><span class="shiftlabel">π</span><button class="key fn" data-value="pi">π</button></div>
+<div class="keywrap"><span class="shiftlabel">∛</span><button class="key fn" data-value="cbrt(">∛</button></div>
+<div class="keywrap"><span class="shiftlabel">Abs</span><button class="key fn" data-value="abs(">abs</button></div>
+<div class="keywrap"><span class="shiftlabel">ⁿ√</span><button class="key fn" data-value="root(">ⁿ√</button></div>
+<div class="keywrap"><span class="shiftlabel">Ran#</span><button class="key fn" data-value="rand">Ran#</button></div>
 </div>
 <div class="function-row">
-<div class="keywrap"><span class="shiftlabel">a b/c</span><button class="key dark" data-value="(-)">(-)</button></div>
-<div class="keywrap"><span class="shiftlabel">° ′ ″</span><button class="key dark" data-action="toggleAngle">°′″</button></div>
-<div class="keywrap"><span class="shiftlabel">Abs</span><button class="key dark" data-value="abs(">hyp</button></div>
 <div class="keywrap"><span class="shiftlabel">sin⁻¹</span><button class="key dark" data-value="sin(" data-shift="asin(">sin</button></div>
 <div class="keywrap"><span class="shiftlabel">cos⁻¹</span><button class="key dark" data-value="cos(" data-shift="acos(">cos</button></div>
 <div class="keywrap"><span class="shiftlabel">tan⁻¹</span><button class="key dark" data-value="tan(" data-shift="atan(">tan</button></div>
-</div>
-<div class="function-row">
-<div class="keywrap"><span class="shiftlabel">STO</span><button class="key dark" data-action="recall">RCL</button></div>
-<div class="keywrap"><span class="shiftlabel">ENG</span><button class="key dark" data-value="E">ENG</button></div>
-<div class="keywrap"><span class="shiftlabel">i</span><button class="key dark" data-value="(">(</button></div>
-<div class="keywrap"><span class="shiftlabel">%</span><button class="key dark" data-value=")">)</button></div>
-<div class="keywrap"><span class="shiftlabel">nPr</span><button class="key dark" data-action="sdt">S⇔D</button></div>
-<div class="keywrap"><span class="shiftlabel">M−</span><button class="key dark" data-action="memoryAdd">M+</button></div>
+<div class="keywrap"><span class="shiftlabel">RIGHT PARENTHESIS</span><button class="key dark" data-value=")">)</button></div>
+<div class="keywrap"><span class="shiftlabel">LEFT PARENTHESIS</span><button class="key dark" data-value="(">(</button></div>
+<div class="keywrap"><span class="shiftlabel">SEPARATOR</span><button class="key dark" data-value=",">,</button></div>
 </div>
 <div class="keypad numeric">
-<div class="keywrap"><span class="shiftlabel">CONST</span><button class="key" data-value="7">7</button></div>
-<div class="keywrap"><span class="shiftlabel">CONV</span><button class="key" data-value="8">8</button></div>
-<div class="keywrap"><span class="shiftlabel">CLR</span><button class="key" data-value="9">9</button></div>
-<div class="keywrap"><span class="shiftlabel">INS</span><button class="key orange" data-action="delete">DEL</button></div>
-<div class="keywrap"><span class="shiftlabel">OFF</span><button class="key orange" data-action="clear">AC</button></div>
-<div class="keywrap"><span class="shiftlabel">MATRIX</span><button class="key" data-value="4">4</button></div>
-<div class="keywrap"><span class="shiftlabel">VECTOR</span><button class="key" data-value="5">5</button></div>
-<div class="keywrap"><span class="shiftlabel">nPr</span><button class="key" data-value="6">6</button></div>
-<div class="keywrap"><span class="shiftlabel">Pol</span><button class="key op" data-value="×">×</button></div>
-<div class="keywrap"><span class="shiftlabel">Rec</span><button class="key op" data-value="÷">÷</button></div>
-<div class="keywrap"><span class="shiftlabel">STAT</span><button class="key" data-value="1">1</button></div>
-<div class="keywrap"><span class="shiftlabel">CMPLX</span><button class="key" data-value="2">2</button></div>
-<div class="keywrap"><span class="shiftlabel">BASE-N</span><button class="key" data-value="3">3</button></div>
-<div class="keywrap"><span class="shiftlabel">Pol</span><button class="key op" data-value="+">+</button></div>
-<div class="keywrap"><span class="shiftlabel">Rec</span><button class="key op" data-value="-">−</button></div>
-<div class="keywrap"><span class="shiftlabel">Rnd</span><button class="key" data-value="0">0</button></div>
-<div class="keywrap"><span class="shiftlabel">Ran#</span><button class="key" data-value=".">.</button></div>
-<div class="keywrap"><span class="shiftlabel">π</span><button class="key" data-value="pi">×10ˣ</button></div>
-<div class="keywrap"><span class="shiftlabel">e</span><button class="key" data-action="ans">Ans</button></div>
-<div class="keywrap"><span class="shiftlabel">DRG▶</span><button class="key equal" data-action="equals">=</button></div>
+<div class="keywrap"><span class="shiftlabel">CONST</span><button class="key" data-value="7">7</button></div><div class="keywrap"><span class="shiftlabel">CONST</span><button class="key" data-value="8">8</button></div><div class="keywrap"><span class="shiftlabel">CONST</span><button class="key" data-value="9">9</button></div><div class="keywrap"><span class="shiftlabel">INS</span><button class="key orange" data-action="delete">DEL</button></div><div class="keywrap"><span class="shiftlabel">OFF</span><button class="key orange" data-action="clear">AC</button></div>
+<div class="keywrap"><span class="shiftlabel">MATRIX</span><button class="key" data-value="4">4</button></div><div class="keywrap"><span class="shiftlabel">VECTOR</span><button class="key" data-value="5">5</button></div><div class="keywrap"><span class="shiftlabel">nPr</span><button class="key" data-value="6">6</button></div><div class="keywrap"><span class="shiftlabel">×</span><button class="key op" data-value="×">×</button></div><div class="keywrap"><span class="shiftlabel">÷</span><button class="key op" data-value="÷">÷</button></div>
+<div class="keywrap"><span class="shiftlabel">STAT</span><button class="key" data-value="1">1</button></div><div class="keywrap"><span class="shiftlabel">CMPLX</span><button class="key" data-value="2">2</button></div><div class="keywrap"><span class="shiftlabel">BASE-N</span><button class="key" data-value="3">3</button></div><div class="keywrap"><span class="shiftlabel">+</span><button class="key op" data-value="+">+</button></div><div class="keywrap"><span class="shiftlabel">−</span><button class="key op" data-value="-">−</button></div>
+<div class="keywrap"><span class="shiftlabel">Rnd</span><button class="key" data-value="0">0</button></div><div class="keywrap"><span class="shiftlabel">Ran#</span><button class="key" data-value=".">.</button></div><div class="keywrap"><span class="shiftlabel">a b/c</span><button class="key" data-value="1/">a b/c</button></div><div class="keywrap"><span class="shiftlabel">Ans</span><button class="key" data-action="ans">Ans</button></div><div class="keywrap"><span class="shiftlabel">=</span><button class="key equal" data-action="equals">=</button></div>
 </div>
 <div id="status" class="status">جاهزة للحساب · DEG</div>
 </div>
@@ -126,12 +114,12 @@ body{margin:0;min-height:100vh;background:linear-gradient(145deg,#e8edf3,#cbd2dc
 (()=>{
 const tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand()}
 const $=id=>document.getElementById(id),exprEl=$("expression"),resultEl=$("result"),statusEl=$("status");
-let expression="",lastResult="0",angleMode="DEG",memory=0,shift=false,alpha=false,ans=0;
+let expression="",lastResult="0",angleMode="DEG",memory=0,shift=false,alpha=false,ans=0,powered=true;
 const clean=s=>s.replaceAll("×","*").replaceAll("÷","/").replaceAll("−","-");
 function tokenize(src){
  let s=clean(src).replace(/π/g,"pi").replace(/√\(/g,"sqrt(").replace(/Ans/g,"ans").trim();
  if(!s)throw Error("أدخل عملية أولاً");
- let t=[],re=/\s*(?:(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?|([a-zA-Z]+)|([+\-*/^!(),]))/gy,p=0;
+ let t=[],re=/\s*(?:(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?|([a-zA-Z]+)|([+\-*/^!(),%]))/gy,p=0;
  while(p<s.length){re.lastIndex=p;let m=re.exec(s);if(!m)throw Error("تحقق من صيغة العملية");p=re.lastIndex;
  if(m[1]!==undefined)t.push({type:"num",value:Number(m[1]+(m[2]||""))});
  else if(m[3])t.push({type:"id",value:m[3].toLowerCase()});else t.push({type:m[4],value:m[4]});}
@@ -146,9 +134,9 @@ function evaluate(src){
  const fn={sin:x=>Math.sin(rad(x)),cos:x=>Math.cos(rad(x)),tan:x=>Math.tan(rad(x)),asin:x=>deg(Math.asin(x)),acos:x=>deg(Math.acos(x)),atan:x=>deg(Math.atan(x)),sqrt:Math.sqrt,cbrt:Math.cbrt,log:Math.log10,ln:Math.log,abs:Math.abs,exp:Math.exp};
  function primary(){let z=take();if(!z)throw Error("عملية غير مكتملة");if(z.type==="num")return z.value;
  if(z.type==="("){let v=add();expect(")");return v}
- if(z.type==="id"){if(z.value==="pi")return Math.PI;if(z.value==="e")return Math.E;if(z.value==="ans")return ans;if(!fn[z.value])throw Error("دالة غير مدعومة: "+z.value);expect("(");let v=add();expect(")");return fn[z.value](v)}
+ if(z.type==="id"){if(z.value==="pi")return Math.PI;if(z.value==="e")return Math.E;if(z.value==="ans")return ans;if(z.value==="rand")return Math.random();if(z.value==="root"){let base=add();expect(",");let degree=add();expect(")");return Math.pow(base,1/degree)}if(!fn[z.value])throw Error("دالة غير مدعومة: "+z.value);expect("(");let v=add();expect(")");return fn[z.value](v)}
  throw Error("صيغة غير صحيحة")}
- function post(){let v=primary();while(peek()&&peek().type==="!"){take();if(!Number.isInteger(v)||v<0||v>170)throw Error("المضروب يقبل أعداداً صحيحة من 0 إلى 170");let n=1;for(let k=2;k<=v;k++)n*=k;v=n}return v}
+ function post(){let v=primary();while(peek()&&(peek().type==="!"||peek().type==="%")){let op=take().type;if(op==="!"){if(!Number.isInteger(v)||v<0||v>170)throw Error("المضروب يقبل أعداداً صحيحة من 0 إلى 170");let n=1;for(let k=2;k<=v;k++)n*=k;v=n}else v/=100}return v}
  function power(){let v=post();if(peek()&&peek().type==="^"){take();v=Math.pow(v,unary())}return v}
  function unary(){if(peek()&&peek().type==="+"){take();return unary()}if(peek()&&peek().type==="-"){take();return -unary()}return power()}
  function mul(){let v=unary();while(peek()){if(["*","/"].includes(peek().type)){let op=take().type,r=unary();v=op==="*"?v*r:v/r}
@@ -162,20 +150,21 @@ function insert(v){if(v==="pi")v="pi";if(v==="(-)")v="-";if(v==="×")v="×";if(v
 function calculate(){try{if(!expression.trim())return;let v=evaluate(expression);ans=v;lastResult=fmt(v);expression=lastResult;statusEl.textContent="تم الحساب";render()}catch(e){statusEl.textContent=e.message||"خطأ في العملية"}}
 function del(){if(!expression)return;let m=expression.match(/[a-zA-Z]+\($/);expression=m?expression.slice(0,-m[0].length):expression.slice(0,-1);render()}
 function clear(){expression="";lastResult="0";statusEl.textContent="تم المسح";render()}
+function syncModes(){const sb=document.querySelector('[data-action="shift"]'),ab=document.querySelector('[data-action="alpha"]');sb.style.filter=shift?"brightness(1.18)":"none";ab.style.filter=alpha?"brightness(1.18)":"none"}
+function powerOff(){powered=false;expression="";lastResult="";exprEl.textContent="OFF";resultEl.textContent="";statusEl.textContent="تم إيقاف الحاسبة"}
+function powerOn(){powered=true;clear();statusEl.textContent="جاهزة للحساب · "+angleMode}
 document.querySelector(".calculator").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;let a=b.dataset.action,v=b.dataset.value;
- if(a==="equals"){calculate();return}if(a==="clear"){clear();return}if(a==="delete"){del();return}
- if(a==="shift"){shift=!shift;alpha=false;statusEl.textContent=shift?"SHIFT":"SHIFT OFF";b.style.background=shift?"#f5d36c":"";return}
- if(a==="alpha"){alpha=!alpha;shift=false;statusEl.textContent=alpha?"ALPHA":"ALPHA OFF";b.style.background=alpha?"#b7d7ed":"";return}
- if(a==="mode"){statusEl.textContent="الوضع العلمي · DEG/RAD";return}
- if(a==="on"){clear();return}
- if(a==="solve"){calculate();return}
- if(a==="ans"){insert("ans");return}
- if(a==="recall"){insert(fmt(memory));return}
- if(a==="memoryAdd"){try{memory+=evaluate(expression);statusEl.textContent="M = "+fmt(memory)}catch(_){statusEl.textContent="أدخل عملية صحيحة أولاً"}return}
- if(a==="sdt"){statusEl.textContent="الناتج: "+lastResult;return}if(a==="toggleAngle"){angleMode=angleMode==="DEG"?"RAD":"DEG";statusEl.textContent="وضع الزوايا: "+angleMode;render();return}
+ if(a==="on"){powerOn();return}if(!powered)return;
+ if(a==="shift"){shift=!shift;alpha=false;statusEl.textContent=shift?"SHIFT":"SHIFT OFF";syncModes();return}
+ if(a==="alpha"){alpha=!alpha;shift=false;statusEl.textContent=alpha?"ALPHA":"ALPHA OFF";syncModes();return}
+ if(a==="equals"){calculate();shift=alpha=false;syncModes();return}
+ if(a==="clear"){if(shift){powerOff();shift=false;alpha=false;syncModes()}else{clear();shift=alpha=false;syncModes()}return}
+ if(a==="delete"){del();shift=alpha=false;syncModes();return}
+ if(a==="mode"){angleMode=angleMode==="DEG"?"RAD":"DEG";statusEl.textContent="وضع الزوايا: "+angleMode;render();shift=alpha=false;syncModes();return}
+ if(a==="ans"){insert("ans");shift=alpha=false;syncModes();return}
  if(a==="cursorLeft"){exprEl.scrollLeft-=40;return}if(a==="cursorRight"){exprEl.scrollLeft+=40;return}
- if(a==="cursorOk"||a==="nav"||a==="cursorUp"||a==="cursorDown")return;
- if(v)insert(shift&&b.dataset.shift?b.dataset.shift:v);if(shift){shift=false;document.querySelector('[data-action="shift"]').style.background="";}
+ if(a==="cursorOk"||a==="cursorUp"||a==="cursorDown")return;
+ if(v){let chosen=alpha&&b.dataset.alpha?b.dataset.alpha:shift&&b.dataset.shift?b.dataset.shift:v;insert(chosen);shift=alpha=false;syncModes()}
 });
 document.addEventListener("keydown",e=>{if(/^[0-9.]$/.test(e.key))insert(e.key);else if(["+","-","/","*","^","(",")","!"].includes(e.key))insert(e.key==="*"?"×":e.key==="/ "?"÷":e.key);else if(e.key==="Enter"||e.key==="="){e.preventDefault();calculate()}else if(e.key==="Backspace")del();else if(e.key==="Escape")clear()});
 render();
