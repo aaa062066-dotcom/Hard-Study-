@@ -592,7 +592,9 @@ jobs:
               'rich_message=rich_message',
               'task_toggle:',
               'task_delete:',
-              'text="✅  🗑️"',
+              'RichTextButton(button=RichMessageButton(',
+              'callback_data=f"task_toggle:{tid}"',
+              'callback_data=f"task_delete:{tid}"',
           )
           for token in required:
               if token not in source:
@@ -606,8 +608,8 @@ jobs:
               raise SystemExit("Rich task table must have exactly four header cells.")
           if "colspan=4" not in task_source or "is_rtl=True" not in task_source:
               raise SystemExit("Rich task table must preserve its four-column empty state and RTL layout.")
-          if 'InlineKeyboardButton("🗑️", callback_data=f"task_delete:{tid}")' not in task_source:
-              raise SystemExit("Task delete icon button is missing.")
+          if task_source.count("RichTextButton(button=RichMessageButton(") != 2:
+              raise SystemExit("Both task action icons must be native Rich Message buttons inside the table.")
           requirements = Path("requirements(8).txt").read_text(encoding="utf-8")
           if "pyTelegramBotAPI>=4.37.1" not in requirements:
               raise SystemExit("pyTelegramBotAPI Rich Message support is required.")
