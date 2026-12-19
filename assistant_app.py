@@ -1,7 +1,3 @@
-import ast
-import html
-import math
-import operator
 import os
 import sqlite3
 import threading
@@ -15,7 +11,7 @@ from telebot import apihelper
 from telebot.types import (
     InlineKeyboardButton, InlineKeyboardMarkup, InputFile,
     InputRichMessage, InputRichBlockSectionHeading, InputRichBlockParagraph,
-    InputRichBlockTable, RichBlockTableCell,
+    InputRichBlockTable, RichBlockTableCell, WebAppInfo,
 )
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
@@ -36,20 +32,12 @@ db_lock = threading.RLock()
 ui_lock = threading.RLock()
 panel_ids = {}
 states = {}
-calc_values = {}
+CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/calculator/"
 HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"
 
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
        ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod}
 UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
-FUNCS = {"sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "tan": math.tan,
-         "asin": math.asin, "acos": math.acos, "atan": math.atan,
-         "log": math.log10, "ln": math.log, "exp": math.exp,
-         "asin": math.asin, "acos": math.acos, "atan": math.atan,
-         "abs": abs, "factorial": math.factorial, "pi": math.pi, "e": math.e}
-CONSTS = {"pi": math.pi, "e": math.e}
-
-
 def db():
     c = sqlite3.connect(DB_PATH, timeout=20)
     c.execute("PRAGMA busy_timeout=20000")
@@ -143,7 +131,7 @@ def show_rich(chat_id, rich_message, kb=None, uid=None):
 def home_kb():
     k = InlineKeyboardMarkup(row_width=2)
     k.row(InlineKeyboardButton("📝 قائمة المهام", callback_data="tasks"),
-          InlineKeyboardButton("🧮 الحاسبة العلمية", callback_data="calc"))
+          InlineKeyboardButton("🧮 الحاسبة العلمية", web_app=WebAppInfo(url=CALCULATOR_URL)))
     return k
 
 
@@ -163,6 +151,7 @@ def task_screen(chat, uid):
         RichBlockTableCell(text="اسم المهمة", align="right", valign="middle", is_header=True),
         RichBlockTableCell(text="الموعد", align="center", valign="middle", is_header=True),
         RichBlockTableCell(text="الأهمية", align="center", valign="middle", is_header=True),
+        RichBlockTableCell(text="الإجراءات", align="center", valign="middle", is_header=True),
     ]
     table_rows = [header]
     if rows:
@@ -174,11 +163,12 @@ def task_screen(chat, uid):
                 RichBlockTableCell(text=task_name, align="right", valign="middle"),
                 RichBlockTableCell(text=due_label, align="center", valign="middle"),
                 RichBlockTableCell(text=priority_label, align="center", valign="middle"),
+                RichBlockTableCell(text="✅  🗑️", align="center", valign="middle"),
             ])
     else:
         table_rows.append([
             RichBlockTableCell(
-                text="لا توجد مهام حالياً", align="center", valign="middle", colspan=3
+                text="لا توجد مهام حالياً", align="center", valign="middle", colspan=4
             )
         ])
 
@@ -197,9 +187,9 @@ def task_screen(chat, uid):
     k.row(InlineKeyboardButton("➕ إضافة مهمة", callback_data="task_add"),
           InlineKeyboardButton("🔄 تحديث", callback_data="tasks"))
     for tid, title, due, priority, done in rows:
-        k.row(InlineKeyboardButton(("↩️ " if done else "✅ ") + title[:22],
+        k.row(InlineKeyboardButton("↩️" if done else "✅",
                                    callback_data=f"task_toggle:{tid}"),
-              InlineKeyboardButton("🗑 حذف", callback_data=f"task_delete:{tid}"))
+              InlineKeyboardButton("🗑️", callback_data=f"task_delete:{tid}"))
     k.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
     show_rich(chat, rich_message, k, uid)
 
@@ -210,51 +200,6 @@ def add_task_prompt(chat, uid):
                "مثال:\nتسليم تقرير الاهتزازات / 2026-12-25 / 4\n\n"
                "يمكن ترك الموعد فارغاً:\nقراءة المحاضرة / / 3", back(), uid)
 
-
-def safe_calc(expr):
-    expr = expr.strip().replace("^", "**").replace("×", "*").replace("÷", "/")
-    if not expr or len(expr) > 120:
-        raise ValueError("تعبير غير صالح")
-    root = ast.parse(expr, mode="eval")
-    def ev(n):
-        if isinstance(n, ast.Expression): return ev(n.body)
-        if isinstance(n, ast.Constant) and type(n.value) in (int, float): return n.value
-        if isinstance(n, ast.Name):
-            if n.id in CONSTS: return CONSTS[n.id]
-            if n.id in FUNCS: return FUNCS[n.id]
-            raise ValueError("دالة غير مدعومة")
-        if isinstance(n, ast.BinOp) and type(n.op) in OPS:
-            a,b=ev(n.left),ev(n.right)
-            if isinstance(n.op,ast.Pow) and abs(b)>100: raise ValueError("الأس كبير")
-            return OPS[type(n.op)](a,b)
-        if isinstance(n, ast.UnaryOp) and type(n.op) in UNARY: return UNARY[type(n.op)](ev(n.operand))
-        if isinstance(n, ast.Call) and isinstance(n.func,ast.Name) and n.func.id in FUNCS:
-            if n.keywords or len(n.args)>2: raise ValueError("صيغة الدالة غير صحيحة")
-            return FUNCS[n.func.id](*[ev(x) for x in n.args])
-        raise ValueError("تعبير غير مسموح")
-    result=ev(root)
-    if isinstance(result,(int,float)) and not math.isfinite(result): raise ValueError("الناتج غير محدود")
-    return result
-
-
-def calculator_screen(chat, uid):
-    expr = calc_values.get(uid, "")
-    display = expr[-22:] if expr else "0"
-    k = InlineKeyboardMarkup(row_width=4)
-    keys = [
-        ("AC","AC"),("(",")"),("⌫","DEL"),("÷","÷"),
-        ("7","7"),("8","8"),("9","9"),("×","×"),
-        ("4","4"),("5","5"),("6","6"),("-","-"),
-        ("1","1"),("2","2"),("3","3"),("+","+"),
-        ("0","0"),(".","."),("^","^"),("=","="),
-        ("sin","sin("),("cos","cos("),("tan","tan("),("√","sqrt("),
-        ("log","log("),("ln","ln("),("π","pi"),("x!","factorial("),
-    ]
-    for label, value in keys:
-        k.add(InlineKeyboardButton(label, callback_data="calc_key:"+value))
-    k.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
-    show(chat, f"🧮 <b>الحاسبة العلمية</b>\n\n<pre>{html.escape(display)}</pre>\n\n"
-               "العمليات: + − × ÷ ^ / الجذر / sin / cos / tan / log / ln / π / !\nالزوايا بالراديان.", k, uid, "HTML")
 
 
 
@@ -281,21 +226,6 @@ def callbacks(q):
             else: c.execute("UPDATE hs_tasks SET is_done=1-is_done WHERE id=? AND user_id=?",(tid,uid))
             c.commit()
         task_screen(chat,uid)
-    elif data=="calc":
-        states[uid]="calculator"; calc_values[uid]=""; calculator_screen(chat,uid)
-    elif data.startswith("calc_key:"):
-        key=data.split(":",1)[1]
-        expr=calc_values.get(uid,"")
-        if key=="AC": expr=""
-        elif key=="DEL": expr=expr[:-1]
-        elif key=="=":
-            try:
-                result=safe_calc(expr)
-                expr=f"{result:.12g}" if isinstance(result,float) else str(result)
-            except Exception as e: expr="خطأ: "+str(e)
-        else: expr+=key
-        calc_values[uid]=expr
-        calculator_screen(chat,uid)
     else: show(chat,HOME_TEXT,home_kb(),uid)
 
 
@@ -329,10 +259,6 @@ def text_messages(m):
                               (uid,task_id,p[0][:160],due,now())); c.commit()
                 except ValueError: pass
         states.pop(uid,None); task_screen(m.chat.id,uid)
-    elif state=="calculator":
-        try:
-            result=safe_calc(txt); show(m.chat.id,"🧮 الناتج: "+str(result),back(),uid)
-        except Exception as e: show(m.chat.id,"خطأ في العملية: "+str(e),back(),uid)
     else:
         show(m.chat.id,HOME_TEXT,home_kb(),uid)
 
@@ -340,7 +266,7 @@ def text_messages(m):
 def main():
     init_db()
     print(f"Hard Study Assistant starting. Database: {DB_PATH}")
-    print("Enabled: personal task manager and scientific calculator.")
+    print("Enabled: personal task manager and scientific calculator Mini App.")
     bot.infinity_polling(skip_pending=True,timeout=20,long_polling_timeout=20)
 
 
