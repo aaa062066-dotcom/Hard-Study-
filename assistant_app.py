@@ -147,32 +147,41 @@ def back():
 def task_screen(chat, uid):
     with db_lock, closing(db()) as c:
         rows = c.execute("SELECT id,title,due_text,priority,is_done FROM hs_tasks "
-                         "WHERE user_id=? ORDER BY is_done,due_text,id DESC LIMIT 8", (uid,)).fetchall()
+                         "WHERE user_id=? ORDER BY is_done, "
+                         "CASE WHEN due_text='' THEN 1 ELSE 0 END, due_text ASC, id DESC LIMIT 20", (uid,)).fetchall()
         left = c.execute("SELECT count(*) FROM hs_tasks WHERE user_id=? AND is_done=0", (uid,)).fetchone()[0]
 
     header = [
-        RichBlockTableCell(text="اسم المهمة", align="right", valign="middle", is_header=True),
-        RichBlockTableCell(text="الموعد", align="center", valign="middle", is_header=True),
-        RichBlockTableCell(text="الأهمية", align="center", valign="middle", is_header=True),
-        RichBlockTableCell(text="الإجراءات", align="center", valign="middle", is_header=True),
+        RichBlockTableCell(text="المهمة والتفاصيل", align="right", valign="middle", is_header=True),
+        RichBlockTableCell(text="اليوم والموعد", align="center", valign="middle", is_header=True),
+        RichBlockTableCell(text="إدارة المهمة", align="center", valign="middle", is_header=True),
     ]
     table_rows = [header]
     if rows:
+        weekdays = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
         for tid, title, due, priority, done in rows:
-            task_name = ("✓ " if done else "○ ") + title.replace(chr(10), " ").replace(chr(13), " ").strip()
-            due_label = due[:10] if due else "بدون موعد"
+            clean_title = title.replace(chr(10), " ").replace(chr(13), " ").strip()
+            task_name = ("✓ مكتملة\n" if done else "● قيد الإنجاز\n") + clean_title
+            if due:
+                try:
+                    due_date = date.fromisoformat(due[:10])
+                    due_label = f"{weekdays[due_date.weekday()]}\n{due_date.strftime('%Y-%m-%d')}"
+                except ValueError:
+                    due_label = due[:16]
+            else:
+                due_label = "بلا موعد محدد"
             priority_label = "★" * max(1, min(5, int(priority)))
             table_rows.append([
-                RichBlockTableCell(text=task_name, align="right", valign="middle"),
+                RichBlockTableCell(text=task_name + f"\nالأهمية: {priority_label}", align="right", valign="middle"),
                 RichBlockTableCell(text=due_label, align="center", valign="middle"),
-                RichBlockTableCell(text=priority_label, align="center", valign="middle"),
                 RichBlockTableCell(
                     text=[
                         RichTextButton(button=RichMessageButton(
-                            text="✅", style="success", callback_data=f"task_toggle:{tid}"
+                            text="✓ إنجاز" if not done else "↩️ إعادة",
+                            style="success", callback_data=f"task_toggle:{tid}"
                         )),
                         RichTextButton(button=RichMessageButton(
-                            text="🗑️", style="danger", callback_data=f"task_delete:{tid}"
+                            text="🗑️ حذف", style="danger", callback_data=f"task_delete:{tid}"
                         )),
                     ],
                     align="center", valign="middle",
@@ -181,7 +190,7 @@ def task_screen(chat, uid):
     else:
         table_rows.append([
             RichBlockTableCell(
-                text="لا توجد مهام حالياً", align="center", valign="middle", colspan=4
+                text="لا توجد مهام حالياً", align="center", valign="middle", colspan=3
             )
         ])
 
@@ -190,7 +199,7 @@ def task_screen(chat, uid):
             InputRichBlockSectionHeading(text="📝 قائمة المهام", size=3),
             InputRichBlockParagraph(text=f"المهام غير المكتملة: {left}"),
             InputRichBlockTable(
-                cells=table_rows, is_bordered=True, is_striped=True, is_compact=True
+                cells=table_rows, is_bordered=True, is_striped=True, is_compact=False
             ),
         ],
         is_rtl=True,
