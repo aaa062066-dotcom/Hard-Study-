@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#adadad">
 <title>Casio fx-991ES PLUS | مساعد المهندس</title>
-<script defer src="https://telegram.org/js/telegram-web-app.js"></script>
+<script async src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{color-scheme:light;--case:#f5f5f3;--edge:#17234b;--ink:#17191e;--blue:#172d75;--key:#fbfbfa;--shadow:#aeb3bb;--orange:#d85b22}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -115,7 +115,14 @@ body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
 </main>
 <script>
 (()=>{
-window.addEventListener("load",()=>{const tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand()}},{once:true});
+function initTelegramWebApp(){
+  const tg=window.Telegram&&window.Telegram.WebApp;
+  if(!tg)return;
+  try{tg.ready();tg.expand()}catch(_){}
+ }
+ const telegramSdk=document.querySelector('script[src*="telegram-web-app.js"]');
+ if(window.Telegram&&window.Telegram.WebApp)initTelegramWebApp();
+ else if(telegramSdk)telegramSdk.addEventListener("load",initTelegramWebApp,{once:true});
 const $=id=>document.getElementById(id),exprEl=$("expression"),resultEl=$("result"),statusEl=$("status");
 let expression="",lastResult="0",angleMode="DEG",memory=0,shift=false,alpha=false,ans=0,powered=true;
 const clean=s=>s.replaceAll("×","*").replaceAll("÷","/").replaceAll("−","-");
@@ -172,24 +179,5 @@ document.querySelector(".calculator").addEventListener("click",e=>{const b=e.tar
 document.addEventListener("keydown",e=>{if(/^[0-9.]$/.test(e.key))insert(e.key);else if(["+","-","/","*","^","(",")","!"].includes(e.key))insert(e.key==="*"?"×":e.key==="/ "?"÷":e.key);else if(e.key==="Enter"||e.key==="="){e.preventDefault();calculate()}else if(e.key==="Backspace")del();else if(e.key==="Escape")clear()});
 render();
 })();
-</script>
-<script>
-/* Disable the calculator service worker and clear its old caches.
-   This avoids stale navigation responses inside Telegram WebView. */
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", async () => {
-    try {
-      const registrations = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(registrations.map(registration => registration.unregister()));
-      if ("caches" in window) {
-        const keys = await caches.keys();
-        await Promise.all(
-          keys.filter(key => key.startsWith("hard-study-calculator-"))
-              .map(key => caches.delete(key))
-        );
-      }
-    } catch (_) {}
-  });
-}
 </script>
 </body></html>
