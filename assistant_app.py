@@ -162,7 +162,7 @@ def task_screen(chat, uid):
         weekdays = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
         for tid, title, due, priority, done in rows:
             clean_title = title.replace(chr(10), " ").replace(chr(13), " ").strip()
-            task_name = ("✓ مكتملة\n" if done else "● قيد الإنجاز\n") + clean_title
+            task_name = ("✅\n" if done else "⏳\n") + clean_title
             if due:
                 try:
                     due_date = date.fromisoformat(due[:10])
