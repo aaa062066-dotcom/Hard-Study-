@@ -115,24 +115,46 @@ body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
 </main>
 <script>
 (()=>{
+const diag=[];
+let diagBox;
+function mark(s){
+ const t=Math.round(performance.now());
+ diag.push(t+"ms  "+s);
+ if(diagBox)diagBox.textContent=diag.slice(-12).join("\\n");
+}
+function showDiagnostics(){
+ if(diagBox)return;
+ diagBox=document.createElement("pre");
+ diagBox.id="loadDiagnostics";
+ diagBox.dir="ltr";
+ diagBox.style.cssText="position:fixed;z-index:2147483647;left:4px;right:4px;bottom:4px;max-height:34vh;overflow:auto;margin:0;padding:7px;background:#111;color:#8cff9b;border:1px solid #8cff9b;border-radius:6px;font:10px/1.35 monospace;white-space:pre-wrap;pointer-events:none";
+ (document.body||document.documentElement).appendChild(diagBox);
+ mark("diagnostics visible");
+}
+mark("calculator script started; readyState="+document.readyState);
+window.addEventListener("error",e=>mark("JS ERROR: "+(e.message||"unknown")+" @ "+(e.filename||"")+" : "+(e.lineno||"")));
+window.addEventListener("unhandledrejection",e=>mark("PROMISE ERROR: "+String(e.reason)));
+document.addEventListener("DOMContentLoaded",()=>{mark("DOMContentLoaded");showDiagnostics();});
+window.addEventListener("load",()=>mark("window.load"));
 function initTelegramWebApp(){
-   const tg=window.Telegram&&window.Telegram.WebApp;
-   if(!tg)return;
-   try{tg.ready();tg.expand()}catch(_){}
-  }
-  // Load Telegram's optional bridge dynamically so a slow external request
-  // can never hold the calculator document's native load event.
-  function loadTelegramBridge(){
-   if(window.Telegram&&window.Telegram.WebApp){initTelegramWebApp();return;}
-   const sdk=document.createElement("script");
-   sdk.src="https://telegram.org/js/telegram-web-app.js";
-   sdk.async=true;
-   sdk.onload=initTelegramWebApp;
-   document.head.appendChild(sdk);
-  }
-  if(document.readyState==="loading")
-   document.addEventListener("DOMContentLoaded",loadTelegramBridge,{once:true});
-  else loadTelegramBridge();
+ const tg=window.Telegram&&window.Telegram.WebApp;
+ mark("SDK loaded; WebApp="+!!tg);
+ if(!tg)return;
+ try{tg.ready();mark("tg.ready() called");tg.expand();mark("tg.expand() called")}catch(e){mark("Telegram API ERROR: "+String(e))}
+}
+function loadTelegramBridge(){
+ mark("starting Telegram SDK; readyState="+document.readyState);
+ if(window.Telegram&&window.Telegram.WebApp){initTelegramWebApp();return;}
+ const sdk=document.createElement("script");
+ sdk.src="https://telegram.org/js/telegram-web-app.js";
+ sdk.async=true;
+ sdk.onload=initTelegramWebApp;
+ sdk.onerror=()=>mark("SDK LOAD ERROR: telegram.org script failed");
+ document.head.appendChild(sdk);
+}
+if(document.readyState==="loading")
+ document.addEventListener("DOMContentLoaded",loadTelegramBridge,{once:true});
+else loadTelegramBridge();
  const $=id=>document.getElementById(id),exprEl=$("expression"),resultEl=$("result"),statusEl=$("status");
 let expression="",lastResult="0",angleMode="DEG",memory=0,shift=false,alpha=false,ans=0,powered=true;
 const clean=s=>s.replaceAll("×","*").replaceAll("÷","/").replaceAll("−","-");
@@ -188,6 +210,7 @@ document.querySelector(".calculator").addEventListener("click",e=>{const b=e.tar
 });
 document.addEventListener("keydown",e=>{if(/^[0-9.]$/.test(e.key))insert(e.key);else if(["+","-","/","*","^","(",")","!"].includes(e.key))insert(e.key==="*"?"×":e.key==="/ "?"÷":e.key);else if(e.key==="Enter"||e.key==="="){e.preventDefault();calculate()}else if(e.key==="Backspace")del();else if(e.key==="Escape")clear()});
 render();
+mark("calculator render() completed");
 })();
 </script>
 </body></html>
