@@ -152,9 +152,10 @@ def task_screen(chat, uid):
         left = c.execute("SELECT count(*) FROM hs_tasks WHERE user_id=? AND is_done=0", (uid,)).fetchone()[0]
 
     header = [
-        RichBlockTableCell(text="المهمة والتفاصيل", align="right", valign="middle", is_header=True),
+        RichBlockTableCell(text="المهمة", align="right", valign="middle", is_header=True),
         RichBlockTableCell(text="اليوم والموعد", align="center", valign="middle", is_header=True),
-        RichBlockTableCell(text="إدارة المهمة", align="center", valign="middle", is_header=True),
+        RichBlockTableCell(text="الأهمية", align="center", valign="middle", is_header=True),
+        RichBlockTableCell(text="الإجراءات", align="center", valign="middle", is_header=True),
     ]
     table_rows = [header]
     if rows:
@@ -172,16 +173,17 @@ def task_screen(chat, uid):
                 due_label = "بلا موعد محدد"
             priority_label = "★" * max(1, min(5, int(priority)))
             table_rows.append([
-                RichBlockTableCell(text=task_name + f"\nالأهمية: {priority_label}", align="right", valign="middle"),
+                RichBlockTableCell(text=task_name, align="right", valign="middle"),
                 RichBlockTableCell(text=due_label, align="center", valign="middle"),
+                RichBlockTableCell(text=priority_label, align="center", valign="middle"),
                 RichBlockTableCell(
                     text=[
                         RichTextButton(button=RichMessageButton(
-                            text="✓ إنجاز" if not done else "↩️ إعادة",
-                            style="success", callback_data=f"task_toggle:{tid}"
+                            text="✓" if not done else "↩️", style="success",
+                            callback_data=f"task_toggle:{tid}"
                         )),
                         RichTextButton(button=RichMessageButton(
-                            text="🗑️ حذف", style="danger", callback_data=f"task_delete:{tid}"
+                            text="🗑️", style="danger", callback_data=f"task_delete:{tid}"
                         )),
                     ],
                     align="center", valign="middle",
@@ -190,7 +192,7 @@ def task_screen(chat, uid):
     else:
         table_rows.append([
             RichBlockTableCell(
-                text="لا توجد مهام حالياً", align="center", valign="middle", colspan=3
+                text="لا توجد مهام حالياً", align="center", valign="middle", colspan=4
             )
         ])
 
