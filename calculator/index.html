@@ -17,7 +17,7 @@ body{margin:0;min-height:100vh;background:linear-gradient(145deg,#e8edf3,#cbd2dc
 .solar{height:37px;width:39%;border:3px solid #b6b9bd;border-radius:5px;background:repeating-linear-gradient(90deg,#37343b 0 24%,#6a6267 25% 26%,#37343b 27% 49%);box-shadow:inset 0 1px 5px #0008}
 .screen{height:118px;background:#d8e1d0;border:5px solid #929b91;border-radius:9px;box-shadow:inset 0 0 9px #5b655a88,0 2px 4px #0002;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;color:#263d73;font-family:"Courier New",monospace;overflow:hidden}
 .screenmeta{display:flex;justify-content:space-between;font-size:10px;font-weight:bold;min-height:13px}
-.expression{font-size:clamp(18px,5vw,23px);direction:ltr;text-align:left;white-space:nowrap;overflow-x:auto;min-height:29px;scrollbar-width:none}
+.expression{font-size:clamp(18px,5vw,23px);direction:ltr;text-align:left;white-space:nowrap;overflow-x:auto;min-height:29px;scrollbar-width:none;position:relative}.caret{display:inline-block;color:#111;font-weight:900;animation:caretBlink 1s steps(2,start) infinite}@keyframes caretBlink{to{visibility:hidden}}
 .result{font-size:clamp(21px,6vw,28px);direction:ltr;text-align:right;white-space:nowrap;overflow-x:auto;min-height:31px;font-weight:bold;scrollbar-width:none}
 .toprow{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0 7px;align-items:center}
 .topkey{height:39px;border:1px solid #aeb2b8;border-radius:45% 45% 40% 40%;background:linear-gradient(#fff,#d9dce1);box-shadow:0 3px 0 #a7aab0;color:#1a2140;font-weight:bold;font-size:12px;position:relative}
@@ -122,7 +122,7 @@ function initTelegramWebApp(){
  }
  initTelegramWebApp();
  const $=id=>document.getElementById(id),exprEl=$("expression"),resultEl=$("result"),statusEl=$("status");
-let expression="",lastResult="0",angleMode="DEG",memory=0,shift=false,alpha=false,ans=0,powered=true;
+let expression="",cursorPosition=0,insertMode=false,lastResult="0",angleMode="DEG",memory=0,shift=false,alpha=false,ans=0,powered=true;
 const clean=s=>s.replaceAll("×","*").replaceAll("÷","/").replaceAll("−","-");
 function tokenize(src){
  let s=clean(src).replace(/π/g,"pi").replace(/√\(/g,"sqrt(").replace(/Ans/g,"ans").trim();
@@ -153,11 +153,11 @@ function evaluate(src){
  let v=add();if(i!==t.length)throw Error("تحقق من ترتيب العملية");if(!Number.isFinite(v))throw Error("الناتج غير معرّف");return v;
 }
 function fmt(n){if(Object.is(n,-0))n=0;if(Number.isInteger(n)&&Math.abs(n)<1e15)return String(n);return Number(n.toPrecision(12)).toString()}
-function render(){exprEl.textContent=expression||"0";resultEl.textContent=lastResult;exprEl.scrollLeft=exprEl.scrollWidth;resultEl.scrollLeft=resultEl.scrollWidth;$("screenMode").textContent=angleMode==="DEG"?"D":"R"}
-function insert(v){if(v==="pi")v="pi";if(v==="(-)")v="-";if(v==="×")v="×";if(v==="÷")v="÷";expression+=v;statusEl.textContent="";render()}
+function render(){const shown=expression||"0",pos=expression?Math.max(0,Math.min(cursorPosition,expression.length)):0;const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");exprEl.innerHTML=esc(shown.slice(0,pos))+"<span class=\"caret\" aria-hidden=\"true\">│</span>"+esc(shown.slice(pos));resultEl.textContent=lastResult;$("screenMode").textContent=angleMode==="DEG"?"D":"R";const caret=exprEl.querySelector(".caret");if(caret)caret.scrollIntoView({block:"nearest",inline:"nearest"});$("screenStatus").textContent=insertMode?"INS":"MATH"}
+function insert(v){if(v==="pi")v="pi";if(v==="(-)")v="-";if(v==="×")v="×";if(v==="÷")v="÷";const p=Math.max(0,Math.min(cursorPosition,expression.length));if(!insertMode&&p<expression.length){expression=expression.slice(0,p)+v+expression.slice(Math.min(expression.length,p+v.length));}else{expression=expression.slice(0,p)+v+expression.slice(p);}cursorPosition=p+v.length;statusEl.textContent="";render()}
 function calculate(){try{if(!expression.trim())return;let v=evaluate(expression);ans=v;lastResult=fmt(v);expression=lastResult;statusEl.textContent="تم الحساب";render()}catch(e){statusEl.textContent=e.message||"خطأ في العملية"}}
-function del(){if(!expression)return;let m=expression.match(/[a-zA-Z]+\($/);expression=m?expression.slice(0,-m[0].length):expression.slice(0,-1);render()}
-function clear(){expression="";lastResult="0";statusEl.textContent="تم المسح";render()}
+function del(){if(!expression||cursorPosition<=0)return;const left=expression.slice(0,cursorPosition),m=left.match(/[a-zA-Z]+\($/);const count=m?m[0].length:1;expression=expression.slice(0,cursorPosition-count)+expression.slice(cursorPosition);cursorPosition-=count;render()}
+function clear(){expression="";cursorPosition=0;lastResult="0";statusEl.textContent="تم المسح";render()}
 function syncModes(){const sb=document.querySelector('[data-action="shift"]'),ab=document.querySelector('[data-action="alpha"]');sb.style.filter=shift?"brightness(1.18)":"none";ab.style.filter=alpha?"brightness(1.18)":"none"}
 function powerOff(){powered=false;expression="";lastResult="";exprEl.textContent="OFF";resultEl.textContent="";statusEl.textContent="تم إيقاف الحاسبة"}
 function powerOn(){powered=true;clear();statusEl.textContent="جاهزة للحساب · "+angleMode}
@@ -167,10 +167,10 @@ document.querySelector(".calculator").addEventListener("click",e=>{const b=e.tar
  if(a==="alpha"){alpha=!alpha;shift=false;statusEl.textContent=alpha?"ALPHA":"ALPHA OFF";syncModes();return}
  if(a==="equals"){calculate();shift=alpha=false;syncModes();return}
  if(a==="clear"){if(shift){powerOff();shift=false;alpha=false;syncModes()}else{clear();shift=alpha=false;syncModes()}return}
- if(a==="delete"){del();shift=alpha=false;syncModes();return}
+ if(a==="delete"){if(shift){insertMode=!insertMode;statusEl.textContent=insertMode?"وضع الإدراج INS":"وضع الاستبدال";shift=false;alpha=false;syncModes();render();return}del();shift=alpha=false;syncModes();return}
  if(a==="mode"){angleMode=angleMode==="DEG"?"RAD":"DEG";statusEl.textContent="وضع الزوايا: "+angleMode;render();shift=alpha=false;syncModes();return}
  if(a==="ans"){insert("ans");shift=alpha=false;syncModes();return}
- if(a==="cursorLeft"){exprEl.scrollLeft-=40;return}if(a==="cursorRight"){exprEl.scrollLeft+=40;return}
+ if(a==="cursorLeft"){cursorPosition=Math.max(0,cursorPosition-1);render();return}if(a==="cursorRight"){cursorPosition=Math.min(expression.length,cursorPosition+1);render();return}
  if(a==="cursorOk"||a==="cursorUp"||a==="cursorDown")return;
  if(v){let chosen=alpha&&b.dataset.alpha?b.dataset.alpha:shift&&b.dataset.shift?b.dataset.shift:v;insert(chosen);shift=alpha=false;syncModes()}
 });
