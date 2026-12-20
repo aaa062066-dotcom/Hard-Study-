@@ -19,6 +19,13 @@ body{margin:0;min-height:100vh;background:linear-gradient(145deg,#e8edf3,#cbd2dc
 .screenmeta{display:flex;justify-content:space-between;font-size:10px;font-weight:bold;min-height:13px}
 .expression{font-size:clamp(18px,5vw,23px);direction:ltr;text-align:left;white-space:nowrap;overflow-x:auto;min-height:29px;scrollbar-width:none;position:relative}.caret{display:inline-block;color:#111;font-weight:900;animation:caretBlink 1s steps(2,start) infinite}@keyframes caretBlink{to{visibility:hidden}}
 .result{font-size:clamp(21px,6vw,28px);direction:ltr;text-align:right;white-space:nowrap;overflow-x:auto;min-height:31px;font-weight:bold;scrollbar-width:none}
+#historyToggle{border:1px solid #7f897d;border-radius:5px;background:#c4d0bd;color:#263d30;font-size:9px;font-weight:900;padding:2px 7px;min-height:19px}
+.history-panel{margin:8px 0 4px;padding:9px;background:#dedede;border:1px solid #777;border-radius:10px;max-height:190px;overflow:auto;color:#222}
+.history-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:7px}
+.history-head button{border:0;border-radius:6px;padding:5px 8px;background:#555;color:#fff;font-size:10px}
+.history-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;border-top:1px solid #aaa;background:transparent;padding:8px 3px;color:#222;text-align:left;direction:ltr;font-family:monospace}
+.history-item span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.history-item strong{white-space:nowrap;color:#1e376c}
 .toprow{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0 7px;align-items:center}
 .topkey{height:39px;border:1px solid #aeb2b8;border-radius:45% 45% 40% 40%;background:linear-gradient(#fff,#d9dce1);box-shadow:0 3px 0 #a7aab0;color:#1a2140;font-weight:bold;font-size:12px;position:relative}
 .topkey small{position:absolute;top:-13px;left:50%;transform:translateX(-50%);font-size:8px;color:#4e4a3e;white-space:nowrap}
@@ -47,9 +54,9 @@ body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
 .topkey.shiftkey{background:rgb(212,152,78);border-color:#b77c38;color:#39230d}
 .topkey.alphakey{background:rgb(201,75,98);border-color:#a9364d;color:white}
 .navpad{position:relative;justify-self:center;width:72px;height:72px;border-radius:50%;background:radial-gradient(circle,#777,#4c4c4c 78%);border:3px solid #353535;box-shadow:0 3px 0 #777;display:block;padding:0;direction:ltr}
-.navpad button{position:absolute;width:28px;height:24px;border:0;background:transparent;color:#fff;font-size:15px;font-weight:900;padding:0;line-height:24px}
-.navpad .up{top:1px;left:50%;transform:translateX(-50%)}.navpad .down{bottom:1px;left:50%;transform:translateX(-50%)}
-.navpad .left{left:1px;top:50%;transform:translateY(-50%)}.navpad .right{right:1px;top:50%;transform:translateY(-50%)}
+.navpad button{position:absolute;width:36px;height:30px;border:0;background:transparent;color:#fff;font-size:23px;font-weight:900;padding:0;line-height:30px;display:flex;align-items:center;justify-content:center}
+.navpad .up{top:0;left:50%;transform:translateX(-50%)}.navpad .down{bottom:0;left:50%;transform:translateX(-50%)}
+.navpad .left{left:0;top:50%;transform:translateY(-50%)}.navpad .right{right:0;top:50%;transform:translateY(-50%)}
 .navpad .center{width:40px;height:26px;left:50%;top:50%;transform:translate(-50%,-50%);font-size:10px;color:#fff;white-space:nowrap}
 .function-row,.keypad{direction:ltr;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .function-row{margin:8px 0}.keywrap{padding-top:11px}.shiftlabel{color:#d4984e;font-size:8px}
@@ -69,9 +76,10 @@ body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
 <div class="calculator">
 <div class="brandline"><div><div class="brand">CASIO</div><div class="model">fx-991ES PLUS <b>NATURAL-V.P.A.M.</b></div></div><div class="solar" aria-label="Solar panel"></div></div>
 <section class="screen">
-<div class="screenmeta"><span id="screenMode">D</span><span id="screenStatus">MATH</span><span id="memoryFlag"></span></div>
+<div class="screenmeta"><span id="screenMode">D</span><span id="screenStatus">MATH</span><button id="historyToggle" type="button" aria-expanded="false">HIST</button></div>
 <div id="expression" class="expression">0</div><div id="result" class="result">0</div>
 </section>
+<div id="historyPanel" class="history-panel" hidden><div class="history-head"><strong>سجل العمليات</strong><button type="button" id="historyClear">مسح السجل</button></div><div id="historyList"></div></div>
 <div class="toprow">
 <button class="topkey shiftkey" data-action="shift">SHIFT</button>
 <button class="topkey alphakey" data-action="alpha">ALPHA</button>
@@ -123,6 +131,10 @@ function initTelegramWebApp(){
  initTelegramWebApp();
  const $=id=>document.getElementById(id),exprEl=$("expression"),resultEl=$("result"),statusEl=$("status");
 let expression="",cursorPosition=0,insertMode=false,lastResult="0",angleMode="DEG",memory=0,shift=false,alpha=false,ans=0,powered=true;
+const HISTORY_KEY="hardStudyCalculatorHistoryV1";let history=[];
+try{const saved=JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]");if(Array.isArray(saved))history=saved.filter(x=>x&&typeof x.expression==="string"&&typeof x.result==="string").slice(0,30)}catch(e){}
+function saveHistory(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(history.slice(0,30)))}catch(e){}}
+function drawHistory(){const list=$("historyList");if(!list)return;list.replaceChildren();if(!history.length){const p=document.createElement("div");p.textContent="لا توجد عمليات محفوظة بعد";p.style.cssText="text-align:center;font-size:11px;padding:10px;color:#555";list.append(p);return}history.forEach((item,index)=>{const b=document.createElement("button");b.type="button";b.className="history-item";b.dataset.historyIndex=String(index);const ex=document.createElement("span");ex.textContent=item.expression;const out=document.createElement("strong");out.textContent="= "+item.result;b.append(ex,out);list.append(b)})}
 const clean=s=>s.replaceAll("×","*").replaceAll("÷","/").replaceAll("−","-");
 function tokenize(src){
  let s=clean(src).replace(/π/g,"pi").replace(/√\(/g,"sqrt(").replace(/Ans/g,"ans").trim();
@@ -155,13 +167,13 @@ function evaluate(src){
 function fmt(n){if(Object.is(n,-0))n=0;if(Number.isInteger(n)&&Math.abs(n)<1e15)return String(n);return Number(n.toPrecision(12)).toString()}
 function render(){const shown=expression||"0",pos=expression?Math.max(0,Math.min(cursorPosition,expression.length)):0;const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");exprEl.innerHTML=esc(shown.slice(0,pos))+"<span class=\"caret\" aria-hidden=\"true\">│</span>"+esc(shown.slice(pos));resultEl.textContent=lastResult;$("screenMode").textContent=angleMode==="DEG"?"D":"R";const caret=exprEl.querySelector(".caret");if(caret)caret.scrollIntoView({block:"nearest",inline:"nearest"});$("screenStatus").textContent=insertMode?"INS":"MATH"}
 function insert(v){if(v==="pi")v="pi";if(v==="(-)")v="-";if(v==="×")v="×";if(v==="÷")v="÷";const p=Math.max(0,Math.min(cursorPosition,expression.length));if(!insertMode&&p<expression.length){expression=expression.slice(0,p)+v+expression.slice(Math.min(expression.length,p+v.length));}else{expression=expression.slice(0,p)+v+expression.slice(p);}cursorPosition=p+v.length;statusEl.textContent="";render()}
-function calculate(){try{if(!expression.trim())return;let v=evaluate(expression);ans=v;lastResult=fmt(v);expression=lastResult;statusEl.textContent="تم الحساب";render()}catch(e){statusEl.textContent=e.message||"خطأ في العملية"}}
+function calculate(){try{if(!expression.trim())return;const source=expression;let v=evaluate(source);ans=v;lastResult=fmt(v);history.unshift({expression:source,result:lastResult});history=history.slice(0,30);saveHistory();drawHistory();expression=lastResult;cursorPosition=expression.length;statusEl.textContent="تم الحساب";render()}catch(e){statusEl.textContent=e.message||"خطأ في العملية"}}
 function del(){if(!expression||cursorPosition<=0)return;const left=expression.slice(0,cursorPosition),m=left.match(/[a-zA-Z]+\($/);const count=m?m[0].length:1;expression=expression.slice(0,cursorPosition-count)+expression.slice(cursorPosition);cursorPosition-=count;render()}
 function clear(){expression="";cursorPosition=0;lastResult="0";statusEl.textContent="تم المسح";render()}
 function syncModes(){const sb=document.querySelector('[data-action="shift"]'),ab=document.querySelector('[data-action="alpha"]');sb.style.filter=shift?"brightness(1.18)":"none";ab.style.filter=alpha?"brightness(1.18)":"none"}
 function powerOff(){powered=false;expression="";lastResult="";exprEl.textContent="OFF";resultEl.textContent="";statusEl.textContent="تم إيقاف الحاسبة"}
 function powerOn(){powered=true;clear();statusEl.textContent="جاهزة للحساب · "+angleMode}
-document.querySelector(".calculator").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;let a=b.dataset.action,v=b.dataset.value;
+document.querySelector(".calculator").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.id==="historyToggle"){const panel=$("historyPanel"),opening=panel.hidden;panel.hidden=!opening;b.setAttribute("aria-expanded",String(opening));if(opening)drawHistory();return}if(b.id==="historyClear"){history=[];saveHistory();drawHistory();return}if(b.dataset.historyIndex!==undefined){const item=history[Number(b.dataset.historyIndex)];if(item){expression=item.expression;lastResult=item.result;cursorPosition=expression.length;statusEl.textContent="تم استرجاع العملية من السجل";$("historyPanel").hidden=true;$("historyToggle").setAttribute("aria-expanded","false");render()}return}let a=b.dataset.action,v=b.dataset.value;
  if(a==="on"){powerOn();return}if(!powered)return;
  if(a==="shift"){shift=!shift;alpha=false;statusEl.textContent=shift?"SHIFT":"SHIFT OFF";syncModes();return}
  if(a==="alpha"){alpha=!alpha;shift=false;statusEl.textContent=alpha?"ALPHA":"ALPHA OFF";syncModes();return}
@@ -175,7 +187,7 @@ document.querySelector(".calculator").addEventListener("click",e=>{const b=e.tar
  if(v){let chosen=alpha&&b.dataset.alpha?b.dataset.alpha:shift&&b.dataset.shift?b.dataset.shift:v;insert(chosen);shift=alpha=false;syncModes()}
 });
 document.addEventListener("keydown",e=>{if(/^[0-9.]$/.test(e.key))insert(e.key);else if(["+","-","/","*","^","(",")","!"].includes(e.key))insert(e.key==="*"?"×":e.key==="/ "?"÷":e.key);else if(e.key==="Enter"||e.key==="="){e.preventDefault();calculate()}else if(e.key==="Backspace")del();else if(e.key==="Escape")clear()});
-render();
+drawHistory();render();
 })();
 </script>
 </body></html>
