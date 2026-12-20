@@ -174,9 +174,21 @@ render();
 })();
 </script>
 <script>
-if ("serviceWorker" in navigator && location.protocol === "https:") {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+/* Disable the calculator service worker and clear its old caches.
+   This avoids stale navigation responses inside Telegram WebView. */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", async () => {
+    try {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map(registration => registration.unregister()));
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys.filter(key => key.startsWith("hard-study-calculator-"))
+              .map(key => caches.delete(key))
+        );
+      }
+    } catch (_) {}
   });
 }
 </script>
