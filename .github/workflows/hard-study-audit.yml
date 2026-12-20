@@ -586,8 +586,6 @@ jobs:
               'CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/"',
               'def task_screen(',
               'def show_rich(',
-              'InputRichBlockTable(',
-              'RichBlockTableCell(',
               'bot.send_rich_message',
               'rich_message=rich_message',
               'task_toggle:',
@@ -604,12 +602,32 @@ jobs:
           task_source = source[task_start:task_end]
           if "<pre>" in task_source:
               raise SystemExit("Task manager must not use a text/preformatted table.")
-          if task_source.count("is_header=True") != 4:
-              raise SystemExit("Rich task table must have exactly four header cells.")
-          if "colspan=4" not in task_source or "is_rtl=True" not in task_source:
-              raise SystemExit("Rich task table must preserve its four-column empty state and RTL layout.")
+          if "is_rtl=True" not in task_source:
+              raise SystemExit("Task manager must preserve right-to-left layout.")
           if task_source.count("RichTextButton(button=RichMessageButton(") != 2:
-              raise SystemExit("Both task action icons must be native Rich Message buttons inside the table.")
+              raise SystemExit("Each task must expose exactly two native Rich Message action buttons.")
+          if "InputRichBlockTable(" in task_source:
+              if task_source.count("is_header=True") != 4:
+                  raise SystemExit("Rich task table must have exactly four header cells.")
+              if "colspan=4" not in task_source:
+                  raise SystemExit("Rich task table must preserve its four-column empty state.")
+              if "RichBlockTableCell(" not in source:
+                  raise SystemExit("Rich task table cell support is missing.")
+              print("PASS: legacy rich task table layout.")
+          else:
+              card_markers = (
+                  "InputRichBlockSectionHeading(",
+                  "InputRichBlockParagraph(",
+                  "task_name",
+                  "due_label",
+                  "priority_label",
+                  "task_toggle:",
+                  "task_delete:",
+              )
+              for marker in card_markers:
+                  if marker not in task_source:
+                      raise SystemExit(f"Task cards are missing: {marker}")
+              print("PASS: spacious rich task cards.")
           requirements = Path("requirements(8).txt").read_text(encoding="utf-8")
           if "pyTelegramBotAPI>=4.37.1" not in requirements:
               raise SystemExit("pyTelegramBotAPI Rich Message support is required.")
