@@ -173,4 +173,11 @@ document.addEventListener("keydown",e=>{if(/^[0-9.]$/.test(e.key))insert(e.key);
 render();
 })();
 </script>
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+</script>
 </body></html>
