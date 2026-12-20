@@ -1,3 +1,5 @@
+import ast
+import operator
 import os
 import sqlite3
 import threading
