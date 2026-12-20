@@ -151,40 +151,62 @@ def task_screen(chat, uid):
                          "CASE WHEN due_text='' THEN 1 ELSE 0 END, due_text ASC, id DESC LIMIT 20", (uid,)).fetchall()
         left = c.execute("SELECT count(*) FROM hs_tasks WHERE user_id=? AND is_done=0", (uid,)).fetchone()[0]
 
-    weekdays = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
-    blocks = [
-        InputRichBlockSectionHeading(text="📝 قائمة المهام", size=3),
-        InputRichBlockParagraph(text=f"المهام غير المكتملة: {left}"),
+    header = [
+        RichBlockTableCell(text="المهمة", align="right", valign="middle", is_header=True),
+        RichBlockTableCell(text="اليوم والموعد", align="center", valign="middle", is_header=True),
+        RichBlockTableCell(text="الأهمية", align="center", valign="middle", is_header=True),
+        RichBlockTableCell(text="الإجراءات", align="center", valign="middle", is_header=True),
     ]
+    table_rows = [header]
     if rows:
+        weekdays = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
         for tid, title, due, priority, done in rows:
             clean_title = title.replace(chr(10), " ").replace(chr(13), " ").strip()
-            task_name = ("✓ " if done else "● ") + clean_title
+            task_name = ("✓ مكتملة\n" if done else "● قيد الإنجاز\n") + clean_title
             if due:
                 try:
                     due_date = date.fromisoformat(due[:10])
-                    due_label = f"{weekdays[due_date.weekday()]}، {due_date.strftime('%Y-%m-%d')}"
+                    due_label = f"{weekdays[due_date.weekday()]}\n{due_date.strftime('%Y-%m-%d')}"
                 except ValueError:
                     due_label = due[:16]
             else:
                 due_label = "بلا موعد محدد"
             priority_label = "★" * max(1, min(5, int(priority)))
-            detail = f"📅 {due_label}    |    الأهمية: {priority_label}"
-            actions = [
-                RichTextButton(button=RichMessageButton(
-                    text="✓ إكمال" if not done else "↩ إعادة",
-                    style="success", callback_data=f"task_toggle:{tid}"
-                )),
-                RichTextButton(button=RichMessageButton(
-                    text="🗑 حذف", style="danger", callback_data=f"task_delete:{tid}"
-                )),
-            ]
-            blocks.append(InputRichBlockSectionHeading(text=task_name, size=4))
-            blocks.append(InputRichBlockParagraph(text=[detail, "   ", *actions]))
+            table_rows.append([
+                RichBlockTableCell(text=task_name, align="right", valign="middle"),
+                RichBlockTableCell(text=due_label, align="center", valign="middle"),
+                RichBlockTableCell(text=priority_label, align="center", valign="middle"),
+                RichBlockTableCell(
+                    text=[
+                        RichTextButton(button=RichMessageButton(
+                            text="✓" if not done else "↩️", style="success",
+                            callback_data=f"task_toggle:{tid}"
+                        )),
+                        RichTextButton(button=RichMessageButton(
+                            text="🗑️", style="danger", callback_data=f"task_delete:{tid}"
+                        )),
+                    ],
+                    align="center", valign="middle",
+                ),
+            ])
     else:
-        blocks.append(InputRichBlockParagraph(text="لا توجد مهام حالياً. أضف مهمتك الأولى من الزر أدناه."))
+        table_rows.append([
+            RichBlockTableCell(
+                text="لا توجد مهام حالياً", align="center", valign="middle", colspan=4
+            )
+        ])
 
-    rich_message = InputRichMessage(blocks=blocks, is_rtl=True)
+    rich_message = InputRichMessage(
+        blocks=[
+            InputRichBlockSectionHeading(text="📝 قائمة المهام", size=3),
+            InputRichBlockParagraph(text=f"المهام غير المكتملة: {left}"),
+            InputRichBlockTable(
+                cells=table_rows, is_bordered=True, is_striped=True, is_compact=False
+            ),
+        ],
+        is_rtl=True,
+    )
+
     k = InlineKeyboardMarkup(row_width=2)
     k.row(InlineKeyboardButton("➕ إضافة مهمة", callback_data="task_add"),
           InlineKeyboardButton("🔄 تحديث", callback_data="tasks"))
