@@ -59,6 +59,9 @@ body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
 .keypad{grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:9px}
 .numeric .key{height:47px;font-size:clamp(16px,4.8vw,21px)}.numeric .keywrap{padding-top:10px}
 @media(max-width:360px){.toprow{gap:4px}.topkey{height:38px;font-size:9px}.navpad{width:64px;height:64px}.function-row{gap:4px}.numeric .key{height:43px}}
+
+/* Subtle black outline for the secondary SHIFT legends; preserve their original fill colors. */
+.shiftlabel, .shiftlabel * { -webkit-text-stroke: 0.35px #000; }
 </style>
 </head>
 <body>
