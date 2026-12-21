@@ -676,23 +676,24 @@ def callbacks(q):
             states.pop(uid, None)
             show(chat, "لم أجد هذه المهمة. ربما حُذفت بالفعل.", back(), uid)
             return
-        states[uid] = f"task_edit:{tid}"
+        states.pop(uid, None)
         title, due, priority = task
-        due_label = due[:10] if due else "بلا موعد"
-        show(
-            chat,
-            "✏️ تعديل المهمة\n\n"
-            f"المهمة الحالية: {title}\n"
-            f"الموعد الحالي: {due_label}\n"
-            f"الأهمية الحالية: {priority}/5\n\n"
-            "أرسل التفاصيل الجديدة بالطريقة المعتادة، مثلاً:\n"
-            "فاينل ديناميك الطيران 2027-1-7 5\n\n"
-            "يمكنك تغيير الاسم والموعد والأهمية معاً. "
-            "إذا حذفت التاريخ من الرسالة فسيصبح الموعد بلا تاريخ، "
-            "وإذا لم تكتب الأهمية فستكون 3.\n"
-            "لإلغاء التعديل اضغط الرئيسية.",
-            back(), uid,
-        )
+        k = InlineKeyboardMarkup(row_width=2)
+        k.row(InlineKeyboardButton("✏️ تعديل الاسم", callback_data=f"task_edit_field:{tid}:title"),
+              InlineKeyboardButton("📅 تعديل الموعد", callback_data=f"task_edit_field:{tid}:date"))
+        k.row(InlineKeyboardButton("⭐ تعديل الأهمية", callback_data=f"task_edit_field:{tid}:priority"),
+              InlineKeyboardButton("🔔 التذكيرات", callback_data=f"task_reminder_menu:{tid}"))
+        k.add(InlineKeyboardButton("⬅️ العودة إلى المهام", callback_data="tasks"))
+        show(chat, f"✏️ تعديل المهمة\n\n{title}\nالموعد: {due or 'بلا موعد'}\nالأهمية: {'⚪ بلا أهمية' if int(priority or 0)==0 else str(priority)+' نجوم'}\n\nاختر الحقل الذي تريد تعديله. ستبقى الحقول الأخرى كما هي.", k, uid)
+    elif data.startswith("task_edit_field:"):
+        _, raw_tid, field = data.split(":")
+        tid = int(raw_tid)
+        if field not in {"title","date","priority"}:
+            show(chat, "حقل غير صالح.", back(), uid)
+            return
+        states[uid] = f"task_edit_field:{tid}:{field}"
+        prompts = {"title":"أرسل الاسم الجديد فقط.", "date":"أرسل الموعد مثل 7 يناير أو 2027-01-07، أو اكتب بلا موعد.", "priority":"أرسل رقماً من 1 إلى 5، أو 0 لتصبح ⚪ بلا أهمية."}
+        show(chat, prompts[field], back(), uid)
     elif data.startswith("task_postpone:"):
         tid = int(data.split(":", 1)[1])
         with db_lock, closing(db()) as c:
@@ -710,6 +711,8 @@ def callbacks(q):
         action,tid=data.split(":"); tid=int(tid)
         with db_lock,closing(db()) as c:
             if action=="task_delete":
+                c.execute("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND user_id=?", (tid, uid))
+                c.execute("DELETE FROM hs_task_reminder_settings WHERE task_id=? AND user_id=?", (tid, uid))
                 c.execute("DELETE FROM hs_task_reminders WHERE task_id=? AND user_id=?", (tid, uid))
                 c.execute("DELETE FROM hs_tasks WHERE id=? AND user_id=?",(tid,uid))
             else:
@@ -783,6 +786,7 @@ def text_messages(m):
                 )
             # Rebuild reminders using the edited title/date on the next worker cycle.
             c.execute("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND user_id=?", (task_id, uid))
+            c.execute("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND user_id=?", (task_id, uid))
             c.execute(
                 "DELETE FROM hs_task_reminders WHERE task_id=? AND user_id=?",
                 (task_id, uid),
@@ -812,6 +816,44 @@ def text_messages(m):
             states.pop(uid, None)
             task_screen(m.chat.id, uid)
         except (ValueError, TypeError, OverflowError) as exc:
+            show(m.chat.id, str(exc), back(), uid)
+            return
+    elif state and state.startswith("task_edit_field:"):
+        _, raw_tid, field = state.split(":")
+        tid = int(raw_tid)
+        try:
+            with db_lock, closing(db()) as c:
+                task = c.execute("SELECT title FROM hs_tasks WHERE id=? AND user_id=?", (tid, uid)).fetchone()
+                if not task:
+                    raise ValueError("لم أجد هذه المهمة.")
+                title = task[0]
+                if field == "title":
+                    value = txt.strip()
+                    if not value:
+                        raise ValueError("اسم المهمة مطلوب.")
+                    c.execute("UPDATE hs_tasks SET title=? WHERE id=? AND user_id=?", (value[:160], tid, uid))
+                    c.execute("UPDATE hs_calendar SET title=? WHERE task_id=? AND user_id=?", (value[:160], tid, uid))
+                elif field == "date":
+                    if txt.strip().casefold() in {"بلا موعد","بدون موعد","لا يوجد","none","no date"}:
+                        due = ""
+                    else:
+                        _, due, _ = parse_task_details("مهمة " + txt)
+                        if not due:
+                            raise ValueError("لم أتعرف على التاريخ.")
+                    c.execute("UPDATE hs_tasks SET due_text=? WHERE id=? AND user_id=?", (due[:40], tid, uid))
+                    c.execute("DELETE FROM hs_calendar WHERE task_id=? AND user_id=?", (tid, uid))
+                    if due:
+                        c.execute("INSERT INTO hs_calendar(user_id,task_id,title,event_date,created_at) VALUES(?,?,?,?,?)", (uid, tid, title, due, now()))
+                    c.execute("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND user_id=?", (tid, uid))
+                elif field == "priority":
+                    priority = 0 if txt.strip() in {"0","⚪","بلا أهمية","بدون أهمية"} else int(txt.strip())
+                    if priority < 0 or priority > 5:
+                        raise ValueError("الأهمية من 1 إلى 5، أو 0 لبلا أهمية.")
+                    c.execute("UPDATE hs_tasks SET priority=? WHERE id=? AND user_id=?", (priority, tid, uid))
+                c.commit()
+            states.pop(uid, None)
+            task_screen(m.chat.id, uid)
+        except (ValueError, TypeError) as exc:
             show(m.chat.id, str(exc), back(), uid)
             return
     elif state and state.startswith("task_reminder_add:"):
