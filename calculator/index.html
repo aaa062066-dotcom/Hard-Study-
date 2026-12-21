@@ -70,8 +70,6 @@ body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
 
 /* Subtle black outline for the secondary SHIFT legends; preserve their original fill colors. */
  .shiftlabel, .shiftlabel * { -webkit-text-stroke: 0.35px #000; }
-.calculus-row{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-.calculus-row .key{font-size:clamp(9px,2.5vw,12px);white-space:normal;line-height:1.1}
 .key{height:46px;min-height:46px;touch-action:manipulation}
 .numeric .key{height:54px;min-height:54px}
 .toprow>.topkey{height:44px;min-height:44px}
@@ -124,13 +122,6 @@ body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
 <div class="keywrap"><button class="key dark" data-value="(">(</button></div>
 <div class="keywrap"><button class="key dark" data-value=")">)</button></div>
 <div class="keywrap"><button class="key dark" data-value=",">,</button></div>
-</div>
-<div class="function-row calculus-row">
-<div class="keywrap"><button class="key dark" data-action="integral-indefinite">∫ غير محدد</button></div>
-<div class="keywrap"><button class="key dark" data-action="integral-definite">∫ محدد</button></div>
-<div class="keywrap"><button class="key dark" data-action="derivative-1">d/dx</button></div>
-<div class="keywrap"><button class="key dark" data-action="derivative-2">d²/dx²</button></div>
-<div class="keywrap"><button class="key dark" data-action="derivative-3">d³/dx³</button></div>
 </div>
 <div class="keypad numeric">
 <div class="keywrap"><button class="key" data-value="7">7</button></div><div class="keywrap"><button class="key" data-value="8">8</button></div><div class="keywrap"><button class="key" data-value="9">9</button></div><div class="keywrap"><span class="shiftlabel">INS</span><button class="key orange" data-action="delete">DEL</button></div><div class="keywrap"><span class="shiftlabel">OFF</span><button class="key orange" data-action="clear">AC</button></div>
