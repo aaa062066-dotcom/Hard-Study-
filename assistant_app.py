@@ -85,6 +85,17 @@ def init_db():
           UNIQUE(task_id,reminder_type));
         CREATE INDEX IF NOT EXISTS hs_task_reminders_due
           ON hs_task_reminders(sent_at,remind_at,last_attempt_at);
+        CREATE TABLE IF NOT EXISTS hs_task_reminder_settings(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,task_id INTEGER NOT NULL,user_id INTEGER NOT NULL,
+          offset_minutes INTEGER NOT NULL,disable_notification INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS hs_task_reminder_settings_task ON hs_task_reminder_settings(task_id,user_id);
+        CREATE TABLE IF NOT EXISTS hs_task_reminder_queue(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,setting_id INTEGER NOT NULL,task_id INTEGER NOT NULL,
+          user_id INTEGER NOT NULL,remind_at TEXT NOT NULL,sent_at TEXT NOT NULL DEFAULT '',
+          last_attempt_at TEXT NOT NULL DEFAULT '',attempts INTEGER NOT NULL DEFAULT 0,
+          UNIQUE(setting_id,remind_at));
+        CREATE INDEX IF NOT EXISTS hs_task_reminder_queue_due ON hs_task_reminder_queue(sent_at,remind_at,last_attempt_at);
         """)
         # Migrate existing task priority text safely, without touching old records.
         cols = {r[1] for r in c.execute("PRAGMA table_info(hs_tasks)")}
@@ -106,91 +117,73 @@ def baghdad_now():
     return datetime.now(REMINDER_TZ).replace(tzinfo=None)
 
 
-def sync_task_reminders():
-    """Create one-day-before and due-day reminders for every open dated task."""
-    current_time = baghdad_now()
+def task_due_datetime(due_text):
+    if not due_text:
+        return None
+    try:
+        raw = str(due_text).strip()
+        if len(raw) <= 10:
+            return datetime.combine(date.fromisoformat(raw[:10]), time(REMINDER_HOUR), REMINDER_TZ)
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return parsed.replace(tzinfo=REMINDER_TZ) if parsed.tzinfo is None else parsed.astimezone(REMINDER_TZ)
+    except (TypeError, ValueError):
+        return None
+
+
+def sync_custom_task_reminders():
+    current = datetime.now(REMINDER_TZ)
     with db_lock, closing(db()) as c:
-        tasks = c.execute(
-            "SELECT id,user_id,due_text FROM hs_tasks "
-            "WHERE is_done=0 AND due_text<>''"
+        rows = c.execute(
+            "SELECT s.id,s.task_id,s.user_id,s.offset_minutes,t.due_text "
+            "FROM hs_task_reminder_settings s JOIN hs_tasks t ON t.id=s.task_id "
+            "WHERE t.is_done=0 AND t.due_text<>''"
         ).fetchall()
-        for task_id, user_id, due_text in tasks:
-            try:
-                due_date = date.fromisoformat(due_text[:10])
-            except (TypeError, ValueError):
+        for sid, tid, uid, offset, due_text in rows:
+            due_at = task_due_datetime(due_text)
+            if not due_at:
                 continue
-            if due_date < current_time.date():
-                continue
-            reminders = (
-                ("day_before", due_date - timedelta(days=1)),
-                ("due_today", due_date),
-            )
-            for reminder_type, reminder_date in reminders:
-                remind_at = datetime.combine(
-                    reminder_date, time(hour=REMINDER_HOUR)
-                ).strftime("%Y-%m-%d %H:%M:%S")
-                if datetime.strptime(remind_at, "%Y-%m-%d %H:%M:%S") <= current_time:
-                    continue
+            remind_at = due_at - timedelta(minutes=int(offset))
+            if remind_at > current:
                 c.execute(
-                    "INSERT OR IGNORE INTO hs_task_reminders "
-                    "(task_id,user_id,reminder_type,remind_at) VALUES(?,?,?,?)",
-                    (task_id, user_id, reminder_type, remind_at),
+                    "INSERT OR IGNORE INTO hs_task_reminder_queue(setting_id,task_id,user_id,remind_at) VALUES(?,?,?,?)",
+                    (sid, tid, uid, remind_at.strftime("%Y-%m-%d %H:%M:%S")),
                 )
         c.commit()
 
 
-def send_pending_reminders():
-    """Send due reminders; failed Telegram sends are retried after ten minutes."""
-    current_time = baghdad_now()
-    now_text = current_time.strftime("%Y-%m-%d %H:%M:%S")
-    retry_before = (current_time - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
+def send_pending_custom_reminders():
+    current = datetime.now(REMINDER_TZ)
+    now_text = current.strftime("%Y-%m-%d %H:%M:%S")
+    retry_before = (current - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
     with db_lock, closing(db()) as c:
         rows = c.execute(
-            "SELECT r.id,r.user_id,t.title,t.due_text,r.reminder_type "
-            "FROM hs_task_reminders r JOIN hs_tasks t ON t.id=r.task_id "
-            "WHERE r.sent_at='' AND r.remind_at<=? AND t.is_done=0 "
-            "AND (r.last_attempt_at='' OR r.last_attempt_at<=?) "
-            "ORDER BY r.remind_at LIMIT 25",
-            (now_text, retry_before),
+            "SELECT q.id,q.user_id,t.title,t.due_text,s.disable_notification "
+            "FROM hs_task_reminder_queue q JOIN hs_task_reminder_settings s ON s.id=q.setting_id "
+            "JOIN hs_tasks t ON t.id=q.task_id WHERE q.sent_at='' AND q.remind_at<=? "
+            "AND t.is_done=0 AND (q.last_attempt_at='' OR q.last_attempt_at<=?) "
+            "ORDER BY q.remind_at LIMIT 25", (now_text, retry_before)
         ).fetchall()
-        for reminder_id, *_ in rows:
-            c.execute(
-                "UPDATE hs_task_reminders SET last_attempt_at=?,attempts=attempts+1 "
-                "WHERE id=? AND sent_at=''",
-                (now_text, reminder_id),
-            )
+        for rid, *_ in rows:
+            c.execute("UPDATE hs_task_reminder_queue SET last_attempt_at=?,attempts=attempts+1 WHERE id=? AND sent_at=''", (now_text, rid))
         c.commit()
-
-    for reminder_id, user_id, title, due_text, reminder_type in rows:
-        if reminder_type == "day_before":
-            heading = "غداً موعد هذه المهمة."
-        else:
-            heading = "موعد هذه المهمة اليوم."
-        message = (
-            "⏰ تذكير من قائمة المهام\n\n"
-            f"📌 المهمة: {title}\n"
-            f"📅 التاريخ: {due_text[:10]}\n\n"
-            f"{heading}"
-        )
+    for rid, uid, title, due_text, silent in rows:
+        msg = f"⏰ تذكير من قائمة المهام\n\n📌 المهمة: {title}\n📅 الموعد: {str(due_text)[:16]}\n\nحان وقت التذكير الذي ضبطته."
         try:
-            bot.send_message(user_id, message)
+            bot.send_message(uid, msg, disable_notification=bool(silent))
         except Exception as exc:
-            print("Reminder send failed:", str(exc)[:180])
+            print("Custom reminder send failed:", str(exc)[:180])
             continue
         with db_lock, closing(db()) as c:
-            c.execute(
-                "UPDATE hs_task_reminders SET sent_at=? WHERE id=? AND sent_at=''",
-                (now_text, reminder_id),
-            )
+            c.execute("UPDATE hs_task_reminder_queue SET sent_at=? WHERE id=? AND sent_at=''", (now_text, rid))
             c.commit()
 
 
 def reminder_loop():
-    print("Automatic task reminders enabled (09:00 Asia/Baghdad).")
+    print("Custom task reminders enabled (Asia/Baghdad).")
     while True:
         try:
-            sync_task_reminders()
-            send_pending_reminders()
+            sync_custom_task_reminders()
+            send_pending_custom_reminders()
         except Exception as exc:
             print("Reminder worker error:", str(exc)[:200])
         time_module.sleep(30)
@@ -339,6 +332,9 @@ def task_screen(chat, uid):
                             text="⏭️", style="primary", callback_data=f"task_postpone:{tid}"
                         )),
                         RichTextButton(button=RichMessageButton(
+                            text="🔔", style="primary", callback_data=f"task_reminder_menu:{tid}"
+                        )),
+                        RichTextButton(button=RichMessageButton(
                             text="🗑️", style="danger", callback_data=f"task_delete:{tid}"
                         )),
                     ],
@@ -396,6 +392,44 @@ def add_task_prompt(chat, uid):
                "التاريخ اختياري، والأهمية من 1 إلى 5 واختيارية. إذا لم تكتبها فستكون ⚪ بلا أهمية. "
                "إذا لم تكتب السنة، سيختار البوت أقرب تاريخ قادم.\n\n"
                "بعد الحفظ يمكنك ضبط تذكير واحد أو أكثر، صامت أو بإشعار عادي.", back(), uid)
+
+
+def parse_duration_minutes(raw_text):
+    value = (raw_text or "").strip().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    match = re.search(r"(\d+)\s*(دقيقة|دقائق|دقيقه|دقايق|minute|minutes|min|ساعة|ساعات|ساعه|hour|hours|hr|يوم|أيام|ايام|day|days|أسبوع|اسبوع|أسابيع|اسابيع|week|weeks|شهر|أشهر|اشهر|month|months|سنة|سنوات|year|years)", value, re.IGNORECASE)
+    if not match or int(match.group(1)) < 1:
+        raise ValueError("اكتب مدة صحيحة، مثل 15 دقيقة أو 2 ساعة أو 3 أيام.")
+    unit = match.group(2).lower()
+    factors = {
+        "دقيقة":1,"دقائق":1,"دقيقه":1,"دقايق":1,"minute":1,"minutes":1,"min":1,
+        "ساعة":60,"ساعات":60,"ساعه":60,"hour":60,"hours":60,"hr":60,
+        "يوم":1440,"أيام":1440,"ايام":1440,"day":1440,"days":1440,
+        "أسبوع":10080,"اسبوع":10080,"أسابيع":10080,"اسابيع":10080,"week":10080,"weeks":10080,
+        "شهر":43200,"أشهر":43200,"اشهر":43200,"month":43200,"months":43200,
+        "سنة":525600,"سنوات":525600,"year":525600,"years":525600,
+    }
+    return int(match.group(1)) * factors[unit]
+
+
+def reminder_menu(chat, uid, task_id):
+    with db_lock, closing(db()) as c:
+        task = c.execute("SELECT title,due_text,is_done FROM hs_tasks WHERE id=? AND user_id=?", (task_id, uid)).fetchone()
+        settings = c.execute("SELECT id,offset_minutes,disable_notification FROM hs_task_reminder_settings WHERE task_id=? AND user_id=? ORDER BY offset_minutes", (task_id, uid)).fetchall()
+    if not task:
+        show(chat, "لم أجد هذه المهمة.", back(), uid)
+        return
+    title, due_text, done = task
+    k = InlineKeyboardMarkup(row_width=1)
+    for sid, offset, silent in settings:
+        k.add(InlineKeyboardButton(f"🗑️ حذف تذكير قبل {offset} دقيقة ({'صامت' if silent else 'عادي'})", callback_data=f"task_reminder_del:{task_id}:{sid}"))
+    if not settings:
+        k.add(InlineKeyboardButton("لا توجد تذكيرات مضبوطة", callback_data=f"task_reminder_menu:{task_id}"))
+    if due_text and not done:
+        k.add(InlineKeyboardButton("➕ إضافة تذكير", callback_data=f"task_reminder_add:{task_id}"))
+    k.add(InlineKeyboardButton("⬅️ العودة إلى المهام", callback_data="tasks"))
+    show(chat, f"🔔 تذكيرات المهمة\n\n{title}\nالموعد: {due_text or 'بلا موعد'}\n\n"
+               "يمكنك إضافة عدة تذكيرات. اكتب المدة بالدقائق أو الساعات أو الأيام أو الأسابيع أو الأشهر أو السنوات، "
+               "ثم أضف كلمة (صامت) إذا أردت كتم إشعار Telegram. الموعد الافتراضي 09:00 بتوقيت بغداد.", k, uid)
 
 
 def parse_task_details(raw_text):
@@ -507,6 +541,20 @@ def callbacks(q):
             f"📈 نسبة الإنجاز: {rate:.1f}%",
             k, uid,
         )
+    elif data.startswith("task_reminder_menu:"):
+        reminder_menu(chat, uid, int(data.split(":", 1)[1]))
+    elif data.startswith("task_reminder_add:"):
+        tid = int(data.split(":", 1)[1])
+        states[uid] = f"task_reminder_add:{tid}"
+        show(chat, "🔔 أرسل مدة التذكير ونوع الإشعار.\nمثال: 15 دقيقة صامت أو 2 ساعة عادي أو أسبوع صامت.\nيمكنك إضافة عدة تذكيرات.", back(), uid)
+    elif data.startswith("task_reminder_del:"):
+        _, raw_tid, raw_sid = data.split(":")
+        tid, sid = int(raw_tid), int(raw_sid)
+        with db_lock, closing(db()) as c:
+            c.execute("DELETE FROM hs_task_reminder_queue WHERE setting_id=? AND task_id=? AND user_id=?", (sid, tid, uid))
+            c.execute("DELETE FROM hs_task_reminder_settings WHERE id=? AND task_id=? AND user_id=?", (sid, tid, uid))
+            c.commit()
+        reminder_menu(chat, uid, tid)
     elif data == "task_search":
         states[uid] = "task_search"
         show(chat, "🔎 أرسل كلمة أو جزءاً من اسم المهمة للبحث.\n\n"
@@ -678,7 +726,7 @@ def text_messages(m):
             if due:
                 c.execute("INSERT INTO hs_calendar(user_id,task_id,title,event_date,created_at) VALUES(?,?,?,?,?)",
                           (uid,task_id,task_title,due,now())); c.commit()
-        states.pop(uid,None); task_screen(m.chat.id,uid)
+        states.pop(uid,None); reminder_menu(m.chat.id, uid, task_id)
     elif state and state.startswith("task_edit:"):
         try:
             task_id = int(state.split(":", 1)[1])
@@ -722,6 +770,23 @@ def text_messages(m):
             c.commit()
         states.pop(uid, None)
         task_screen(m.chat.id, uid)
+    elif state and state.startswith("task_reminder_add:"):
+        tid = int(state.split(":", 1)[1])
+        try:
+            offset = parse_duration_minutes(txt)
+            silent = bool(re.search(r"صامت|silent", txt, re.IGNORECASE))
+            with db_lock, closing(db()) as c:
+                task = c.execute("SELECT due_text,is_done FROM hs_tasks WHERE id=? AND user_id=?", (tid, uid)).fetchone()
+                if not task or not task[0] or task[1]:
+                    raise ValueError("التذكير يحتاج مهمة غير مكتملة ولها موعد.")
+                c.execute("INSERT INTO hs_task_reminder_settings(task_id,user_id,offset_minutes,disable_notification,created_at) VALUES(?,?,?,?,?)",
+                          (tid, uid, offset, int(silent), now()))
+                c.commit()
+            states.pop(uid, None)
+            reminder_menu(m.chat.id, uid, tid)
+        except (ValueError, TypeError, OverflowError) as exc:
+            show(m.chat.id, str(exc), back(), uid)
+            return
     else:
         show(m.chat.id,HOME_TEXT,home_kb(),uid)
 
