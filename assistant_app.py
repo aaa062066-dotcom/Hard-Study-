@@ -287,6 +287,10 @@ def task_screen(chat, uid):
             continue
         if category == "no_date" and (done or due_date is not None):
             continue
+        if category == "no_priority" and int(priority or 0) > 0:
+            continue
+        if category.startswith("priority:") and int(priority or 0) != int(category.split(":")[1]):
+            continue
         rows.append(row)
     total_filtered = len(rows)
     rows = rows[:20]
@@ -456,14 +460,16 @@ def callbacks(q):
     elif data == "task_stats":
         with db_lock, closing(db()) as c:
             stats_rows = c.execute(
-                "SELECT due_text,is_done FROM hs_tasks WHERE user_id=?", (uid,)
+                "SELECT due_text,is_done,priority FROM hs_tasks WHERE user_id=?", (uid,)
             ).fetchall()
         today = baghdad_now().date()
         total = len(stats_rows)
         completed = sum(1 for _, done in stats_rows if done)
         pending = total - completed
         overdue = today_count = upcoming = no_date = 0
-        for due_text, done in stats_rows:
+        importance_counts = {level: 0 for level in range(6)}
+        for due_text, done, priority in stats_rows:
+            importance_counts[max(0, min(5, int(priority or 0)))] += 1
             if done:
                 continue
             try:
@@ -495,6 +501,9 @@ def callbacks(q):
             f"📅 موعدها اليوم: {today_count}\n"
             f"🗓️ القادمة: {upcoming}\n"
             f"📭 بلا موعد: {no_date}\n\n"
+            f"⭐⭐⭐⭐⭐: {importance_counts[5]} | ⭐⭐⭐⭐: {importance_counts[4]}\n"
+            f"⭐⭐⭐: {importance_counts[3]} | ⭐⭐: {importance_counts[2]}\n"
+            f"⭐: {importance_counts[1]} | ⚪ بلا أهمية: {importance_counts[0]}\n\n"
             f"📈 نسبة الإنجاز: {rate:.1f}%",
             k, uid,
         )
@@ -518,12 +527,20 @@ def callbacks(q):
             InlineKeyboardButton("🗓️ القادمة", callback_data="task_filter:upcoming"),
         )
         k.add(InlineKeyboardButton("📭 بلا موعد", callback_data="task_filter:no_date"))
+        k.add(InlineKeyboardButton("⭐ حسب الأهمية", callback_data="task_priority_menu"))
+        k.add(InlineKeyboardButton("⚪ بلا أهمية", callback_data="task_filter:no_priority"))
         k.add(InlineKeyboardButton("⬅️ العودة إلى المهام", callback_data="tasks"))
-        show(chat, "🏷️ تصنيفات المهام\nاختر التصنيف الذي تريد عرضه:", k, uid)
+        show(chat, "🏷️ تصنيفات المهام\nالتصنيفات التسعة: سبعة أساسية، حسب الأهمية، وبلا أهمية.", k, uid)
+    elif data == "task_priority_menu":
+        k = InlineKeyboardMarkup(row_width=2)
+        for level in range(5, 0, -1):
+            k.add(InlineKeyboardButton("⭐" * level, callback_data=f"task_filter:priority:{level}"))
+        k.add(InlineKeyboardButton("⬅️ التصنيفات", callback_data="task_categories"))
+        show(chat, "⭐ اختر مستوى الأهمية لعرض جميع المهام التي تحمله:", k, uid)
     elif data.startswith("task_filter:"):
         category = data.split(":", 1)[1]
-        allowed = {"all", "open", "done", "overdue", "today", "upcoming", "no_date"}
-        if category in allowed:
+        allowed = {"all", "open", "done", "overdue", "today", "upcoming", "no_date", "no_priority"}
+        if category in allowed or (category.startswith("priority:") and category.split(":")[-1] in {"1","2","3","4","5"}):
             task_views[uid] = {"category": category, "search": ""}
         task_screen(chat, uid)
     elif data == "task_view_clear":
