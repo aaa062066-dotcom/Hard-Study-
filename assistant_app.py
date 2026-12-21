@@ -410,8 +410,8 @@ def parse_duration_minutes(raw_text):
 
 def parse_duration_minutes(raw_text):
     value = (raw_text or "").strip().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
-    match = re.search(r"(\d+)\s*(دقيقة|دقائق|دقيقه|دقايق|minute|minutes|min|ساعة|ساعات|ساعه|hour|hours|hr|يوم|أيام|ايام|day|days|أسبوع|اسبوع|أسابيع|اسابيع|week|weeks|شهر|أشهر|اشهر|month|months|سنة|سنوات|year|years)", value, re.IGNORECASE)
-    if not match or int(match.group(1)) < 1:
+    match = re.search(r"(\d+)?\s*(دقيقة|دقائق|دقيقه|دقايق|minute|minutes|min|ساعة|ساعات|ساعه|hour|hours|hr|يوم|أيام|ايام|day|days|أسبوع|اسبوع|أسابيع|اسابيع|week|weeks|شهر|أشهر|اشهر|month|months|سنة|سنوات|year|years)", value, re.IGNORECASE)
+    if not match or int(match.group(1) or 1) < 1:
         raise ValueError("اكتب مدة صحيحة، مثل 15 دقيقة أو 2 ساعة أو 3 أيام.")
     factors = {
         "دقيقة":1,"دقائق":1,"دقيقه":1,"دقايق":1,"minute":1,"minutes":1,"min":1,
@@ -421,7 +421,7 @@ def parse_duration_minutes(raw_text):
         "شهر":43200,"أشهر":43200,"اشهر":43200,"month":43200,"months":43200,
         "سنة":525600,"سنوات":525600,"year":525600,"years":525600,
     }
-    return int(match.group(1)) * factors[match.group(2).lower()]
+    return int(match.group(1) or 1) * factors[match.group(2).lower()]
 
 
 def reminder_menu(chat, uid, task_id):
