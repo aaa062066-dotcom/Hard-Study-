@@ -1,5 +1,6 @@
 import ast
 import operator
+import re
 import os
 import sqlite3
 import threading
@@ -216,9 +217,56 @@ def task_screen(chat, uid):
 
 def add_task_prompt(chat, uid):
     states[uid] = "task_add"
-    show(chat, "➕ أرسل تفاصيل المهمة بهذا الترتيب:\n\nاسم المهمة / الموعد / الأهمية من 1 إلى 5\n\n"
-               "مثال:\nتسليم تقرير الاهتزازات / 2026-12-25 / 4\n\n"
-               "يمكن ترك الموعد فارغاً:\nقراءة المحاضرة / / 3", back(), uid)
+    show(chat, "➕ أرسل المهمة بالطريقة التي تناسبك، بدون تنسيق إلزامي.\n\n"
+               "أمثلة:\n"
+               "فاينل ديناميك الطيران 2027-1-7 5\n"
+               "فاينل ديناميك الطيران 7-1 5\n"
+               "مراجعة المحاضرة / 7-1 / 4\n"
+               "قراءة المحاضرة\n\n"
+               "التاريخ اختياري، والأهمية من 1 إلى 5 واختيارية (الافتراضي 3). "
+               "إذا لم تكتب السنة، سيختار البوت أقرب تاريخ قادم.", back(), uid)
+
+
+def parse_task_details(raw_text):
+    text_value = (raw_text or "").strip()
+    text_value = text_value.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    text_value = text_value.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
+    date_pattern = re.compile(
+        r"(?<!\\d)(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}|\\d{1,2}[-/]\\d{1,2}(?:[-/]\\d{4})?)(?!\\d)"
+    )
+    date_match = date_pattern.search(text_value)
+    due = ""
+    if date_match:
+        raw_date = date_match.group(0).replace("/", "-")
+        parts = [int(x) for x in raw_date.split("-")]
+        if len(parts) == 3 and len(raw_date.split("-")[0]) == 4:
+            year, month, day = parts
+            parsed = date(year, month, day)
+        elif len(parts) == 3:
+            day, month, year = parts
+            parsed = date(year, month, day)
+        else:
+            day, month = parts
+            today = date.today()
+            year = today.year
+            parsed = date(year, month, day)
+            if parsed < today:
+                parsed = date(year + 1, month, day)
+        due = parsed.isoformat()
+        text_value = text_value[:date_match.start()] + " " + text_value[date_match.end():]
+
+    # Priority is optional. Accept a trailing 1-5, including after separators or labels.
+    priority_match = re.search(r"(?:[/|،,;\\s]|(?:الأهمية|اهمية|priority)\\s*)+([1-5])\\s*$", text_value, re.IGNORECASE)
+    stars = int(priority_match.group(1)) if priority_match else 3
+    if priority_match:
+        text_value = text_value[:priority_match.start()]
+
+    # Slashes are optional separators, not required fields.
+    title = re.sub(r"[/|،,;]+", " ", text_value)
+    title = re.sub(r"\\s+", " ", title).strip(" -_،,;")
+    if not title:
+        raise ValueError("اسم المهمة مطلوب.")
+    return title[:160], due, stars
 
 
 
@@ -258,26 +306,18 @@ def text_messages(m):
     except Exception: pass
     state=states.get(uid)
     if state=="task_add":
-        p=[x.strip() for x in txt.split("/")]
-        if not p[0]: show(m.chat.id,"اسم المهمة مطلوب.",back(),uid); return
-        due=p[1] if len(p)>1 else ""
         try:
-            stars = int(p[2]) if len(p)>2 and p[2] else 3
-            if not 1 <= stars <= 5: raise ValueError()
-            if due: date.fromisoformat(due)
-        except ValueError:
-            show(m.chat.id, "تأكد من الموعد بصيغة YYYY-MM-DD ومن الأهمية بين 1 و5.", back(), uid)
+            task_title, due, stars = parse_task_details(txt)
+        except ValueError as exc:
+            show(m.chat.id, str(exc) or "لم أستطع تحديد اسم المهمة. أرسل اسم المهمة مرة أخرى.", back(), uid)
             return
         with db_lock,closing(db()) as c:
             c.execute("INSERT INTO hs_tasks(user_id,title,due_text,priority,is_done,created_at) VALUES(?,?,?,?,0,?)",
-                      (uid,p[0][:160],due[:40],stars,now())); c.commit()
+                      (uid,task_title,due[:40],stars,now())); c.commit()
             task_id=c.execute("SELECT last_insert_rowid()").fetchone()[0]
             if due:
-                try:
-                    date.fromisoformat(due)
-                    c.execute("INSERT INTO hs_calendar(user_id,task_id,title,event_date,created_at) VALUES(?,?,?,?,?)",
-                              (uid,task_id,p[0][:160],due,now())); c.commit()
-                except ValueError: pass
+                c.execute("INSERT INTO hs_calendar(user_id,task_id,title,event_date,created_at) VALUES(?,?,?,?,?)",
+                          (uid,task_id,task_title,due,now())); c.commit()
         states.pop(uid,None); task_screen(m.chat.id,uid)
     else:
         show(m.chat.id,HOME_TEXT,home_kb(),uid)
