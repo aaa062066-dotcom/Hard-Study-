@@ -172,7 +172,7 @@ def task_screen(chat, uid):
                     due_label = due[:16]
             else:
                 due_label = "بلا موعد محدد"
-            priority_label = "★" * max(1, min(5, int(priority)))
+            priority_label = "⭐" * max(1, min(5, int(priority)))
             table_rows.append([
                 RichBlockTableCell(text=task_name, align="right", valign="middle"),
                 RichBlockTableCell(text=due_label, align="center", valign="middle"),
