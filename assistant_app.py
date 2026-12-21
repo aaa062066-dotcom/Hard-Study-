@@ -457,7 +457,7 @@ def callbacks(q):
             k.add(InlineKeyboardButton("إلغاء", callback_data="tasks"))
             show(chat, "⏭️ إلى متى تريد تأجيل المهمة؟", k, uid)
     elif data.startswith("task_postpone_apply:"):
-        _, _, raw_tid, raw_days = data.split(":")
+        _, raw_tid, raw_days = data.split(":")
         tid, days = int(raw_tid), int(raw_days)
         if days not in (1, 7):
             show(chat, "خيار التأجيل غير صالح.", back(), uid)
