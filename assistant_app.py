@@ -332,9 +332,6 @@ def task_screen(chat, uid):
                             text="⏭️", style="primary", callback_data=f"task_postpone:{tid}"
                         )),
                         RichTextButton(button=RichMessageButton(
-                            text="🔔", style="primary", callback_data=f"task_reminder_menu:{tid}"
-                        )),
-                        RichTextButton(button=RichMessageButton(
                             text="🗑️", style="danger", callback_data=f"task_delete:{tid}"
                         )),
                     ],
