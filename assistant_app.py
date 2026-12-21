@@ -568,7 +568,7 @@ def callbacks(q):
             ).fetchall()
         today = baghdad_now().date()
         total = len(stats_rows)
-        completed = sum(1 for _, done in stats_rows if done)
+        completed = sum(1 for _, done, _ in stats_rows if done)
         pending = total - completed
         overdue = today_count = upcoming = no_date = 0
         importance_counts = {level: 0 for level in range(6)}
