@@ -69,7 +69,19 @@ body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
 @media(max-width:360px){.toprow{gap:4px}.topkey{height:38px;font-size:9px}.navpad{width:64px;height:64px}.function-row{gap:4px}.numeric .key{height:43px}}
 
 /* Subtle black outline for the secondary SHIFT legends; preserve their original fill colors. */
-.shiftlabel, .shiftlabel * { -webkit-text-stroke: 0.35px #000; }
+ .shiftlabel, .shiftlabel * { -webkit-text-stroke: 0.35px #000; }
+.calculus-row{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.calculus-row .key{font-size:clamp(9px,2.5vw,12px);white-space:normal;line-height:1.1}
+.key{height:46px;min-height:46px;touch-action:manipulation}
+.numeric .key{height:54px;min-height:54px}
+.toprow>.topkey{height:44px;min-height:44px}
+.navpad{width:76px;height:76px}
+.history-item{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px 2px}
+.history-details{display:flex;justify-content:space-between;gap:8px;direction:ltr;min-width:0}
+.history-details span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.history-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.history-actions button{border:1px solid #888;border-radius:6px;background:#f1f1f1;color:#202020;min-height:30px;font-size:10px;font-weight:700}
+.history-panel{max-height:260px}
 </style>
 </head>
 <body>
@@ -113,6 +125,13 @@ body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
 <div class="keywrap"><button class="key dark" data-value=")">)</button></div>
 <div class="keywrap"><button class="key dark" data-value=",">,</button></div>
 </div>
+<div class="function-row calculus-row">
+<div class="keywrap"><button class="key dark" data-action="integral-indefinite">∫ غير محدد</button></div>
+<div class="keywrap"><button class="key dark" data-action="integral-definite">∫ محدد</button></div>
+<div class="keywrap"><button class="key dark" data-action="derivative-1">d/dx</button></div>
+<div class="keywrap"><button class="key dark" data-action="derivative-2">d²/dx²</button></div>
+<div class="keywrap"><button class="key dark" data-action="derivative-3">d³/dx³</button></div>
+</div>
 <div class="keypad numeric">
 <div class="keywrap"><button class="key" data-value="7">7</button></div><div class="keywrap"><button class="key" data-value="8">8</button></div><div class="keywrap"><button class="key" data-value="9">9</button></div><div class="keywrap"><span class="shiftlabel">INS</span><button class="key orange" data-action="delete">DEL</button></div><div class="keywrap"><span class="shiftlabel">OFF</span><button class="key orange" data-action="clear">AC</button></div>
 <div class="keywrap"><button class="key" data-value="4">4</button></div><div class="keywrap"><button class="key" data-value="5">5</button></div><div class="keywrap"><button class="key" data-value="6">6</button></div><div class="keywrap"><span class="shiftlabel">×</span><button class="key op" data-value="×">×</button></div><div class="keywrap"><span class="shiftlabel">÷</span><button class="key op" data-value="÷">÷</button></div>
@@ -135,7 +154,7 @@ let expression="",cursorPosition=0,insertMode=false,lastResult="0",angleMode="DE
 const HISTORY_KEY="hardStudyCalculatorHistoryV1";let history=[];
 try{const saved=JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]");if(Array.isArray(saved))history=saved.filter(x=>x&&typeof x.expression==="string"&&typeof x.result==="string").slice(0,30)}catch(e){}
 function saveHistory(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(history.slice(0,30)))}catch(e){}}
-function drawHistory(){const list=$("historyList");if(!list)return;list.replaceChildren();if(!history.length){const p=document.createElement("div");p.textContent="لا توجد عمليات محفوظة بعد";p.style.cssText="text-align:center;font-size:11px;padding:10px;color:#555";list.append(p);return}history.forEach((item,index)=>{const b=document.createElement("button");b.type="button";b.className="history-item";b.dataset.historyIndex=String(index);const ex=document.createElement("span");ex.textContent=item.expression;const out=document.createElement("strong");out.textContent="= "+item.result;b.append(ex,out);list.append(b)})}
+function drawHistory(){const list=$("historyList");if(!list)return;list.replaceChildren();if(!history.length){const p=document.createElement("div");p.textContent="لا توجد عمليات محفوظة بعد";p.style.cssText="text-align:center;font-size:11px;padding:10px;color:#555";list.append(p);return}history.forEach((item,index)=>{const row=document.createElement("div");row.className="history-item";const details=document.createElement("div");details.className="history-details";const ex=document.createElement("span");ex.textContent=item.expression;const out=document.createElement("strong");out.textContent="= "+item.result;details.append(ex,out);const actions=document.createElement("div");actions.className="history-actions";[["expression","الصيغة"],["result","الناتج"],["copy","نسخ"],["delete","حذف"]].forEach(([action,label])=>{const b=document.createElement("button");b.type="button";b.dataset.historyIndex=String(index);b.dataset.historyAction=action;b.textContent=label;actions.append(b)});row.append(details,actions);list.append(row)})}
 const clean=s=>s.replaceAll("×","*").replaceAll("÷","/").replaceAll("−","-");
 function tokenize(src){
  let s=clean(src).replace(/π/g,"pi").replace(/√\(/g,"sqrt(").replace(/Ans/g,"ans").trim();
@@ -149,13 +168,32 @@ function tokenize(src){
  if(balance>0){const last=t[t.length-1];if(last&&(["+","-","*","/","^",",","("].includes(last.type)))throw Error("العملية غير مكتملة");while(balance-->0)t.push({type:")",value:")"});}
  return t;
 }
-function evaluate(src){
+function evaluate(src,variables={}){
  const t=tokenize(src);let i=0;const peek=()=>t[i],take=()=>t[i++],expect=x=>{if(!peek()||peek().type!==x)throw Error("صيغة غير مكتملة");take()};
  const rad=x=>angleMode==="DEG"?x*Math.PI/180:x,deg=x=>angleMode==="DEG"?x*180/Math.PI:x;
  const fn={sin:x=>Math.sin(rad(x)),cos:x=>Math.cos(rad(x)),tan:x=>Math.tan(rad(x)),asin:x=>deg(Math.asin(x)),acos:x=>deg(Math.acos(x)),atan:x=>deg(Math.atan(x)),sqrt:Math.sqrt,cbrt:Math.cbrt,log:Math.log10,ln:Math.log,abs:Math.abs,exp:Math.exp};
+ function readArgumentSource(){let out="",depth=0;while(peek()){const z=peek();if(z.type===","&&depth===0)break;take();if(z.type==="(")depth++;if(z.type===")")depth--;out+=z.type==="num"?fmt(z.value):z.value;}if(!out)throw Error("أدخل التعبير أولاً");return out}
  function primary(){let z=take();if(!z)throw Error("عملية غير مكتملة");if(z.type==="num")return z.value;
  if(z.type==="("){let v=add();expect(")");return v}
- if(z.type==="id"){if(z.value==="pi")return Math.PI;if(z.value==="e")return Math.E;if(z.value==="ans")return ans;if(z.value==="rand")return Math.random();if(z.value==="root"){let base=add();expect(",");let degree=add();expect(")");return Math.pow(base,1/degree)}if(!fn[z.value])throw Error("دالة غير مدعومة: "+z.value);expect("(");let v=add();expect(")");return fn[z.value](v)}
+ if(z.type==="id"){
+ if(Object.prototype.hasOwnProperty.call(variables,z.value))return variables[z.value];
+ if(z.value==="pi")return Math.PI;if(z.value==="e")return Math.E;if(z.value==="ans")return ans;if(z.value==="rand")return Math.random();
+ if(z.value==="root"){let base=add();expect(",");let degree=add();expect(")");return Math.pow(base,1/degree)}
+ if(z.value==="int"){
+   expect("(");const body=readArgumentSource();expect(",");const variable=take();if(!variable||variable.type!=="id")throw Error("حدد متغير التكامل مثل x");expect(",");const lower=add();expect(",");const upper=add();expect(")");
+   const n=400,h=(upper-lower)/n;let total=evaluate(body,{...variables,[variable.value]:lower})+evaluate(body,{...variables,[variable.value]:upper});
+   for(let k=1;k<n;k++){const x=lower+k*h;total+=(k%2?4:2)*evaluate(body,{...variables,[variable.value]:x})}
+   return total*h/3;
+ }
+ if(z.value==="diff"){
+   expect("(");const body=readArgumentSource();expect(",");const variable=take();if(!variable||variable.type!=="id")throw Error("حدد متغير الاشتقاق مثل x");expect(",");const point=add();let order=1;if(peek()&&peek().type===","){take();order=add()}expect(")");
+   if(!Number.isInteger(order)||order<1||order>3)throw Error("رتبة الاشتقاق يجب أن تكون 1 أو 2 أو 3");
+   const h=1e-4*Math.max(1,Math.abs(point)),f=x=>evaluate(body,{...variables,[variable.value]:x});
+   if(order===1)return (f(point+h)-f(point-h))/(2*h);
+   if(order===2)return (f(point+h)-2*f(point)+f(point-h))/(h*h);
+   return (f(point+2*h)-2*f(point+h)+2*f(point-h)-f(point-2*h))/(2*h*h*h);
+ }
+ if(!fn[z.value])throw Error("دالة غير مدعومة: "+z.value);expect("(");let v=add();expect(")");return fn[z.value](v)}
  throw Error("صيغة غير صحيحة")}
  function post(){let v=primary();while(peek()&&(peek().type==="!"||peek().type==="%")){let op=take().type;if(op==="!"){if(!Number.isInteger(v)||v<0||v>170)throw Error("المضروب يقبل أعداداً صحيحة من 0 إلى 170");let n=1;for(let k=2;k<=v;k++)n*=k;v=n}else v/=100}return v}
  function power(){let v=post();if(peek()&&peek().type==="^"){take();v=Math.pow(v,unary())}return v}
@@ -174,7 +212,7 @@ function clear(){expression="";cursorPosition=0;lastResult="0";statusEl.textCont
 function syncModes(){const sb=document.querySelector('[data-action="shift"]'),ab=document.querySelector('[data-action="alpha"]');sb.style.filter=shift?"brightness(1.18)":"none";ab.style.filter=alpha?"brightness(1.18)":"none"}
 function powerOff(){powered=false;expression="";lastResult="";exprEl.textContent="OFF";resultEl.textContent="";statusEl.textContent="تم إيقاف الحاسبة"}
 function powerOn(){powered=true;clear();statusEl.textContent="جاهزة للحساب · "+angleMode}
-document.querySelector(".calculator").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.id==="historyToggle"){const panel=$("historyPanel"),opening=panel.hidden;panel.hidden=!opening;b.setAttribute("aria-expanded",String(opening));if(opening)drawHistory();return}if(b.id==="historyClear"){history=[];saveHistory();drawHistory();return}if(b.dataset.historyIndex!==undefined){const item=history[Number(b.dataset.historyIndex)];if(item){expression=item.expression;lastResult=item.result;cursorPosition=expression.length;statusEl.textContent="تم استرجاع العملية من السجل";$("historyPanel").hidden=true;$("historyToggle").setAttribute("aria-expanded","false");render()}return}let a=b.dataset.action,v=b.dataset.value;
+document.querySelector(".calculator").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.id==="historyToggle"){const panel=$("historyPanel"),opening=panel.hidden;panel.hidden=!opening;b.setAttribute("aria-expanded",String(opening));if(opening)drawHistory();return}if(b.id==="historyClear"){history=[];saveHistory();drawHistory();return}if(b.dataset.historyIndex!==undefined){const index=Number(b.dataset.historyIndex),item=history[index],action=b.dataset.historyAction||"expression";if(item){if(action==="delete"){history.splice(index,1);saveHistory();drawHistory();return}if(action==="copy"){const copyText=b.dataset.copyTarget==="result"?item.result:item.expression;try{navigator.clipboard.writeText(copyText);statusEl.textContent="تم النسخ"}catch(e){statusEl.textContent="تعذر النسخ من هذا المتصفح"}return}expression=action==="result"?item.result:item.expression;if(action==="result")ans=Number(item.result);lastResult=item.result;cursorPosition=expression.length;statusEl.textContent=action==="result"?"تم استرجاع الناتج":"تم استرجاع الصيغة الكاملة";$("historyPanel").hidden=true;$("historyToggle").setAttribute("aria-expanded","false");render()}return}let a=b.dataset.action,v=b.dataset.value;
  if(a==="on"){powerOn();return}if(!powered)return;
  if(a==="shift"){shift=!shift;alpha=false;statusEl.textContent=shift?"SHIFT":"SHIFT OFF";syncModes();return}
  if(a==="alpha"){alpha=!alpha;shift=false;statusEl.textContent=alpha?"ALPHA":"ALPHA OFF";syncModes();return}
@@ -182,6 +220,11 @@ document.querySelector(".calculator").addEventListener("click",e=>{const b=e.tar
  if(a==="clear"){if(shift){powerOff();shift=false;alpha=false;syncModes()}else{clear();shift=alpha=false;syncModes()}return}
  if(a==="delete"){if(shift){insertMode=!insertMode;statusEl.textContent=insertMode?"وضع الإدراج INS":"وضع الاستبدال";shift=false;alpha=false;syncModes();render();return}del();shift=alpha=false;syncModes();return}
  if(a==="mode"){angleMode=angleMode==="DEG"?"RAD":"DEG";statusEl.textContent="وضع الزوايا: "+angleMode;render();shift=alpha=false;syncModes();return}
+ if(a==="integral-indefinite"){statusEl.textContent="التكامل غير المحدد يحتاج محركاً رمزياً غير متوفر حالياً؛ لا أقدّم نتيجة رمزية وهمية.";return}
+ if(a==="integral-definite"){insert("int(");statusEl.textContent="الصيغة: int(expression,x,lower,upper) للتكامل العددي المحدد.";return}
+ if(a==="derivative-1"){insert("diff(");statusEl.textContent="الصيغة: diff(expression,x,point) للاشتقاق العددي الأول.";return}
+ if(a==="derivative-2"){insert("diff(");statusEl.textContent="أكمل الصيغة: diff(expression,x,point,2) للاشتقاق الثاني.";return}
+ if(a==="derivative-3"){insert("diff(");statusEl.textContent="أكمل الصيغة: diff(expression,x,point,3) للاشتقاق الثالث.";return}
  if(a==="ans"){insert("ans");shift=alpha=false;syncModes();return}
  if(a==="cursorLeft"){cursorPosition=Math.max(0,cursorPosition-1);render();return}if(a==="cursorRight"){cursorPosition=Math.min(expression.length,cursorPosition+1);render();return}
  if(a==="cursorOk"||a==="cursorUp"||a==="cursorDown")return;
