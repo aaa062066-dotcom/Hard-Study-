@@ -244,6 +244,7 @@ def home_kb():
     k = InlineKeyboardMarkup(row_width=2)
     k.row(InlineKeyboardButton("📝 قائمة المهام", callback_data="tasks"),
           InlineKeyboardButton("🧮 الحاسبة العلمية", web_app=WebAppInfo(url=CALCULATOR_URL)))
+    k.add(InlineKeyboardButton("🎓 المنصة التعليمية", web_app=WebAppInfo(url="https://aaa062066-dotcom-production.up.railway.app")))
     return k
 
 
@@ -316,7 +317,7 @@ def task_screen(chat, uid):
                 due_label = "بلا موعد محدد"
             if overdue:
                 task_name = "🚨\n" + task_name
-            priority_label = "⭐" * max(1, min(5, int(priority)))
+            priority_label = "⚪" if int(priority or 0) <= 0 else "⭐" * min(5, int(priority))
             table_rows.append([
                 RichBlockTableCell(text=task_name, align="right", valign="middle"),
                 RichBlockTableCell(text=due_label, align="center", valign="middle"),
@@ -388,9 +389,9 @@ def add_task_prompt(chat, uid):
                "فاينل ديناميك الطيران 7-1 5\n"
                "مراجعة المحاضرة / 7-1 / 4\n"
                "قراءة المحاضرة\n\n"
-               "التاريخ اختياري، والأهمية من 1 إلى 5 واختيارية (الافتراضي 3). "
+               "التاريخ اختياري، والأهمية من 1 إلى 5 واختيارية. إذا لم تكتبها فستكون ⚪ بلا أهمية. "
                "إذا لم تكتب السنة، سيختار البوت أقرب تاريخ قادم.\n\n"
-               "🔔 للتذكير: إشعار قبل الموعد بيوم وآخر في يوم الموعد، الساعة 9 صباحاً بتوقيت بغداد.", back(), uid)
+               "بعد الحفظ يمكنك ضبط تذكير واحد أو أكثر، صامت أو بإشعار عادي.", back(), uid)
 
 
 def parse_task_details(raw_text):
@@ -423,7 +424,7 @@ def parse_task_details(raw_text):
 
     # Priority is optional. Accept a trailing 1-5, including after separators or labels.
     priority_match = re.search(r"(?:[/|،,;\s]|(?:الأهمية|اهمية|priority)\s*)+([1-5])\s*$", text_value, re.IGNORECASE)
-    stars = int(priority_match.group(1)) if priority_match else 3
+    stars = int(priority_match.group(1)) if priority_match else 0
     if priority_match:
         text_value = text_value[:priority_match.start()]
 
