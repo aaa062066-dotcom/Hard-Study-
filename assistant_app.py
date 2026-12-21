@@ -291,6 +291,9 @@ def task_screen(chat, uid):
                             callback_data=f"task_toggle:{tid}"
                         )),
                         RichTextButton(button=RichMessageButton(
+                            text="✏️", style="primary", callback_data=f"task_edit:{tid}"
+                        )),
+                        RichTextButton(button=RichMessageButton(
                             text="🗑️", style="danger", callback_data=f"task_delete:{tid}"
                         )),
                     ],
@@ -395,6 +398,34 @@ def callbacks(q):
         states.pop(uid,None); show(chat,HOME_TEXT,home_kb(),uid)
     elif data=="tasks": states.pop(uid,None); task_screen(chat,uid)
     elif data=="task_add": add_task_prompt(chat,uid)
+    elif data.startswith("task_edit:"):
+        tid = int(data.split(":", 1)[1])
+        with db_lock, closing(db()) as c:
+            task = c.execute(
+                "SELECT title,due_text,priority FROM hs_tasks WHERE id=? AND user_id=?",
+                (tid, uid),
+            ).fetchone()
+        if not task:
+            states.pop(uid, None)
+            show(chat, "لم أجد هذه المهمة. ربما حُذفت بالفعل.", back(), uid)
+            return
+        states[uid] = f"task_edit:{tid}"
+        title, due, priority = task
+        due_label = due[:10] if due else "بلا موعد"
+        show(
+            chat,
+            "✏️ تعديل المهمة\n\n"
+            f"المهمة الحالية: {title}\n"
+            f"الموعد الحالي: {due_label}\n"
+            f"الأهمية الحالية: {priority}/5\n\n"
+            "أرسل التفاصيل الجديدة بالطريقة المعتادة، مثلاً:\n"
+            "فاينل ديناميك الطيران 2027-1-7 5\n\n"
+            "يمكنك تغيير الاسم والموعد والأهمية معاً. "
+            "إذا حذفت التاريخ من الرسالة فسيصبح الموعد بلا تاريخ، "
+            "وإذا لم تكتب الأهمية فستكون 3.\n"
+            "لإلغاء التعديل اضغط الرئيسية.",
+            back(), uid,
+        )
     elif data.startswith(("task_toggle:","task_delete:")):
         action,tid=data.split(":"); tid=int(tid)
         with db_lock,closing(db()) as c:
@@ -429,6 +460,49 @@ def text_messages(m):
                 c.execute("INSERT INTO hs_calendar(user_id,task_id,title,event_date,created_at) VALUES(?,?,?,?,?)",
                           (uid,task_id,task_title,due,now())); c.commit()
         states.pop(uid,None); task_screen(m.chat.id,uid)
+    elif state and state.startswith("task_edit:"):
+        try:
+            task_id = int(state.split(":", 1)[1])
+            task_title, due, stars = parse_task_details(txt)
+        except (ValueError, TypeError) as exc:
+            show(
+                m.chat.id,
+                str(exc) or "تعذر فهم تفاصيل المهمة. أرسلها مرة أخرى.",
+                back(), uid,
+            )
+            return
+        with db_lock, closing(db()) as c:
+            owned = c.execute(
+                "SELECT 1 FROM hs_tasks WHERE id=? AND user_id=?",
+                (task_id, uid),
+            ).fetchone()
+            if not owned:
+                states.pop(uid, None)
+                show(m.chat.id, "لم أجد هذه المهمة. ربما حُذفت بالفعل.", back(), uid)
+                return
+            c.execute(
+                "UPDATE hs_tasks SET title=?,due_text=?,priority=? "
+                "WHERE id=? AND user_id=?",
+                (task_title, due[:40], stars, task_id, uid),
+            )
+            c.execute(
+                "DELETE FROM hs_calendar WHERE task_id=? AND user_id=?",
+                (task_id, uid),
+            )
+            if due:
+                c.execute(
+                    "INSERT INTO hs_calendar(user_id,task_id,title,event_date,created_at) "
+                    "VALUES(?,?,?,?,?)",
+                    (uid, task_id, task_title, due, now()),
+                )
+            # Rebuild reminders using the edited title/date on the next worker cycle.
+            c.execute(
+                "DELETE FROM hs_task_reminders WHERE task_id=? AND user_id=?",
+                (task_id, uid),
+            )
+            c.commit()
+        states.pop(uid, None)
+        task_screen(m.chat.id, uid)
     else:
         show(m.chat.id,HOME_TEXT,home_kb(),uid)
 
