@@ -604,8 +604,8 @@ jobs:
               raise SystemExit("Task manager must not use a text/preformatted table.")
           if "is_rtl=True" not in task_source:
               raise SystemExit("Task manager must preserve right-to-left layout.")
-          if task_source.count("RichTextButton(button=RichMessageButton(") != 2:
-              raise SystemExit("Each task must expose exactly two native Rich Message action buttons.")
+          if task_source.count("RichTextButton(button=RichMessageButton(") != 4:
+              raise SystemExit("Each task must expose exactly four native Rich Message action buttons: complete, edit, postpone, and delete.")
           if "InputRichBlockTable(" in task_source:
               if task_source.count("is_header=True") != 4:
                   raise SystemExit("Rich task table must have exactly four header cells.")
