@@ -305,7 +305,7 @@ def task_screen(chat, uid):
                 try:
                     due_date = date.fromisoformat(due[:10])
                     overdue = not done and due_date < baghdad_now().date()
-                    due_label = f"{weekdays[due_date.weekday()]}\n{due_date.strftime('%Y-%m-%d')}"
+                    due_label = f"{weekdays[due_date.weekday()]}\n{due_date.strftime('%Y-%m-%d')}" + (f"\n{due[11:16]}" if len(due) >= 16 else "")
                     if overdue:
                         due_label = "🔴 متأخرة\n" + due_label
                 except ValueError:
@@ -519,7 +519,7 @@ def parse_task_details(raw_text):
     if span:
         value = value[:span[0]] + " " + value[span[1]:]
 
-    time_match = re.search(r"(?:الساعة\s*)?([01]?\d|2[0-3]):([0-5]\d)", value)
+    time_match = re.search(r"(?:الساعة\s*)?([01]?\d|2[0-3]):([0-5]\d)", value) if parsed else None
     due_time = None
     if time_match:
         due_time = time(int(time_match.group(1)), int(time_match.group(2)))
