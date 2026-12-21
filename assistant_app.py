@@ -454,6 +454,8 @@ ARABIC_MONTHS = {
     "يوليو":7,"تموز":7,"أغسطس":8,"اغسطس":8,"آب":8,"اب":8,"سبتمبر":9,"أيلول":9,"ايلول":9,
     "أكتوبر":10,"اكتوبر":10,"تشرين الأول":10,"تشرين الاول":10,"نوفمبر":11,
     "تشرين الثاني":11,"ديسمبر":12,"كانون الأول":12,"كانون الاول":12,
+    "january":1,"february":2,"march":3,"april":4,"may":5,"june":6,
+    "july":7,"august":8,"september":9,"october":10,"november":11,"december":12,
 }
 
 
@@ -483,13 +485,18 @@ def parse_task_details(raw_text):
     if m:
         day = int(m.group(1) or m.group(4) or 1)
         month_name = m.group(2) or m.group(3)
-        month = ARABIC_MONTHS[month_name]
+        month = ARABIC_MONTHS[month_name.lower()]
         parsed = next_task_date(day, month, m.group(5))
         span = m.span()
     else:
-        # "اليوم 7 الشهر 1", "7-1", "7/1", "2027-1-7".
+        # Ordinal words in explicit date phrases.
+        ordinal_words = {"الأول":"1","الاول":"1","الواحد":"1","واحد":"1",
+                         "الثاني":"2","الثانية":"2","الثالث":"3","الثالثة":"3",
+                         "الرابع":"4","الخامس":"5"}
+        for word, digit in ordinal_words.items():
+            value = re.sub(r"((?:اليوم|يوم|الشهر|شهر)\s*(?:رقم\s*)?)" + re.escape(word) + r"(?=\s|$)", lambda m: m.group(1) + digit, value)
         verbal = re.search(
-            r"(?:اليوم|يوم)\s*(?:رقم\s*)?(\d{1,2})\s*(?:الشهر|شهر)\s*(?:رقم\s*)?(\d{1,2})(?:\s*(?:لسنة|سنة)\s*(\d{4}))?",
+            r"(?:(?:اليوم|يوم)\s*(?:رقم\s*)?(\d{1,2})\s*(?:الشهر|شهر)\s*(?:رقم\s*)?(\d{1,2})|(?:الشهر|شهر)\s*(?:رقم\s*)?(\d{1,2}))(?:\s*(?:لسنة|سنة)\s*(\d{4}))?",
             value,
         )
         numeric = re.search(
@@ -497,7 +504,10 @@ def parse_task_details(raw_text):
             value,
         )
         if verbal:
-            parsed = next_task_date(int(verbal.group(1)), int(verbal.group(2)), verbal.group(3))
+            if verbal.group(3):
+                parsed = next_task_date(1, int(verbal.group(3)), verbal.group(4))
+            else:
+                parsed = next_task_date(int(verbal.group(1)), int(verbal.group(2)), verbal.group(4))
             span = verbal.span()
         elif numeric:
             if numeric.group(1):
