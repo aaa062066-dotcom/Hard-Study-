@@ -411,6 +411,22 @@ def parse_duration_minutes(raw_text):
     return int(match.group(1)) * factors[unit]
 
 
+def parse_duration_minutes(raw_text):
+    value = (raw_text or "").strip().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    match = re.search(r"(\d+)\s*(دقيقة|دقائق|دقيقه|دقايق|minute|minutes|min|ساعة|ساعات|ساعه|hour|hours|hr|يوم|أيام|ايام|day|days|أسبوع|اسبوع|أسابيع|اسابيع|week|weeks|شهر|أشهر|اشهر|month|months|سنة|سنوات|year|years)", value, re.IGNORECASE)
+    if not match or int(match.group(1)) < 1:
+        raise ValueError("اكتب مدة صحيحة، مثل 15 دقيقة أو 2 ساعة أو 3 أيام.")
+    factors = {
+        "دقيقة":1,"دقائق":1,"دقيقه":1,"دقايق":1,"minute":1,"minutes":1,"min":1,
+        "ساعة":60,"ساعات":60,"ساعه":60,"hour":60,"hours":60,"hr":60,
+        "يوم":1440,"أيام":1440,"ايام":1440,"day":1440,"days":1440,
+        "أسبوع":10080,"اسبوع":10080,"أسابيع":10080,"اسابيع":10080,"week":10080,"weeks":10080,
+        "شهر":43200,"أشهر":43200,"اشهر":43200,"month":43200,"months":43200,
+        "سنة":525600,"سنوات":525600,"year":525600,"years":525600,
+    }
+    return int(match.group(1)) * factors[match.group(2).lower()]
+
+
 def reminder_menu(chat, uid, task_id):
     with db_lock, closing(db()) as c:
         task = c.execute("SELECT title,due_text,is_done FROM hs_tasks WHERE id=? AND user_id=?", (task_id, uid)).fetchone()
@@ -670,76 +686,25 @@ def callbacks(q):
     elif data.startswith("task_postpone:"):
         tid = int(data.split(":", 1)[1])
         with db_lock, closing(db()) as c:
-            task = c.execute(
-                "SELECT due_text,is_done FROM hs_tasks WHERE id=? AND user_id=?",
-                (tid, uid),
-            ).fetchone()
+            task = c.execute("SELECT due_text,is_done FROM hs_tasks WHERE id=? AND user_id=?", (tid, uid)).fetchone()
         if not task:
             show(chat, "لم أجد هذه المهمة.", back(), uid)
         elif task[1]:
             show(chat, "هذه المهمة مكتملة بالفعل، لا يمكن تأجيلها.", back(), uid)
         elif not task[0]:
-            show(chat, "لا يمكن تأجيل مهمة بلا موعد. استخدم ✏️ لإضافة موعد أولاً.", back(), uid)
+            show(chat, "لا يمكن تأجيل مهمة بلا موعد. أضف موعداً أولاً.", back(), uid)
         else:
-            k = InlineKeyboardMarkup(row_width=2)
-            k.row(
-                InlineKeyboardButton("يوم واحد", callback_data=f"task_postpone_apply:{tid}:1"),
-                InlineKeyboardButton("أسبوع", callback_data=f"task_postpone_apply:{tid}:7"),
-            )
-            k.add(InlineKeyboardButton("إلغاء", callback_data="tasks"))
-            show(chat, "⏭️ إلى متى تريد تأجيل المهمة؟", k, uid)
-    elif data.startswith("task_postpone_apply:"):
-        _, raw_tid, raw_days = data.split(":")
-        tid, days = int(raw_tid), int(raw_days)
-        if days not in (1, 7):
-            show(chat, "خيار التأجيل غير صالح.", back(), uid)
-            return
-        with db_lock, closing(db()) as c:
-            task = c.execute(
-                "SELECT title,due_text,is_done FROM hs_tasks WHERE id=? AND user_id=?",
-                (tid, uid),
-            ).fetchone()
-            if not task:
-                show(chat, "لم أجد هذه المهمة.", back(), uid)
-                return
-            title, old_due, is_done = task
-            if is_done or not old_due:
-                show(chat, "تعذر تأجيل هذه المهمة.", back(), uid)
-                return
-            try:
-                old_date = date.fromisoformat(old_due[:10])
-            except ValueError:
-                show(chat, "تاريخ المهمة غير صالح، عدّله أولاً.", back(), uid)
-                return
-            new_date = max(old_date, baghdad_now().date()) + timedelta(days=days)
-            new_due = new_date.isoformat()
-            c.execute(
-                "UPDATE hs_tasks SET due_text=? WHERE id=? AND user_id=?",
-                (new_due, tid, uid),
-            )
-            c.execute(
-                "DELETE FROM hs_calendar WHERE task_id=? AND user_id=?",
-                (tid, uid),
-            )
-            c.execute(
-                "INSERT INTO hs_calendar(user_id,task_id,title,event_date,created_at) "
-                "VALUES(?,?,?,?,?)",
-                (uid, tid, title, new_due, now()),
-            )
-            c.execute(
-                "DELETE FROM hs_task_reminders WHERE task_id=? AND user_id=?",
-                (tid, uid),
-            )
-            c.commit()
-        show(chat, f"✅ تم تأجيل المهمة إلى {new_due}.", None, uid)
-        task_screen(chat, uid)
+            states[uid] = f"task_postpone_input:{tid}"
+            show(chat, "⏭️ أرسل مدة التأجيل، من دقيقة واحدة فما فوق.\nأمثلة: 1 دقيقة، 15 دقيقة، 2 ساعة، 3 أيام، أسبوع، شهر، سنة.", back(), uid)
     elif data.startswith(("task_toggle:","task_delete:")):
         action,tid=data.split(":"); tid=int(tid)
         with db_lock,closing(db()) as c:
             if action=="task_delete":
                 c.execute("DELETE FROM hs_task_reminders WHERE task_id=? AND user_id=?", (tid, uid))
                 c.execute("DELETE FROM hs_tasks WHERE id=? AND user_id=?",(tid,uid))
-            else: c.execute("UPDATE hs_tasks SET is_done=1-is_done WHERE id=? AND user_id=?",(tid,uid))
+            else:
+                c.execute("UPDATE hs_tasks SET is_done=1-is_done WHERE id=? AND user_id=?",(tid,uid))
+                c.execute("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND user_id=?", (tid, uid))
             c.commit()
         task_screen(chat,uid)
     else: show(chat,HOME_TEXT,home_kb(),uid)
@@ -765,7 +730,7 @@ def text_messages(m):
             return
         with db_lock,closing(db()) as c:
             c.execute("INSERT INTO hs_tasks(user_id,title,due_text,priority,is_done,created_at) VALUES(?,?,?,?,0,?)",
-                      (uid,task_title,due[:40],stars,now())); c.commit()
+                      (uid,task_title,due[:40],int(stars or 0),now())); c.commit()
             task_id=c.execute("SELECT last_insert_rowid()").fetchone()[0]
             if due:
                 c.execute("INSERT INTO hs_calendar(user_id,task_id,title,event_date,created_at) VALUES(?,?,?,?,?)",
@@ -792,7 +757,7 @@ def text_messages(m):
                 show(m.chat.id, "لم أجد هذه المهمة. ربما حُذفت بالفعل.", back(), uid)
                 return
             c.execute(
-                "UPDATE hs_tasks SET title=?,due_text=?,priority=? "
+                "UPDATE hs_tasks SET title=?,due_text=?,priority=COALESCE(?,priority) "
                 "WHERE id=? AND user_id=?",
                 (task_title, due[:40], stars, task_id, uid),
             )
@@ -807,6 +772,7 @@ def text_messages(m):
                     (uid, task_id, task_title, due, now()),
                 )
             # Rebuild reminders using the edited title/date on the next worker cycle.
+            c.execute("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND user_id=?", (task_id, uid))
             c.execute(
                 "DELETE FROM hs_task_reminders WHERE task_id=? AND user_id=?",
                 (task_id, uid),
@@ -814,6 +780,30 @@ def text_messages(m):
             c.commit()
         states.pop(uid, None)
         task_screen(m.chat.id, uid)
+    elif state and state.startswith("task_postpone_input:"):
+        tid = int(state.split(":", 1)[1])
+        try:
+            minutes = parse_duration_minutes(txt)
+            with db_lock, closing(db()) as c:
+                task = c.execute("SELECT title,due_text,is_done FROM hs_tasks WHERE id=? AND user_id=?", (tid, uid)).fetchone()
+                if not task or task[2] or not task[1]:
+                    raise ValueError("تعذر تأجيل هذه المهمة.")
+                title, old_due, _ = task
+                old_dt = task_due_datetime(old_due)
+                if not old_dt:
+                    raise ValueError("موعد المهمة غير صالح.")
+                new_dt = old_dt + timedelta(minutes=minutes)
+                new_due = new_dt.strftime("%Y-%m-%d %H:%M")
+                c.execute("UPDATE hs_tasks SET due_text=? WHERE id=? AND user_id=?", (new_due, tid, uid))
+                c.execute("DELETE FROM hs_calendar WHERE task_id=? AND user_id=?", (tid, uid))
+                c.execute("INSERT INTO hs_calendar(user_id,task_id,title,event_date,created_at) VALUES(?,?,?,?,?)", (uid, tid, title, new_due, now()))
+                c.execute("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND user_id=?", (tid, uid))
+                c.commit()
+            states.pop(uid, None)
+            task_screen(m.chat.id, uid)
+        except (ValueError, TypeError, OverflowError) as exc:
+            show(m.chat.id, str(exc), back(), uid)
+            return
     elif state and state.startswith("task_reminder_add:"):
         tid = int(state.split(":", 1)[1])
         try:
