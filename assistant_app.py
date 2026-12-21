@@ -38,6 +38,7 @@ db_lock = threading.RLock()
 ui_lock = threading.RLock()
 panel_ids = {}
 states = {}
+task_views = {}
 CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/"
 HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"
 REMINDER_TZ = ZoneInfo("Asia/Baghdad")
@@ -253,11 +254,41 @@ def back():
 
 
 def task_screen(chat, uid):
+    view = task_views.get(uid, {"category": "all", "search": ""})
+    today = baghdad_now().date()
     with db_lock, closing(db()) as c:
-        rows = c.execute("SELECT id,title,due_text,priority,is_done FROM hs_tasks "
-                         "WHERE user_id=? ORDER BY is_done, "
-                         "CASE WHEN due_text='' THEN 1 ELSE 0 END, due_text ASC, id DESC LIMIT 20", (uid,)).fetchall()
-        left = c.execute("SELECT count(*) FROM hs_tasks WHERE user_id=? AND is_done=0", (uid,)).fetchone()[0]
+        all_rows = c.execute(
+            "SELECT id,title,due_text,priority,is_done FROM hs_tasks WHERE user_id=? "
+            "ORDER BY is_done, CASE WHEN due_text='' THEN 1 ELSE 0 END, due_text ASC, id DESC",
+            (uid,),
+        ).fetchall()
+        left = sum(1 for row in all_rows if not row[4])
+    rows = []
+    search_term = (view.get("search") or "").strip().casefold()
+    category = view.get("category", "all")
+    for row in all_rows:
+        tid, title, due, priority, done = row
+        if search_term and search_term not in title.casefold():
+            continue
+        try:
+            due_date = date.fromisoformat(due[:10]) if due else None
+        except ValueError:
+            due_date = None
+        if category == "open" and done:
+            continue
+        if category == "done" and not done:
+            continue
+        if category == "overdue" and (done or not due_date or due_date >= today):
+            continue
+        if category == "today" and (done or due_date != today):
+            continue
+        if category == "upcoming" and (done or not due_date or due_date <= today):
+            continue
+        if category == "no_date" and (done or due_date is not None):
+            continue
+        rows.append(row)
+    total_filtered = len(rows)
+    rows = rows[:20]
 
     header = [
         RichBlockTableCell(text="المهمة", align="right", valign="middle", is_header=True),
@@ -319,7 +350,11 @@ def task_screen(chat, uid):
     rich_message = InputRichMessage(
         blocks=[
             InputRichBlockSectionHeading(text="📝 قائمة المهام", size=3),
-            InputRichBlockParagraph(text=f"المهام غير المكتملة: {left}"),
+            InputRichBlockParagraph(
+                text=f"المهام غير المكتملة: {left} | المعروضة: {total_filtered}"
+                + (f" | البحث: {view.get('search')}" if search_term else "")
+                + (f" | التصنيف: { {'all':'الكل','open':'غير مكتملة','done':'مكتملة','overdue':'متأخرة','today':'اليوم','upcoming':'القادمة','no_date':'بلا موعد'}.get(category, 'الكل')}" if category != "all" else "")
+            ),
             InputRichBlockTable(
                 cells=table_rows, is_bordered=True, is_striped=True, is_compact=False
             ),
@@ -328,9 +363,20 @@ def task_screen(chat, uid):
     )
 
     k = InlineKeyboardMarkup(row_width=2)
-    k.row(InlineKeyboardButton("➕ إضافة مهمة", callback_data="task_add"),
-          InlineKeyboardButton("🔄 تحديث", callback_data="tasks"))
-    k.add(InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"))
+    k.row(
+        InlineKeyboardButton("➕ إضافة مهمة", callback_data="task_add"),
+        InlineKeyboardButton("🔄 تحديث", callback_data="tasks"),
+    )
+    k.row(
+        InlineKeyboardButton("📊 الإحصائيات", callback_data="task_stats"),
+        InlineKeyboardButton("🔎 البحث", callback_data="task_search"),
+    )
+    k.row(
+        InlineKeyboardButton("🏷️ التصنيفات", callback_data="task_categories"),
+        InlineKeyboardButton("⬅️ الرئيسية", callback_data="home"),
+    )
+    if search_term or category != "all":
+        k.add(InlineKeyboardButton("✖️ مسح البحث والتصنيف", callback_data="task_view_clear"))
     show_rich(chat, rich_message, k, uid)
 
 
@@ -406,6 +452,82 @@ def callbacks(q):
     if data=="home":
         states.pop(uid,None); show(chat,HOME_TEXT,home_kb(),uid)
     elif data=="tasks": states.pop(uid,None); task_screen(chat,uid)
+    elif data == "task_stats":
+        with db_lock, closing(db()) as c:
+            stats_rows = c.execute(
+                "SELECT due_text,is_done FROM hs_tasks WHERE user_id=?", (uid,)
+            ).fetchall()
+        today = baghdad_now().date()
+        total = len(stats_rows)
+        completed = sum(1 for _, done in stats_rows if done)
+        pending = total - completed
+        overdue = today_count = upcoming = no_date = 0
+        for due_text, done in stats_rows:
+            if done:
+                continue
+            try:
+                due_date = date.fromisoformat(due_text[:10]) if due_text else None
+            except ValueError:
+                due_date = None
+            if due_date is None:
+                no_date += 1
+            elif due_date < today:
+                overdue += 1
+            elif due_date == today:
+                today_count += 1
+            else:
+                upcoming += 1
+        rate = (completed / total * 100) if total else 0
+        k = InlineKeyboardMarkup(row_width=2)
+        k.row(
+            InlineKeyboardButton("🚨 المتأخرة", callback_data="task_filter:overdue"),
+            InlineKeyboardButton("⏳ غير المكتملة", callback_data="task_filter:open"),
+        )
+        k.add(InlineKeyboardButton("📝 العودة إلى المهام", callback_data="tasks"))
+        show(
+            chat,
+            "📊 لوحة إحصائيات المهام\n\n"
+            f"📌 إجمالي المهام: {total}\n"
+            f"✅ المكتملة: {completed}\n"
+            f"⏳ غير المكتملة: {pending}\n"
+            f"🚨 المتأخرة: {overdue}\n"
+            f"📅 موعدها اليوم: {today_count}\n"
+            f"🗓️ القادمة: {upcoming}\n"
+            f"📭 بلا موعد: {no_date}\n\n"
+            f"📈 نسبة الإنجاز: {rate:.1f}%",
+            k, uid,
+        )
+    elif data == "task_search":
+        states[uid] = "task_search"
+        show(chat, "🔎 أرسل كلمة أو جزءاً من اسم المهمة للبحث.\n\n"
+                   "سيبحث البوت في جميع مهامك، وليس في المهام الظاهرة حالياً فقط.",
+             back(), uid)
+    elif data == "task_categories":
+        k = InlineKeyboardMarkup(row_width=2)
+        k.row(
+            InlineKeyboardButton("📋 الكل", callback_data="task_filter:all"),
+            InlineKeyboardButton("⏳ غير المكتملة", callback_data="task_filter:open"),
+        )
+        k.row(
+            InlineKeyboardButton("✅ المكتملة", callback_data="task_filter:done"),
+            InlineKeyboardButton("🚨 المتأخرة", callback_data="task_filter:overdue"),
+        )
+        k.row(
+            InlineKeyboardButton("📅 اليوم", callback_data="task_filter:today"),
+            InlineKeyboardButton("🗓️ القادمة", callback_data="task_filter:upcoming"),
+        )
+        k.add(InlineKeyboardButton("📭 بلا موعد", callback_data="task_filter:no_date"))
+        k.add(InlineKeyboardButton("⬅️ العودة إلى المهام", callback_data="tasks"))
+        show(chat, "🏷️ تصنيفات المهام\nاختر التصنيف الذي تريد عرضه:", k, uid)
+    elif data.startswith("task_filter:"):
+        category = data.split(":", 1)[1]
+        allowed = {"all", "open", "done", "overdue", "today", "upcoming", "no_date"}
+        if category in allowed:
+            task_views[uid] = {"category": category, "search": ""}
+        task_screen(chat, uid)
+    elif data == "task_view_clear":
+        task_views[uid] = {"category": "all", "search": ""}
+        task_screen(chat, uid)
     elif data=="task_add": add_task_prompt(chat,uid)
     elif data.startswith("task_edit:"):
         tid = int(data.split(":", 1)[1])
@@ -521,7 +643,11 @@ def text_messages(m):
     try: bot.delete_message(m.chat.id,m.message_id)
     except Exception: pass
     state=states.get(uid)
-    if state=="task_add":
+    if state == "task_search":
+        task_views[uid] = {"category": "all", "search": txt}
+        states.pop(uid, None)
+        task_screen(m.chat.id, uid)
+    elif state=="task_add":
         try:
             task_title, due, stars = parse_task_details(txt)
         except ValueError as exc:
