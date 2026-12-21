@@ -602,9 +602,12 @@ def callbacks(q):
             f"📅 موعدها اليوم: {today_count}\n"
             f"🗓️ القادمة: {upcoming}\n"
             f"📭 بلا موعد: {no_date}\n\n"
-            f"⭐⭐⭐⭐⭐: {importance_counts[5]} | ⭐⭐⭐⭐: {importance_counts[4]}\n"
-            f"⭐⭐⭐: {importance_counts[3]} | ⭐⭐: {importance_counts[2]}\n"
-            f"⭐: {importance_counts[1]} | ⚪ بلا أهمية: {importance_counts[0]}\n\n"
+            f"⭐⭐⭐⭐⭐: {importance_counts[5]}\n"
+            f"⭐⭐⭐⭐: {importance_counts[4]}\n"
+            f"⭐⭐⭐: {importance_counts[3]}\n"
+            f"⭐⭐: {importance_counts[2]}\n"
+            f"⭐: {importance_counts[1]}\n"
+            f"⚪ بلا أهمية: {importance_counts[0]}\n\n"
             f"📈 نسبة الإنجاز: {rate:.1f}%",
             k, uid,
         )
