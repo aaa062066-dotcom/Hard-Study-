@@ -232,7 +232,7 @@ def parse_task_details(raw_text):
     text_value = text_value.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
     text_value = text_value.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
     date_pattern = re.compile(
-        r"(?<!\\d)(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}|\\d{1,2}[-/]\\d{1,2}(?:[-/]\\d{4})?)(?!\\d)"
+        r"(?<!\d)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}(?:[-/]\d{4})?)(?!\d)"
     )
     date_match = date_pattern.search(text_value)
     due = ""
@@ -256,14 +256,14 @@ def parse_task_details(raw_text):
         text_value = text_value[:date_match.start()] + " " + text_value[date_match.end():]
 
     # Priority is optional. Accept a trailing 1-5, including after separators or labels.
-    priority_match = re.search(r"(?:[/|،,;\\s]|(?:الأهمية|اهمية|priority)\\s*)+([1-5])\\s*$", text_value, re.IGNORECASE)
+    priority_match = re.search(r"(?:[/|،,;\s]|(?:الأهمية|اهمية|priority)\s*)+([1-5])\s*$", text_value, re.IGNORECASE)
     stars = int(priority_match.group(1)) if priority_match else 3
     if priority_match:
         text_value = text_value[:priority_match.start()]
 
     # Slashes are optional separators, not required fields.
     title = re.sub(r"[/|،,;]+", " ", text_value)
-    title = re.sub(r"\\s+", " ", title).strip(" -_،,;")
+    title = re.sub(r"\s+", " ", title).strip(" -_،,;")
     if not title:
         raise ValueError("اسم المهمة مطلوب.")
     return title[:160], due, stars
