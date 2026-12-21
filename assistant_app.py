@@ -351,7 +351,7 @@ def task_screen(chat, uid):
             InputRichBlockParagraph(
                 text=f"المهام غير المكتملة: {left} | المعروضة: {total_filtered}"
                 + (f" | البحث: {view.get('search')}" if search_term else "")
-                + (f" | التصنيف: { {'all':'الكل','open':'غير مكتملة','done':'مكتملة','overdue':'متأخرة','today':'اليوم','upcoming':'القادمة','no_date':'بلا موعد'}.get(category, 'الكل')}" if category != "all" else "")
+                + (f" | التصنيف: {('⭐' * int(category.split(':')[1])) if category.startswith('priority:') else {'all':'الكل','open':'غير مكتملة','done':'مكتملة','overdue':'متأخرة','today':'اليوم','upcoming':'القادمة','no_date':'بلا موعد','no_priority':'بلا أهمية'}.get(category, 'الكل')}" if category != "all" else "")
             ),
             InputRichBlockTable(
                 cells=table_rows, is_bordered=True, is_striped=True, is_compact=False
@@ -803,6 +803,7 @@ def text_messages(m):
                 old_dt = task_due_datetime(old_due)
                 if not old_dt:
                     raise ValueError("موعد المهمة غير صالح.")
+                old_dt = max(old_dt, datetime.now(REMINDER_TZ))
                 new_dt = old_dt + timedelta(minutes=minutes)
                 new_due = new_dt.strftime("%Y-%m-%d %H:%M")
                 c.execute("UPDATE hs_tasks SET due_text=? WHERE id=? AND user_id=?", (new_due, tid, uid))
