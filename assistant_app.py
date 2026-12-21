@@ -432,46 +432,90 @@ def reminder_menu(chat, uid, task_id):
                "ثم أضف كلمة (صامت) إذا أردت كتم إشعار Telegram. الموعد الافتراضي 09:00 بتوقيت بغداد.", k, uid)
 
 
+ARABIC_MONTHS = {
+    "يناير":1,"كانون الثاني":1,"فبراير":2,"شباط":2,"مارس":3,"آذار":3,"اذار":3,
+    "ابريل":4,"أبريل":4,"نيسان":4,"مايو":5,"أيار":5,"ايار":5,"يونيو":6,"حزيران":6,
+    "يوليو":7,"تموز":7,"أغسطس":8,"اغسطس":8,"آب":8,"اب":8,"سبتمبر":9,"أيلول":9,"ايلول":9,
+    "أكتوبر":10,"اكتوبر":10,"تشرين الأول":10,"تشرين الاول":10,"نوفمبر":11,
+    "تشرين الثاني":11,"ديسمبر":12,"كانون الأول":12,"كانون الاول":12,
+}
+
+
+def next_task_date(day, month, year=None):
+    today = baghdad_now().date()
+    if year:
+        return date(int(year), int(month), int(day))
+    candidate = date(today.year, int(month), int(day))
+    return date(today.year + 1, int(month), int(day)) if candidate < today else candidate
+
+
 def parse_task_details(raw_text):
-    text_value = (raw_text or "").strip()
-    text_value = text_value.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
-    text_value = text_value.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
-    date_pattern = re.compile(
-        r"(?<!\d)(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}(?:[-/]\d{4})?)(?!\d)"
-    )
-    date_match = date_pattern.search(text_value)
+    value = (raw_text or "").strip()
+    value = value.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    value = value.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
     due = ""
-    if date_match:
-        raw_date = date_match.group(0).replace("/", "-")
-        parts = [int(x) for x in raw_date.split("-")]
-        if len(parts) == 3 and len(raw_date.split("-")[0]) == 4:
-            year, month, day = parts
-            parsed = date(year, month, day)
-        elif len(parts) == 3:
-            day, month, year = parts
-            parsed = date(year, month, day)
-        else:
-            day, month = parts
-            today = date.today()
-            year = today.year
-            parsed = date(year, month, day)
-            if parsed < today:
-                parsed = date(year + 1, month, day)
-        due = parsed.isoformat()
-        text_value = text_value[:date_match.start()] + " " + text_value[date_match.end():]
+    span = None
+    parsed = None
 
-    # Priority is optional. Accept a trailing 1-5, including after separators or labels.
-    priority_match = re.search(r"(?:[/|،,;\s]|(?:الأهمية|اهمية|priority)\s*)+([1-5])\s*$", text_value, re.IGNORECASE)
-    stars = int(priority_match.group(1)) if priority_match else 0
+    # Month names: 7 يناير, 7 من يناير, يناير 7, or a month alone (day 1).
+    names = sorted(ARABIC_MONTHS, key=len, reverse=True)
+    alt = "|".join(re.escape(x) for x in names)
+    m = re.search(
+        rf"(?<!\w)(?:(\d{{1,2}})\s*(?:من\s+)?({alt})|({alt})\s*(\d{{1,2}})?)(?:\s+(\d{{4}}))?(?!\w)",
+        value, re.IGNORECASE,
+    )
+    if m:
+        day = int(m.group(1) or m.group(4) or 1)
+        month_name = m.group(2) or m.group(3)
+        month = ARABIC_MONTHS[month_name]
+        parsed = next_task_date(day, month, m.group(5))
+        span = m.span()
+    else:
+        # "اليوم 7 الشهر 1", "7-1", "7/1", "2027-1-7".
+        verbal = re.search(
+            r"(?:اليوم|يوم)\s*(?:رقم\s*)?(\d{1,2})\s*(?:الشهر|شهر)\s*(?:رقم\s*)?(\d{1,2})(?:\s*(?:لسنة|سنة)\s*(\d{4}))?",
+            value,
+        )
+        numeric = re.search(
+            r"(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)|(?<!\d)(\d{1,2})[-/](\d{1,2})(?:[-/](\d{4}))?(?!\d)",
+            value,
+        )
+        if verbal:
+            parsed = next_task_date(int(verbal.group(1)), int(verbal.group(2)), verbal.group(3))
+            span = verbal.span()
+        elif numeric:
+            if numeric.group(1):
+                parsed = date(int(numeric.group(1)), int(numeric.group(2)), int(numeric.group(3)))
+            else:
+                parsed = next_task_date(int(numeric.group(4)), int(numeric.group(5)), numeric.group(6))
+            span = numeric.span()
+
+    if span:
+        value = value[:span[0]] + " " + value[span[1]:]
+
+    time_match = re.search(r"(?:الساعة\s*)?([01]?\d|2[0-3]):([0-5]\d)", value)
+    due_time = None
+    if time_match:
+        due_time = time(int(time_match.group(1)), int(time_match.group(2)))
+        value = value[:time_match.start()] + " " + value[time_match.end():]
+    if parsed:
+        due = parsed.isoformat() + ((" " + due_time.strftime("%H:%M")) if due_time else "")
+
+    # A trailing number is treated as importance only when a date or explicit separator/label exists.
+    priority_match = re.search(r"(?:الأهمية|اهمية|priority)\s*[:=]?\s*([1-5])|⭐{1,5}", value, re.IGNORECASE)
+    if not priority_match and parsed:
+        priority_match = re.search(r"(?:[/|،,;]\s*|\s+)([1-5])\s*$", value)
+    priority = None
     if priority_match:
-        text_value = text_value[:priority_match.start()]
+        token = priority_match.group(0)
+        priority = token.count("⭐") if "⭐" in token else int(re.search(r"[1-5]", token).group(0))
+        value = value[:priority_match.start()] + " " + value[priority_match.end():]
 
-    # Slashes are optional separators, not required fields.
-    title = re.sub(r"[/|،,;]+", " ", text_value)
-    title = re.sub(r"\s+", " ", title).strip(" -_،,;")
+    title = re.sub(r"[/|،,;]+", " ", value)
+    title = re.sub(r"\s+", " ", title).strip(" -_،,;:")
     if not title:
         raise ValueError("اسم المهمة مطلوب.")
-    return title[:160], due, stars
+    return title[:160], due, priority
 
 
 
