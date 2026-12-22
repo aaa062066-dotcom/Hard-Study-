@@ -589,31 +589,64 @@ def callbacks(q):
             else:
                 upcoming += 1
         rate = (completed / total * 100) if total else 0
+        def percent(value):
+            return (value / total * 100) if total else 0
+
+        def progress_bar(value, maximum, width=10):
+            filled = round((value / maximum) * width) if maximum else 0
+            filled = max(0, min(width, filled))
+            return "█" * filled + "░" * (width - filled)
+
         k = InlineKeyboardMarkup(row_width=2)
         k.row(
             InlineKeyboardButton("🚨 المتأخرة", callback_data="task_filter:overdue"),
             InlineKeyboardButton("⏳ غير المكتملة", callback_data="task_filter:open"),
         )
         k.add(InlineKeyboardButton("📝 العودة إلى المهام", callback_data="tasks"))
-        show(
-            chat,
-            "📊 لوحة إحصائيات المهام\n\n"
-            f"📌 إجمالي المهام: {total}\n"
-            f"✅ المكتملة: {completed}\n"
-            f"⏳ غير المكتملة: {pending}\n"
-            f"🚨 المتأخرة: {overdue}\n"
-            f"📅 موعدها اليوم: {today_count}\n"
-            f"🗓️ القادمة: {upcoming}\n"
-            f"📭 بلا موعد: {no_date}\n\n"
-            f"⭐⭐⭐⭐⭐: {importance_counts[5]}\n"
-            f"⭐⭐⭐⭐: {importance_counts[4]}\n"
-            f"⭐⭐⭐: {importance_counts[3]}\n"
-            f"⭐⭐: {importance_counts[2]}\n"
-            f"⭐: {importance_counts[1]}\n"
-            f"⚪ بلا أهمية: {importance_counts[0]}\n\n"
-            f"📈 نسبة الإنجاز: {rate:.1f}%",
-            k, uid,
+
+        completion_bar = progress_bar(completed, total)
+        priority_lines = []
+        priority_labels = {
+            5: "⭐⭐⭐⭐⭐",
+            4: "⭐⭐⭐⭐",
+            3: "⭐⭐⭐",
+            2: "⭐⭐",
+            1: "⭐",
+            0: "⚪ بلا أهمية",
+        }
+        for level in range(5, -1, -1):
+            count = importance_counts[level]
+            priority_lines.append(
+                f"{priority_labels[level]}  <code>{count:>3}</code>  "
+                f"<code>{progress_bar(count, total, 8)}</code>  "
+                f"<code>{percent(count):4.1f}%</code>"
+            )
+
+        updated_at = datetime.now(REMINDER_TZ).strftime("%Y-%m-%d  %H:%M")
+        stats_message = (
+            "<b>📊 تقرير المهام الشخصي</b>\n"
+            "<code>━━━━━━━━━━━━━━━━━━━━</code>\n"
+            f"🗂 <b>إجمالي المهام</b>  <code>{total}</code>\n"
+            "\n"
+            "<b>01 | ملخص الإنجاز</b>\n"
+            f"🟢 مكتملة       <code>{completed:>3}</code>  <code>{percent(completed):4.1f}%</code>\n"
+            f"🟡 غير مكتملة   <code>{pending:>3}</code>  <code>{percent(pending):4.1f}%</code>\n"
+            f"<code>{completion_bar}  {rate:.1f}%</code>\n"
+            "\n"
+            "<b>02 | حالة المواعيد</b>\n"
+            f"🚨 متأخرة       <code>{overdue:>3}</code>\n"
+            f"📅 موعدها اليوم <code>{today_count:>3}</code>\n"
+            f"🗓 قادمة        <code>{upcoming:>3}</code>\n"
+            f"📭 بلا موعد     <code>{no_date:>3}</code>\n"
+            "\n"
+            "<b>03 | توزيع الأهمية</b>\n"
+            "<i>الأعداد والنسب محسوبة من إجمالي المهام</i>\n"
+            + "\n".join(priority_lines)
+            + "\n\n"
+            "<code>━━━━━━━━━━━━━━━━━━━━</code>\n"
+            f"🕒 <i>آخر تحديث: {updated_at} (بغداد)</i>"
         )
+        show(chat, stats_message, k, uid, parse_mode="HTML")
     elif data.startswith("task_reminder_menu:"):
         reminder_menu(chat, uid, int(data.split(":", 1)[1]))
     elif data.startswith("task_reminder_add:"):
