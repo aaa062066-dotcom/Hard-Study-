@@ -43,6 +43,8 @@ CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/"
 HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"
 REMINDER_TZ = ZoneInfo("Asia/Baghdad")
 REMINDER_HOUR = 9
+UASE_UPLOAD_API_URL = os.getenv("UASE_UPLOAD_API_URL", "https://aaa062066-dotcom-production.up.railway.app").strip().rstrip("/")
+UASE_BRIDGE_SECRET = os.getenv("UASE_BRIDGE_SECRET", "").strip()
 
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
        ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod}
@@ -549,8 +551,88 @@ def parse_task_details(raw_text):
 @bot.message_handler(commands=["start","menu"])
 def start(m):
     if m.chat.type=="private":
-        states.pop(m.from_user.id,None)
-        show(m.chat.id,HOME_TEXT,home_kb(),m.from_user.id)
+        uid=m.from_user.id
+        payload=""
+        parts=(m.text or "").split(maxsplit=1)
+        if len(parts)>1:
+            payload=parts[1].strip()
+        if payload.startswith("uaseupload_"):
+            token=payload[len("uaseupload_"):]
+            if not token or not re.fullmatch(r"[A-Za-z0-9_-]{20,100}",token):
+                states.pop(uid,None)
+                show(m.chat.id,"رابط رفع الملف غير صالح. ارجع إلى المنصة واضغط «إضافة من تيليجرام» مجدداً.",home_kb(),uid)
+                return
+            states[uid]="uase_upload:"+token
+            show(m.chat.id,"📎 جلسة إضافة ملف إلى منصة UASE\\n\\nأرسل الآن الملف أو المستند أو الصورة أو الفيديو الذي تريد إضافته.\\n\\n⏳ صلاحية الجلسة 10 دقائق، وسيُضاف الملف تلقائياً إلى المادة أو المختبر الذي اخترته.",InlineKeyboardMarkup().add(InlineKeyboardButton("إلغاء",callback_data="uase_upload_cancel")),uid)
+            return
+        states.pop(uid,None)
+        show(m.chat.id,HOME_TEXT,home_kb(),uid)
+
+
+def _telegram_upload_file(m, file_id, filename, mime_type):
+    uid=m.from_user.id
+    state=states.get(uid,"")
+    if not state.startswith("uase_upload:"):
+        return False
+    token=state.split(":",1)[1]
+    if not UASE_BRIDGE_SECRET:
+        show(m.chat.id,"تعذر إكمال الرفع: إعداد UASE_BRIDGE_SECRET غير موجود في إعدادات البوت.",home_kb(),uid)
+        states.pop(uid,None)
+        return True
+    try:
+        tg_file=bot.get_file(file_id)
+        data=bot.download_file(tg_file.file_path)
+        if not data:
+            raise ValueError("لم يتمكن البوت من تنزيل الملف من تيليجرام.")
+        if len(data)>30*1024*1024:
+            raise ValueError("حجم الملف أكبر من الحد المسموح (30 MB).")
+        response=requests.post(
+            UASE_UPLOAD_API_URL+"/api/telegram-upload/complete",
+            data={"token":token,"admin_id":str(uid)},
+            files={"file":(filename, data, mime_type or "application/octet-stream")},
+            headers={"X-UASE-Bridge-Secret":UASE_BRIDGE_SECRET},
+            timeout=90,
+        )
+        try:
+            result=response.json()
+        except ValueError:
+            result={}
+        if not response.ok:
+            detail=result.get("detail") or "رفضت المنصة الملف."
+            raise ValueError(str(detail))
+        states.pop(uid,None)
+        show(m.chat.id,"✅ تم رفع الملف وإضافته بنجاح إلى المادة أو المختبر في منصة UASE.\\n\\nارجع إلى المنصة وحدّث قائمة الملفات.",home_kb(),uid)
+    except Exception as exc:
+        show(m.chat.id,"تعذر رفع الملف: "+str(exc)+"\\n\\nيمكنك إعادة إرسال الملف خلال صلاحية الجلسة أو إنشاء جلسة جديدة من المنصة.",home_kb(),uid)
+    return True
+
+
+@bot.message_handler(content_types=["document"])
+def uase_upload_document(m):
+    if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
+        doc=m.document
+        _telegram_upload_file(m,doc.file_id,doc.file_name or "telegram_file",doc.mime_type or "application/octet-stream")
+
+
+@bot.message_handler(content_types=["photo"])
+def uase_upload_photo(m):
+    if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
+        photo=m.photo[-1]
+        _telegram_upload_file(m,photo.file_id,"telegram_photo.jpg","image/jpeg")
+
+
+@bot.message_handler(content_types=["video"])
+def uase_upload_video(m):
+    if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
+        video=m.video
+        _telegram_upload_file(m,video.file_id,video.file_name or "telegram_video.mp4",video.mime_type or "video/mp4")
+
+
+@bot.message_handler(content_types=["animation"])
+def uase_upload_animation(m):
+    if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
+        animation=m.animation
+        _telegram_upload_file(m,animation.file_id,animation.file_name or "telegram_animation.mp4",animation.mime_type or "video/mp4")
 
 
 @bot.callback_query_handler(func=lambda q:True)
@@ -558,7 +640,10 @@ def callbacks(q):
     uid,chat,data=q.from_user.id,q.message.chat.id,q.data or ""
     try: bot.answer_callback_query(q.id)
     except Exception: pass
-    if data=="home":
+    if data=="uase_upload_cancel":
+        states.pop(uid,None)
+        show(chat,HOME_TEXT,home_kb(),uid)
+    elif data=="home":
         states.pop(uid,None); show(chat,HOME_TEXT,home_kb(),uid)
     elif data=="tasks": states.pop(uid,None); task_screen(chat,uid)
     elif data == "task_stats":
