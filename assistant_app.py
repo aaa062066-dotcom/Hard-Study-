@@ -563,7 +563,7 @@ def start(m):
                 show(m.chat.id,"رابط رفع الملف غير صالح. ارجع إلى المنصة واضغط «إضافة من تيليجرام» مجدداً.",home_kb(),uid)
                 return
             states[uid]="uase_upload:"+token
-            show(m.chat.id,"📎 جلسة إضافة ملف إلى منصة UASE\\n\\nأرسل الآن الملف أو المستند أو الصورة أو الفيديو الذي تريد إضافته.\\n\\n⏳ صلاحية الجلسة 10 دقائق، وسيُضاف الملف تلقائياً إلى المادة أو المختبر الذي اخترته.",InlineKeyboardMarkup().add(InlineKeyboardButton("إلغاء",callback_data="uase_upload_cancel")),uid)
+            show(m.chat.id,"📎 جلسة إضافة ملف إلى منصة UASE\n\nأرسل الآن الملف أو المستند أو الصورة أو الفيديو الذي تريد إضافته.\n\n⏳ صلاحية الجلسة 10 دقائق، وسيُضاف الملف تلقائياً إلى المادة أو المختبر الذي اخترته.",InlineKeyboardMarkup().add(InlineKeyboardButton("إلغاء",callback_data="uase_upload_cancel")),uid)
             return
         states.pop(uid,None)
         show(m.chat.id,HOME_TEXT,home_kb(),uid)
@@ -601,9 +601,9 @@ def _telegram_upload_file(m, file_id, filename, mime_type):
             detail=result.get("detail") or "رفضت المنصة الملف."
             raise ValueError(str(detail))
         states.pop(uid,None)
-        show(m.chat.id,"✅ تم رفع الملف وإضافته بنجاح إلى المادة أو المختبر في منصة UASE.\\n\\nارجع إلى المنصة وحدّث قائمة الملفات.",home_kb(),uid)
+        show(m.chat.id,"✅ تم رفع الملف وإضافته بنجاح إلى المادة أو المختبر في منصة UASE.\n\nارجع إلى المنصة وحدّث قائمة الملفات.",home_kb(),uid)
     except Exception as exc:
-        show(m.chat.id,"تعذر رفع الملف: "+str(exc)+"\\n\\nيمكنك إعادة إرسال الملف خلال صلاحية الجلسة أو إنشاء جلسة جديدة من المنصة.",home_kb(),uid)
+        show(m.chat.id,"تعذر رفع الملف: "+str(exc)+"\n\nيمكنك إعادة إرسال الملف خلال صلاحية الجلسة أو إنشاء جلسة جديدة من المنصة.",home_kb(),uid)
     return True
 
 
