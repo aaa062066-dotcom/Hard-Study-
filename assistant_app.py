@@ -38,6 +38,7 @@ db_lock = threading.RLock()
 ui_lock = threading.RLock()
 panel_ids = {}
 states = {}
+uase_upload_counts = {}
 task_views = {}
 CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/"
 HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"
@@ -563,10 +564,19 @@ def start(m):
                 show(m.chat.id,"رابط رفع الملف غير صالح. ارجع إلى المنصة واضغط «إضافة من تيليجرام» مجدداً.",home_kb(),uid)
                 return
             states[uid]="uase_upload:"+token
-            show(m.chat.id,"📎 جلسة إضافة ملف إلى منصة UASE\n\nأرسل الآن الملف أو المستند أو الصورة أو الفيديو الذي تريد إضافته.\n\n⏳ صلاحية الجلسة 10 دقائق، وسيُضاف الملف تلقائياً إلى المادة أو المختبر الذي اخترته.",InlineKeyboardMarkup().add(InlineKeyboardButton("إلغاء",callback_data="uase_upload_cancel")),uid)
+            uase_upload_counts[uid]=0
+            show(m.chat.id,"📎 جلسة إضافة ملفات إلى منصة UASE\\n\\nأرسل الملفات واحداً تلو الآخر، ويمكنك إرسال أكثر من ملف في الجلسة نفسها.\\nسيُضاف كل ملف مباشرةً إلى المادة أو المختبر المحدد مع الحفاظ على ترتيب الإرسال.\\n\\n⏳ صلاحية الجلسة 10 دقائق. بعد الانتهاء اضغط «إنهاء الإضافة».",InlineKeyboardMarkup().add(InlineKeyboardButton("إلغاء",callback_data="uase_upload_cancel")),uid)
             return
         states.pop(uid,None)
         show(m.chat.id,HOME_TEXT,home_kb(),uid)
+
+
+def _uase_upload_keyboard(uid):
+    keyboard = InlineKeyboardMarkup(row_width=1)
+    if uase_upload_counts.get(uid, 0) > 0:
+        keyboard.add(InlineKeyboardButton("✅ إنهاء الإضافة", callback_data="uase_upload_finish"))
+    keyboard.add(InlineKeyboardButton("إلغاء", callback_data="uase_upload_cancel"))
+    return keyboard
 
 
 def _telegram_upload_file(m, file_id, filename, mime_type):
@@ -600,10 +610,11 @@ def _telegram_upload_file(m, file_id, filename, mime_type):
         if not response.ok:
             detail=result.get("detail") or "رفضت المنصة الملف."
             raise ValueError(str(detail))
-        states.pop(uid,None)
-        show(m.chat.id,"✅ تم رفع الملف وإضافته بنجاح إلى المادة أو المختبر في منصة UASE.\n\nارجع إلى المنصة وحدّث قائمة الملفات.",home_kb(),uid)
+        uase_upload_counts[uid]=uase_upload_counts.get(uid,0)+1
+        count=uase_upload_counts[uid]
+        show(m.chat.id,f"✅ تمت إضافة الملف بنجاح.\n\n📎 عدد الملفات المضافة في هذه الجلسة: {count}\nأرسل الملف التالي، أو اضغط «إنهاء الإضافة» عند الاكتمال.",_uase_upload_keyboard(uid),uid)
     except Exception as exc:
-        show(m.chat.id,"تعذر رفع الملف: "+str(exc)+"\n\nيمكنك إعادة إرسال الملف خلال صلاحية الجلسة أو إنشاء جلسة جديدة من المنصة.",home_kb(),uid)
+        show(m.chat.id,"تعذر رفع الملف: "+str(exc)+"\n\nيمكنك إعادة إرسال الملف خلال صلاحية الجلسة. إذا أضفت ملفات بالفعل، يمكنك إنهاء الجلسة بالزر أدناه.",_uase_upload_keyboard(uid),uid)
     return True
 
 
@@ -640,8 +651,37 @@ def callbacks(q):
     uid,chat,data=q.from_user.id,q.message.chat.id,q.data or ""
     try: bot.answer_callback_query(q.id)
     except Exception: pass
-    if data=="uase_upload_cancel":
+    if data=="uase_upload_finish":
+        state=states.get(uid,"")
+        if not state.startswith("uase_upload:"):
+            show(chat,HOME_TEXT,home_kb(),uid)
+            return
+        if not UASE_BRIDGE_SECRET:
+            show(chat,"تعذر إنهاء الجلسة: إعداد UASE_BRIDGE_SECRET غير موجود في إعدادات البوت.",_uase_upload_keyboard(uid),uid)
+            return
+        token=state.split(":",1)[1]
+        try:
+            response=requests.post(
+                UASE_UPLOAD_API_URL+"/api/telegram-upload/finish",
+                data={"token":token,"admin_id":str(uid)},
+                headers={"X-UASE-Bridge-Secret":UASE_BRIDGE_SECRET},
+                timeout=20,
+            )
+            try:
+                result=response.json()
+            except ValueError:
+                result={}
+            if not response.ok:
+                raise ValueError(str(result.get("detail") or "تعذر إنهاء جلسة الرفع."))
+            count=uase_upload_counts.get(uid,0)
+            states.pop(uid,None)
+            uase_upload_counts.pop(uid,None)
+            show(chat,f"🎉 انتهت جلسة الإضافة بنجاح.\n\n✅ إجمالي الملفات المضافة: {count}\nارجع إلى منصة UASE وحدّث قائمة الملفات.",home_kb(),uid)
+        except Exception as exc:
+            show(chat,"تعذر إنهاء الجلسة: "+str(exc),_uase_upload_keyboard(uid),uid)
+    elif data=="uase_upload_cancel":
         states.pop(uid,None)
+        uase_upload_counts.pop(uid,None)
         show(chat,HOME_TEXT,home_kb(),uid)
     elif data=="home":
         states.pop(uid,None); show(chat,HOME_TEXT,home_kb(),uid)
