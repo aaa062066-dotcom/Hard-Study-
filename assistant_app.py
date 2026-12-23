@@ -565,7 +565,7 @@ def start(m):
                 return
             states[uid]="uase_upload:"+token
             uase_upload_counts[uid]=0
-            show(m.chat.id,"📎 جلسة إضافة ملفات إلى منصة UASE\\n\\nأرسل الملفات واحداً تلو الآخر، ويمكنك إرسال أكثر من ملف في الجلسة نفسها.\\nسيُضاف كل ملف مباشرةً إلى المادة أو المختبر المحدد مع الحفاظ على ترتيب الإرسال.\\n\\n⏳ صلاحية الجلسة 10 دقائق. بعد الانتهاء اضغط «إنهاء الإضافة».",InlineKeyboardMarkup().add(InlineKeyboardButton("إلغاء",callback_data="uase_upload_cancel")),uid)
+            show(m.chat.id,"📎 جلسة إضافة ملفات إلى منصة UASE\n\nأرسل الملفات واحداً تلو الآخر، ويمكنك إرسال أكثر من ملف في الجلسة نفسها.\nسيُضاف كل ملف مباشرةً إلى المادة أو المختبر المحدد مع الحفاظ على ترتيب الإرسال.\n\n⏳ صلاحية الجلسة 10 دقائق. بعد الانتهاء اضغط «إنهاء الإضافة».",InlineKeyboardMarkup().add(InlineKeyboardButton("إلغاء",callback_data="uase_upload_cancel")),uid)
             return
         states.pop(uid,None)
         show(m.chat.id,HOME_TEXT,home_kb(),uid)
