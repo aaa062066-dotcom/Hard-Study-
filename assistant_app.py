@@ -591,7 +591,7 @@ def _uase_upload_keyboard(uid):
     return keyboard
 
 
-def _telegram_upload_file(m, file_id, filename, mime_type):
+def _telegram_upload_file(m, file_id, filename, mime_type, file_size=None):
     uid=m.from_user.id
     state=states.get(uid,"")
     if not state.startswith("uase_upload:"):
@@ -601,6 +601,21 @@ def _telegram_upload_file(m, file_id, filename, mime_type):
     if not UASE_BRIDGE_SECRET:
         show(m.chat.id,"تعذر إكمال الرفع: إعداد UASE_BRIDGE_SECRET غير موجود في إعدادات البوت.",home_kb(),uid)
         states.pop(uid,None)
+        return True
+    # Telegram's hosted Bot API cannot download files larger than 20 MB.
+    # Keep the upload session active and direct the user to the platform's
+    # existing direct-from-device upload, which supports files up to 30 MB.
+    if file_size and file_size > 20*1024*1024:
+        size_mb=file_size/(1024*1024)
+        show(
+            m.chat.id,
+            f"⚠️ حجم الملف ({size_mb:.1f} MB) أكبر من حد تنزيل البوت عبر تيليجرام (20 MB).\n\n"
+            "لم يتم إلغاء جلسة الرفع. ارجع إلى منصة UASE واستخدم زر «📱 إضافة من الهاتف» "
+            "واختر الملف بعد حفظه على جهازك. هذا المسار يدعم حتى 30 MB.\n\n"
+            "يمكنك العودة إلى هذه المحادثة بعد الرفع وإنهاء الجلسة كالمعتاد.",
+            _uase_upload_keyboard(uid),
+            uid,
+        )
         return True
     try:
         tg_file=bot.get_file(file_id)
@@ -635,28 +650,28 @@ def _telegram_upload_file(m, file_id, filename, mime_type):
 def uase_upload_document(m):
     if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
         doc=m.document
-        _telegram_upload_file(m,doc.file_id,doc.file_name or "telegram_file",doc.mime_type or "application/octet-stream")
+        _telegram_upload_file(m,doc.file_id,doc.file_name or "telegram_file",doc.mime_type or "application/octet-stream",doc.file_size)
 
 
 @bot.message_handler(content_types=["photo"])
 def uase_upload_photo(m):
     if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
         photo=m.photo[-1]
-        _telegram_upload_file(m,photo.file_id,"telegram_photo.jpg","image/jpeg")
+        _telegram_upload_file(m,photo.file_id,"telegram_photo.jpg","image/jpeg",photo.file_size)
 
 
 @bot.message_handler(content_types=["video"])
 def uase_upload_video(m):
     if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
         video=m.video
-        _telegram_upload_file(m,video.file_id,video.file_name or "telegram_video.mp4",video.mime_type or "video/mp4")
+        _telegram_upload_file(m,video.file_id,video.file_name or "telegram_video.mp4",video.mime_type or "video/mp4",video.file_size)
 
 
 @bot.message_handler(content_types=["animation"])
 def uase_upload_animation(m):
     if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
         animation=m.animation
-        _telegram_upload_file(m,animation.file_id,animation.file_name or "telegram_animation.mp4",animation.mime_type or "video/mp4")
+        _telegram_upload_file(m,animation.file_id,animation.file_name or "telegram_animation.mp4",animation.mime_type or "video/mp4",animation.file_size)
 
 
 @bot.callback_query_handler(func=lambda q:True)
