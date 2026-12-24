@@ -236,6 +236,17 @@ def show_rich(chat_id, rich_message, kb=None, uid=None):
         return msg.message_id
 
 
+def move_panel_to_bottom(chat_id, uid):
+    """Recreate the active bot panel after a user's message so it becomes the newest chat message."""
+    with ui_lock:
+        mid = panel_ids.pop(uid, None)
+        if mid:
+            try:
+                bot.delete_message(chat_id, mid)
+            except Exception as exc:
+                print("Panel relocation delete:", str(exc)[:160])
+
+
 def home_kb():
     k = InlineKeyboardMarkup(row_width=2)
     k.row(InlineKeyboardButton("📝 قائمة المهام", callback_data="tasks"),
@@ -553,6 +564,7 @@ def parse_task_details(raw_text):
 def start(m):
     if m.chat.type=="private":
         uid=m.from_user.id
+        move_panel_to_bottom(m.chat.id, uid)
         payload=""
         parts=(m.text or "").split(maxsplit=1)
         if len(parts)>1:
@@ -584,6 +596,7 @@ def _telegram_upload_file(m, file_id, filename, mime_type):
     state=states.get(uid,"")
     if not state.startswith("uase_upload:"):
         return False
+    move_panel_to_bottom(m.chat.id, uid)
     token=state.split(":",1)[1]
     if not UASE_BRIDGE_SECRET:
         show(m.chat.id,"تعذر إكمال الرفع: إعداد UASE_BRIDGE_SECRET غير موجود في إعدادات البوت.",home_kb(),uid)
@@ -891,6 +904,7 @@ def text_messages(m):
     if txt.startswith("/"): return
     try: bot.delete_message(m.chat.id,m.message_id)
     except Exception: pass
+    move_panel_to_bottom(m.chat.id, uid)
     state=states.get(uid)
     if state == "task_search":
         task_views[uid] = {"category": "all", "search": txt}
