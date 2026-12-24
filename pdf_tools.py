@@ -407,7 +407,7 @@ def handle_upload(m):
     uid, chat = m.from_user.id, m.chat.id
     state = STATES.get(uid, "")
     if not state.startswith("pdf:upload:"):
-        return
+        return False
     op = state.split(":")[-1]
     try:
         if m.content_type == "photo":
@@ -421,7 +421,7 @@ def handle_upload(m):
                 [("✅ إنهاء الصور وإنشاء PDF", "pdf:images:finish")],
                 [("⬅️ رجوع", "pdf:menu")],
             ]), uid)
-            return
+            return True
         doc = m.document
         filename = doc.file_name or "document"
         ext = Path(filename).suffix.lower()
@@ -434,7 +434,9 @@ def handle_upload(m):
                 [("✅ إنهاء الصور وإنشاء PDF", "pdf:images:finish")],
                 [("⬅️ رجوع", "pdf:menu")],
             ]), uid)
-            return
+            return True
         _process_file(uid, chat, op, path)
+        return True
     except Exception as exc:
         SHOW(chat, "تعذر معالجة الملف: " + str(exc)[:350], _back_kb(), uid)
+        return True
