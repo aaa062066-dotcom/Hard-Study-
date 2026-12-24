@@ -231,8 +231,9 @@ def _images_to_pdf(paths, out):
     pdf = canvas.Canvas(str(out), pagesize=A4, pageCompression=1)
     for p in paths:
         with Image.open(p) as source:
-            im = ImageOps.exif_transpose(source).convert("RGB")
+            im = ImageOps.exif_transpose(source)
             im.thumbnail((2400, 2400))
+            im = im.convert("RGB")
             stream = BytesIO()
             im.save(stream, format="JPEG", quality=88, optimize=True)
             stream.seek(0)
