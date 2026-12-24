@@ -38,7 +38,7 @@ def _menu(chat, uid):
         [("🧹 حذف صفحات", "pdf:op:delete"), ("🔄 تدوير صفحات", "pdf:op:rotate")],
         [("↕️ إعادة ترتيب الصفحات", "pdf:op:reorder"), ("🖋️ علامة مائية", "pdf:op:watermark")],
         [("🔢 أرقام الصفحات", "pdf:op:pagenum"), ("📑 رأس الصفحة", "pdf:op:header")],
-        [("📌 تذييل الصفحة", "pdf:op:footer"), ("⬅️ الرئيسية", "pdf:home")],
+        [("📌 تذييل الصفحة", "pdf:op:footer")],
         [("⬅️ الرئيسية", "pdf:home")],
     ])
     SHOW(chat, "📄 أدوات PDF\n\nاختر عملية التحويل المطلوبة:", k, uid)
@@ -653,9 +653,30 @@ def _finish_page_edit(uid, chat, raw):
     path = UPLOADS.get(uid, {}).get("source")
     if not path or not Path(path).exists():
         raise ValueError("انتهت جلسة الملف. أعد إرسال PDF.")
-    out = _folder(uid) / (Path(path).stem + "_" + op + ".pdf")
-    _edit_pages(path, out, op, raw)
-    _send(uid, chat, out, "✅ تمت معالجة الصفحات بنجاح.")
+    if op == "split":
+        from pypdf import PdfReader, PdfWriter
+        source = PdfReader(str(path))
+        if len(source.pages) > 500:
+            raise ValueError("الحد الأقصى 500 صفحة للتقسيم.")
+        groups = [part.strip() for part in re.split(r"[;؛]", raw) if part.strip()]
+        if len(groups) < 2:
+            raise ValueError("أدخل مجموعتين على الأقل وافصل بينهما بعلامة ؛ مثال: 1-3 ؛ 4-6")
+        out = _folder(uid) / (Path(path).stem + "_split.zip")
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+            for index, group in enumerate(groups, 1):
+                writer = PdfWriter()
+                for number in _page_numbers(group, len(source.pages)):
+                    writer.add_page(source.pages[number-1])
+                buffer = tempfile.SpooledTemporaryFile()
+                writer.write(buffer)
+                buffer.seek(0)
+                archive.writestr(f"part_{index}.pdf", buffer.read())
+                buffer.close()
+        _send(uid, chat, out, f"✂️ تم تقسيم الملف إلى {len(groups)} ملفات PDF داخل ZIP.")
+    else:
+        out = _folder(uid) / (Path(path).stem + "_" + op + ".pdf")
+        _edit_pages(path, out, op, raw)
+        _send(uid, chat, out, "✅ تمت معالجة الصفحات بنجاح.")
     _clean(uid)
 
 
@@ -720,8 +741,14 @@ def handle_upload(m):
             file_obj = m.photo[-1]
             name = "image_" + str(len(UPLOADS.get(uid, [])) + 1) + ".jpg"
             path = _download(m, file_obj.file_id, name)
+            if op == "ocr":
+                out = _folder(uid) / "image_OCR.txt"
+                _ocr_image(path, out)
+                _send(uid, chat, out, "🔍 تم استخراج النص من الصورة بالعربية والإنجليزية.")
+                _clean(uid)
+                return True
             if op != "images_pdf":
-                raise ValueError("هذه الأداة تتطلب مستنداً. اختر تحويل الصور إلى PDF.")
+                raise ValueError("هذه الأداة تتطلب ملف PDF أو صورة بحسب العملية المختارة.")
             images = UPLOADS.setdefault(uid, [])
             if len(images) >= 30 or sum(Path(x).stat().st_size for x in images) + path.stat().st_size > 45 * 1024 * 1024:
                 path.unlink(missing_ok=True)
@@ -736,14 +763,20 @@ def handle_upload(m):
         filename = doc.file_name or "document"
         ext = Path(filename).suffix.lower()
         path = _download(m, doc.file_id, filename)
+        if op == "ocr" and ext in {".jpg", ".jpeg", ".png", ".webp", ".bmp"}:
+            out = _folder(uid) / (Path(filename).stem + "_OCR.txt")
+            _ocr_image(path, out)
+            _send(uid, chat, out, "🔍 تم استخراج النص من الصورة بالعربية والإنجليزية.")
+            _clean(uid)
+            return True
         if op == "merge":
             if ext != ".pdf":
                 path.unlink(missing_ok=True)
                 raise ValueError("أرسل ملفات PDF فقط لعملية الدمج.")
             files = UPLOADS.setdefault(uid, [])
-            if len(files) >= 10:
+            if len(files) >= 10 or sum(Path(x).stat().st_size for x in files) + path.stat().st_size > 45 * 1024 * 1024:
                 path.unlink(missing_ok=True)
-                raise ValueError("الحد الأقصى 10 ملفات PDF في عملية الدمج.")
+                raise ValueError("الحد الأقصى 10 ملفات PDF أو 45 MB إجمالاً.")
             files.append(path)
             SHOW(chat, f"✅ استلمت الملف رقم {len(files)}. أرسل ملفاً آخر أو اضغط إنهاء الدمج.", _kb([
                 [("✅ إنهاء الدمج", "pdf:merge:finish")],
