@@ -653,6 +653,9 @@ def uase_upload_document(m):
     if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
         doc=m.document
         _telegram_upload_file(m,doc.file_id,doc.file_name or "telegram_file",doc.mime_type or "application/octet-stream",doc.file_size)
+        return
+    if pdf_tools.handle_upload(m):
+        return
 
 
 @bot.message_handler(content_types=["photo"])
@@ -660,6 +663,9 @@ def uase_upload_photo(m):
     if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
         photo=m.photo[-1]
         _telegram_upload_file(m,photo.file_id,"telegram_photo.jpg","image/jpeg",photo.file_size)
+        return
+    if pdf_tools.handle_upload(m):
+        return
 
 
 @bot.message_handler(content_types=["video"])
@@ -1078,7 +1084,7 @@ def main():
     init_db()
     pdf_tools.setup(bot, states, show, home_kb)
     print(f"Hard Study Assistant starting. Database: {DB_PATH}")
-    print("Enabled: personal task manager, automatic reminders, and scientific calculator Mini App.")
+    print("Enabled: task manager, reminders, scientific calculator, and PDF/Word tools.")
     threading.Thread(target=reminder_loop, name="task-reminders", daemon=True).start()
     bot.infinity_polling(skip_pending=True,timeout=20,long_polling_timeout=20)
 
