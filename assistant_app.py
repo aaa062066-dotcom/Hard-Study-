@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 import telebot
+import pdf_tools
 from telebot import apihelper
 from telebot.types import (
     InlineKeyboardButton, InlineKeyboardMarkup, InputFile,
@@ -252,6 +253,7 @@ def home_kb():
     k.row(InlineKeyboardButton("📝 قائمة المهام", callback_data="tasks"),
           InlineKeyboardButton("🧮 الحاسبة العلمية", web_app=WebAppInfo(url=CALCULATOR_URL)))
     k.add(InlineKeyboardButton("🎓 المنصة التعليمية", web_app=WebAppInfo(url="https://aaa062066-dotcom-production.up.railway.app")))
+    k.add(InlineKeyboardButton("📄 أدوات PDF وWord", callback_data="pdf:menu"))
     return k
 
 
@@ -679,6 +681,8 @@ def callbacks(q):
     uid,chat,data=q.from_user.id,q.message.chat.id,q.data or ""
     try: bot.answer_callback_query(q.id)
     except Exception: pass
+    if pdf_tools.handle_callback(q):
+        return
     if data=="uase_upload_finish":
         state=states.get(uid,"")
         if not state.startswith("uase_upload:"):
@@ -920,6 +924,8 @@ def text_messages(m):
     try: bot.delete_message(m.chat.id,m.message_id)
     except Exception: pass
     move_panel_to_bottom(m.chat.id, uid)
+    if pdf_tools.handle_text(m):
+        return
     state=states.get(uid)
     if state == "task_search":
         task_views[uid] = {"category": "all", "search": txt}
@@ -1070,6 +1076,7 @@ def text_messages(m):
 
 def main():
     init_db()
+    pdf_tools.setup(bot, states, show, home_kb)
     print(f"Hard Study Assistant starting. Database: {DB_PATH}")
     print("Enabled: personal task manager, automatic reminders, and scientific calculator Mini App.")
     threading.Thread(target=reminder_loop, name="task-reminders", daemon=True).start()
