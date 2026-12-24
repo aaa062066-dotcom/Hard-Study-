@@ -282,8 +282,11 @@ def _begin_upload(chat, uid, op):
 
 def _begin_text(chat, uid, fmt):
     STATES[uid] = "pdf:text:" + fmt
-    SHOW(chat, "✍️ أرسل النص الذي تريد تحويله.\n\nيمكنك إرسال نص يصل إلى 35,000 حرف في رسالة واحدة.", _back_kb(), uid)
-
+    UPLOADS[uid] = {"text_parts": []}
+    SHOW(chat, "✍️ أرسل النص على رسالة واحدة أو عدة رسائل.\n\nبعد الانتهاء اضغط «إنشاء الملف». الحد الإجمالي 35,000 حرف.", _kb([
+        [("✅ إنشاء الملف", "pdf:text:finish")],
+        [("⬅️ رجوع", "pdf:menu")],
+    ]), uid)
 
 def handle_callback(q):
     data = q.data or ""
@@ -330,7 +333,7 @@ def handle_callback(q):
             prefs["headings"] = data.endswith("yes")
             STATES[uid] = "pdf:text:docx"
             UPLOADS.setdefault(uid, {"prefs": prefs})["text_parts"] = []
-            SHOW(chat, "✍️ أرسل النص على رسالة واحدة أو عدة رسائل.\\n\\nبعد الانتهاء اضغط «إنشاء ملف Word».", _kb([
+            SHOW(chat, "✍️ أرسل النص على رسالة واحدة أو عدة رسائل.\n\nبعد الانتهاء اضغط «إنشاء ملف Word».", _kb([
                 [("✅ إنشاء ملف Word", "pdf:text:finish")],
                 [("⬅️ رجوع", "pdf:menu")],
             ]), uid)
@@ -357,7 +360,7 @@ def _finish_text(uid, chat):
         return
     fmt = state.split(":")[-1]
     parts = UPLOADS.get(uid, {}).get("text_parts", [])
-    txt = "\\n".join(parts).strip()
+    txt = "\n".join(parts).strip()
     if not txt:
         SHOW(chat, "لم يصلني أي نص بعد. أرسل النص أولاً ثم اضغط إنشاء الملف.", _back_kb(), uid)
         return
@@ -393,7 +396,7 @@ def handle_text(m):
     parts.append(txt)
     fmt = state.split(":")[-1]
     label = "Word" if fmt == "docx" else "PDF"
-    SHOW(chat, f"✅ استلمت الجزء رقم {len(parts)} ({sum(len(x) for x in parts)} حرفاً).\\nأرسل جزءاً آخر أو اضغط إنشاء {label}.", _kb([
+    SHOW(chat, f"✅ استلمت الجزء رقم {len(parts)} ({sum(len(x) for x in parts)} حرفاً).\nأرسل جزءاً آخر أو اضغط إنشاء {label}.", _kb([
         [(f"✅ إنشاء {label}", "pdf:text:finish")],
         [("⬅️ رجوع", "pdf:menu")],
     ]), uid)
