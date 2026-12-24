@@ -69,6 +69,8 @@ def _download(message, file_id, filename):
 
 
 def _send(uid, chat, path, caption):
+    if path.stat().st_size > 45 * 1024 * 1024:
+        raise ValueError("حجم الملف الناتج تجاوز 45 MB، لذلك لم أرسله. جرّب ملفاً أصغر أو صفحات أقل.")
     with open(path, "rb") as f:
         BOT.send_document(chat, f, caption=caption)
     SHOW(chat, "✅ اكتملت العملية بنجاح.\n\nيمكنك اختيار أداة أخرى:", _back_kb(), uid)
@@ -436,7 +438,11 @@ def handle_upload(m):
             path = _download(m, file_obj.file_id, name)
             if op != "images_pdf":
                 raise ValueError("هذه الأداة تتطلب مستنداً. اختر تحويل الصور إلى PDF.")
-            UPLOADS.setdefault(uid, []).append(path)
+            images = UPLOADS.setdefault(uid, [])
+            if len(images) >= 30 or sum(Path(x).stat().st_size for x in images) + path.stat().st_size > 45 * 1024 * 1024:
+                path.unlink(missing_ok=True)
+                raise ValueError("الحد الأقصى 30 صورة أو 45 MB إجمالاً.")
+            images.append(path)
             SHOW(chat, f"✅ تم استلام الصورة رقم {len(UPLOADS[uid])}. أرسل صورة أخرى أو اضغط إنهاء الصور.", _kb([
                 [("✅ إنهاء الصور وإنشاء PDF", "pdf:images:finish")],
                 [("⬅️ رجوع", "pdf:menu")],
@@ -449,7 +455,11 @@ def handle_upload(m):
         if op == "images_pdf":
             if ext not in {".jpg", ".jpeg", ".png", ".webp", ".bmp"}:
                 raise ValueError("أرسل صورة بصيغة JPG أو PNG أو WEBP أو BMP.")
-            UPLOADS.setdefault(uid, []).append(path)
+            images = UPLOADS.setdefault(uid, [])
+            if len(images) >= 30 or sum(Path(x).stat().st_size for x in images) + path.stat().st_size > 45 * 1024 * 1024:
+                path.unlink(missing_ok=True)
+                raise ValueError("الحد الأقصى 30 صورة أو 45 MB إجمالاً.")
+            images.append(path)
             SHOW(chat, f"✅ تم استلام الصورة رقم {len(UPLOADS[uid])}. أرسل صوراً أخرى أو اضغط إنهاء الصور.", _kb([
                 [("✅ إنهاء الصور وإنشاء PDF", "pdf:images:finish")],
                 [("⬅️ رجوع", "pdf:menu")],
