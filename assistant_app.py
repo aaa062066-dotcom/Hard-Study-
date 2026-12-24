@@ -253,7 +253,7 @@ def home_kb():
     k.row(InlineKeyboardButton("📝 قائمة المهام", callback_data="tasks"),
           InlineKeyboardButton("🧮 الحاسبة العلمية", web_app=WebAppInfo(url=CALCULATOR_URL)))
     k.add(InlineKeyboardButton("🎓 المنصة التعليمية", web_app=WebAppInfo(url="https://aaa062066-dotcom-production.up.railway.app")))
-    k.add(InlineKeyboardButton("📄 أدوات PDF وWord", callback_data="pdf:menu"))
+    k.add(InlineKeyboardButton("📄 أدوات PDF", callback_data="pdf:menu"))
     return k
 
 
