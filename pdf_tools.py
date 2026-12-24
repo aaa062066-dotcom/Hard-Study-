@@ -205,16 +205,36 @@ def _compress_pdf(path, out):
 
 def _images_to_pdf(paths, out):
     from PIL import Image, ImageOps
-    pages = []
-    for p in paths:
-        with Image.open(p) as im:
-            im = ImageOps.exif_transpose(im).convert("RGB")
-            pages.append(im.copy())
-    if not pages:
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    from io import BytesIO
+    if not paths:
         raise ValueError("لم تستلم أي صورة.")
-    pages[0].save(out, "PDF", save_all=True, append_images=pages[1:], resolution=150)
-    for im in pages:
-        im.close()
+    if len(paths) > 30:
+        raise ValueError("الحد الأقصى 30 صورة في الملف الواحد.")
+    total = sum(Path(p).stat().st_size for p in paths)
+    if total > 45 * 1024 * 1024:
+        raise ValueError("الحجم الإجمالي للصور تجاوز 45 MB.")
+    page_w, page_h = A4
+    pdf = canvas.Canvas(str(out), pagesize=A4, pageCompression=1)
+    for p in paths:
+        with Image.open(p) as source:
+            im = ImageOps.exif_transpose(source).convert("RGB")
+            im.thumbnail((2400, 2400))
+            stream = BytesIO()
+            im.save(stream, format="JPEG", quality=88, optimize=True)
+            stream.seek(0)
+            image = ImageReader(stream)
+            iw, ih = im.size
+            scale = min((page_w - 36) / iw, (page_h - 36) / ih)
+            width, height = iw * scale, ih * scale
+            pdf.drawImage(image, (page_w - width) / 2, (page_h - height) / 2,
+                          width=width, height=height, preserveAspectRatio=True)
+            pdf.showPage()
+            im.close()
+            stream.close()
+    pdf.save()
 
 
 def _pdf_to_images(path, outzip):
@@ -295,10 +315,10 @@ def handle_callback(q):
     uid, chat = q.from_user.id, q.message.chat.id
     try:
         if data == "pdf:menu":
-            STATES.pop(uid, None)
+            _clean(uid)
             _menu(chat, uid)
         elif data == "pdf:home":
-            STATES.pop(uid, None)
+            _clean(uid)
             SHOW(chat, "هلا بيك في بوت مُساعد المهندس", HOME(), uid)
         elif data.startswith("pdf:op:"):
             op = data.split(":")[-1]
