@@ -438,6 +438,37 @@ def _process_file(uid, chat, op, path):
         if ext != ".pdf": raise ValueError("أرسل ملف PDF.")
         out = _pdf_to_images(path, folder / (stem + "_pages.zip"))
         _send(uid, chat, out, "📸 صفحات PDF كصور PNG داخل ملف ZIP واحد.")
+    elif op == "ocr":
+        if ext != ".pdf": raise ValueError("أرسل ملف PDF.")
+        out = folder / (stem + "_OCR.txt")
+        _ocr_pdf(path, out)
+        _send(uid, chat, out, "🔍 تم استخراج النص عبر OCR باللغتين العربية والإنجليزية.")
+    elif op in {"split", "delete", "rotate", "reorder"}:
+        if ext != ".pdf": raise ValueError("أرسل ملف PDF.")
+        STATES[uid] = "pdf:pages:" + op
+        UPLOADS[uid] = {"source": path}
+        prompts = {
+            "split": "أدخل الصفحات التي تريد استخراجها، مثال: 1,3-5",
+            "delete": "أدخل أرقام الصفحات التي تريد حذفها، مثال: 2,4-6",
+            "rotate": "أدخل الصفحات ثم الزاوية، مثال: 1,3,5 زاوية 90. الزوايا: 90 أو 180 أو 270.",
+            "reorder": "أدخل جميع أرقام الصفحات بالترتيب الجديد، مثال: 3,1,2. يجب ذكر كل صفحة مرة واحدة.",
+        }
+        SHOW(chat, prompts[op], _back_kb(), uid)
+        return
+    elif op in {"watermark", "pagenum", "header", "footer"}:
+        if ext != ".pdf": raise ValueError("أرسل ملف PDF.")
+        if op == "pagenum":
+            out = folder / (stem + "_numbered.pdf")
+            _decorate_pdf(path, out, op, "")
+            _send(uid, chat, out, "🔢 تمت إضافة أرقام الصفحات.")
+        else:
+            STATES[uid] = "pdf:decorate:" + op
+            UPLOADS[uid] = {"source": path}
+            labels = {"watermark":"أرسل نص العلامة المائية (يفضل الإنجليزية حالياً).",
+                      "header":"أرسل نص رأس الصفحة (يفضل الإنجليزية حالياً).",
+                      "footer":"أرسل نص تذييل الصفحة (يفضل الإنجليزية حالياً)."}
+            SHOW(chat, labels[op], _back_kb(), uid)
+            return
     else:
         raise ValueError("عملية غير معروفة.")
     _clean(uid)
@@ -469,6 +500,22 @@ def handle_callback(q):
         elif data == "pdf:home":
             _clean(uid)
             SHOW(chat, "هلا بيك في بوت مُساعد المهندس", HOME(), uid)
+        elif data == "pdf:batch:merge":
+            STATES[uid] = "pdf:upload:merge"
+            UPLOADS[uid] = []
+            SHOW(chat, "📚 أرسل ملفات PDF واحداً تلو الآخر. بعد إرسالها اضغط إنهاء الدمج. الحد الأقصى 10 ملفات.", _kb([
+                [("✅ إنهاء الدمج", "pdf:merge:finish")],
+                [("⬅️ رجوع", "pdf:menu")],
+            ]), uid)
+        elif data == "pdf:merge:finish":
+            paths = UPLOADS.get(uid, [])
+            if len(paths) < 2:
+                SHOW(chat, "أرسل ملفي PDF على الأقل قبل الدمج.", _back_kb(), uid)
+                return True
+            out = _folder(uid) / "merged_documents.pdf"
+            _merge_pdfs(paths, out)
+            _send(uid, chat, out, f"📚 تم دمج {len(paths)} ملفات PDF في ملف واحد.")
+            _clean(uid)
         elif data.startswith("pdf:op:"):
             op = data.split(":")[-1]
             if op == "text_pdf":
@@ -549,9 +596,48 @@ def _finish_text(uid, chat):
         SHOW(chat, "تعذر إنشاء الملف: " + str(exc)[:300], _back_kb(), uid)
 
 
+def _finish_page_edit(uid, chat, raw):
+    state = STATES.get(uid, "")
+    op = state.split(":")[-1]
+    path = UPLOADS.get(uid, {}).get("source")
+    if not path or not Path(path).exists():
+        raise ValueError("انتهت جلسة الملف. أعد إرسال PDF.")
+    out = _folder(uid) / (Path(path).stem + "_" + op + ".pdf")
+    _edit_pages(path, out, op, raw)
+    _send(uid, chat, out, "✅ تمت معالجة الصفحات بنجاح.")
+    _clean(uid)
+
+
+def _finish_decoration(uid, chat, value):
+    state = STATES.get(uid, "")
+    op = state.split(":")[-1]
+    path = UPLOADS.get(uid, {}).get("source")
+    if not path or not Path(path).exists():
+        raise ValueError("انتهت جلسة الملف. أعد إرسال PDF.")
+    if not value or len(value) > 100:
+        raise ValueError("النص مطلوب وبحد أقصى 100 حرف.")
+    out = _folder(uid) / (Path(path).stem + "_" + op + ".pdf")
+    _decorate_pdf(path, out, op, value)
+    labels = {"watermark":"العلامة المائية","header":"رأس الصفحة","footer":"تذييل الصفحة"}
+    _send(uid, chat, out, "✅ تمت إضافة " + labels[op] + ".")
+    _clean(uid)
+
+
 def handle_text(m):
     uid, chat, txt = m.from_user.id, m.chat.id, (m.text or "").strip()
     state = STATES.get(uid, "")
+    if state.startswith("pdf:pages:"):
+        try:
+            _finish_page_edit(uid, chat, txt)
+        except Exception as exc:
+            SHOW(chat, "تعذر تعديل الصفحات: " + str(exc)[:300], _back_kb(), uid)
+        return True
+    if state.startswith("pdf:decorate:"):
+        try:
+            _finish_decoration(uid, chat, txt)
+        except Exception as exc:
+            SHOW(chat, "تعذر إضافة التنسيق: " + str(exc)[:300], _back_kb(), uid)
+        return True
     if not state.startswith("pdf:text:"):
         return False
     if not txt:
@@ -599,6 +685,20 @@ def handle_upload(m):
         filename = doc.file_name or "document"
         ext = Path(filename).suffix.lower()
         path = _download(m, doc.file_id, filename)
+        if op == "merge":
+            if ext != ".pdf":
+                path.unlink(missing_ok=True)
+                raise ValueError("أرسل ملفات PDF فقط لعملية الدمج.")
+            files = UPLOADS.setdefault(uid, [])
+            if len(files) >= 10:
+                path.unlink(missing_ok=True)
+                raise ValueError("الحد الأقصى 10 ملفات PDF في عملية الدمج.")
+            files.append(path)
+            SHOW(chat, f"✅ استلمت الملف رقم {len(files)}. أرسل ملفاً آخر أو اضغط إنهاء الدمج.", _kb([
+                [("✅ إنهاء الدمج", "pdf:merge:finish")],
+                [("⬅️ رجوع", "pdf:menu")],
+            ]), uid)
+            return True
         if op == "images_pdf":
             if ext not in {".jpg", ".jpeg", ".png", ".webp", ".bmp"}:
                 raise ValueError("أرسل صورة بصيغة JPG أو PNG أو WEBP أو BMP.")
