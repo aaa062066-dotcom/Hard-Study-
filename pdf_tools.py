@@ -329,7 +329,13 @@ def handle_callback(q):
             prefs = UPLOADS.setdefault(uid, {"prefs": {}})["prefs"]
             prefs["headings"] = data.endswith("yes")
             STATES[uid] = "pdf:text:docx"
-            SHOW(chat, "✍️ أرسل النص الآن، وسأنشئ ملف Word وفق الإعدادات التي اخترتها.", _back_kb(), uid)
+            UPLOADS.setdefault(uid, {"prefs": prefs})["text_parts"] = []
+            SHOW(chat, "✍️ أرسل النص على رسالة واحدة أو عدة رسائل.\\n\\nبعد الانتهاء اضغط «إنشاء ملف Word».", _kb([
+                [("✅ إنشاء ملف Word", "pdf:text:finish")],
+                [("⬅️ رجوع", "pdf:menu")],
+            ]), uid)
+        elif data == "pdf:text:finish":
+            _finish_text(uid, chat)
         elif data == "pdf:images:finish":
             paths = UPLOADS.get(uid, [])
             if not paths:
@@ -345,18 +351,16 @@ def handle_callback(q):
         return True
 
 
-def handle_text(m):
-    uid, chat, txt = m.from_user.id, m.chat.id, (m.text or "").strip()
+def _finish_text(uid, chat):
     state = STATES.get(uid, "")
     if not state.startswith("pdf:text:"):
-        return False
+        return
     fmt = state.split(":")[-1]
+    parts = UPLOADS.get(uid, {}).get("text_parts", [])
+    txt = "\\n".join(parts).strip()
     if not txt:
-        SHOW(chat, "أرسل نصاً غير فارغ.", _back_kb(), uid)
-        return True
-    if len(txt) > MAX_TEXT:
-        SHOW(chat, "النص أطول من الحد المسموح (35,000 حرف). قسّمه إلى أجزاء.", _back_kb(), uid)
-        return True
+        SHOW(chat, "لم يصلني أي نص بعد. أرسل النص أولاً ثم اضغط إنشاء الملف.", _back_kb(), uid)
+        return
     try:
         folder = _folder(uid)
         if fmt == "pdf":
@@ -371,6 +375,28 @@ def handle_text(m):
         _clean(uid)
     except Exception as exc:
         SHOW(chat, "تعذر إنشاء الملف: " + str(exc)[:300], _back_kb(), uid)
+
+
+def handle_text(m):
+    uid, chat, txt = m.from_user.id, m.chat.id, (m.text or "").strip()
+    state = STATES.get(uid, "")
+    if not state.startswith("pdf:text:"):
+        return False
+    if not txt:
+        SHOW(chat, "أرسل نصاً غير فارغ.", _back_kb(), uid)
+        return True
+    record = UPLOADS.setdefault(uid, {"text_parts": []})
+    parts = record.setdefault("text_parts", [])
+    if sum(len(x) for x in parts) + len(txt) > MAX_TEXT:
+        SHOW(chat, "تجاوز النص الحد الإجمالي (35,000 حرف). أنشئ الملف أو ابدأ عملية جديدة.", _back_kb(), uid)
+        return True
+    parts.append(txt)
+    fmt = state.split(":")[-1]
+    label = "Word" if fmt == "docx" else "PDF"
+    SHOW(chat, f"✅ استلمت الجزء رقم {len(parts)} ({sum(len(x) for x in parts)} حرفاً).\\nأرسل جزءاً آخر أو اضغط إنشاء {label}.", _kb([
+        [(f"✅ إنشاء {label}", "pdf:text:finish")],
+        [("⬅️ رجوع", "pdf:menu")],
+    ]), uid)
     return True
 
 
