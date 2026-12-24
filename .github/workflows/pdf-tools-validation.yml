@@ -1,0 +1,66 @@
+name: PDF Tools Validation
+
+on:
+  push:
+    paths:
+      - "pdf_tools.py"
+      - "assistant_app.py"
+      - "requirements.txt"
+      - ".github/workflows/pdf-tools-validation.yml"
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Compile bot and PDF modules
+        run: |
+          python -m py_compile assistant_app.py pdf_tools.py main.py
+      - name: Smoke test PDF operations
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from reportlab.pdfgen import canvas
+          from pypdf import PdfReader
+          import pdf_tools
+
+          with TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              for name, labels in (("a.pdf", ("A1", "A2")), ("b.pdf", ("B1", "B2"))):
+                  c = canvas.Canvas(str(root / name))
+                  for label in labels:
+                      c.drawString(72, 720, label)
+                      c.showPage()
+                  c.save()
+
+              merged = root / "merged.pdf"
+              pdf_tools._merge_pdfs([root / "a.pdf", root / "b.pdf"], merged)
+              assert len(PdfReader(str(merged)).pages) == 4
+
+              rotated = root / "rotated.pdf"
+              pdf_tools._edit_pages(merged, rotated, "rotate", "1,3 زاوية 90")
+              assert len(PdfReader(str(rotated)).pages) == 4
+
+              deleted = root / "deleted.pdf"
+              pdf_tools._edit_pages(merged, deleted, "delete", "2")
+              assert len(PdfReader(str(deleted)).pages) == 3
+
+              reordered = root / "reordered.pdf"
+              pdf_tools._edit_pages(merged, reordered, "reorder", "4,3,2,1")
+              assert len(PdfReader(str(reordered)).pages) == 4
+
+              decorated = root / "decorated.pdf"
+              pdf_tools._decorate_pdf(merged, decorated, "pagenum", "")
+              assert len(PdfReader(str(decorated)).pages) == 4
+
+          print("PDF tools smoke tests passed.")
+          PY
