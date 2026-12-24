@@ -376,22 +376,27 @@ def _ocr_pdf(path, out):
         from io import BytesIO
     except ImportError as exc:
         raise ValueError("ميزة OCR تحتاج تثبيت pytesseract وPyMuPDF وPillow.") from exc
-    try:
-        langs = set(pytesseract.get_languages(config=""))
-    except Exception as exc:
-        raise ValueError("محرك Tesseract OCR غير مثبت على الخادم. يلزم تثبيت Tesseract مع حزم اللغتين العربية والإنجليزية على الاستضافة.") from exc
-    if not {"ara", "eng"}.issubset(langs):
-        raise ValueError("محرك OCR موجود لكن حزم اللغتين ara وeng غير مثبتة.")
     doc = fitz.open(str(path))
     try:
         if len(doc) > 35:
             raise ValueError("OCR يسمح بحد أقصى 35 صفحة في العملية الواحدة.")
         chunks = []
+        needs_ocr = any(not page.get_text().strip() for page in doc)
+        if needs_ocr:
+            try:
+                langs = set(pytesseract.get_languages(config=""))
+            except Exception as exc:
+                raise ValueError("الملف يحتوي صفحات مصورة. يلزم تثبيت Tesseract وحزم ara وeng على الاستضافة.") from exc
+            if not {"ara", "eng"}.issubset(langs):
+                raise ValueError("حزم اللغتين ara وeng غير مثبتة في محرك OCR.")
         for i, page in enumerate(doc):
-            pix = page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5), alpha=False)
-            image = Image.open(BytesIO(pix.tobytes("png")))
-            chunks.append(f"--- الصفحة {i+1} ---\n" + pytesseract.image_to_string(image, lang="ara+eng"))
-            image.close()
+            page_text = page.get_text().strip()
+            if not page_text:
+                pix = page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5), alpha=False)
+                image = Image.open(BytesIO(pix.tobytes("png")))
+                page_text = pytesseract.image_to_string(image, lang="ara+eng")
+                image.close()
+            chunks.append(f"--- الصفحة {i+1} ---\n" + page_text)
         text = "\n\n".join(chunks).strip()
         if not text:
             raise ValueError("لم يتمكن OCR من التعرف على نص في الملف.")
@@ -499,7 +504,7 @@ def _process_file(uid, chat, op, path):
         STATES[uid] = "pdf:pages:" + op
         UPLOADS[uid] = {"source": path}
         prompts = {
-            "split": "أدخل الصفحات التي تريد استخراجها، مثال: 1,3-5",
+            "split": "أدخل مجموعات الصفحات التي تريد فصلها، وافصل بين كل مجموعة بعلامة ؛ مثال: 1-3 ؛ 4-6",
             "delete": "أدخل أرقام الصفحات التي تريد حذفها، مثال: 2,4-6",
             "rotate": "أدخل الصفحات ثم الزاوية، مثال: 1,3,5 زاوية 90. الزوايا: 90 أو 180 أو 270.",
             "reorder": "أدخل جميع أرقام الصفحات بالترتيب الجديد، مثال: 3,1,2. يجب ذكر كل صفحة مرة واحدة.",
