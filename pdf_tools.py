@@ -33,9 +33,14 @@ def _menu(chat, uid):
         [("📄 PDF إلى نص", "pdf:op:pdf_txt"), ("🧾 نص إلى PDF", "pdf:op:text_pdf")],
         [("📝 نص إلى Word", "pdf:word:start"), ("📃 Word إلى نص", "pdf:op:docx_txt")],
         [("🖼️ صور إلى PDF", "pdf:op:images_pdf"), ("📸 PDF إلى صور", "pdf:op:pdf_images")],
-        [("🗜️ ضغط PDF", "pdf:op:compress"), ("⬅️ الرئيسية", "pdf:home")],
+        [("🗜️ ضغط PDF", "pdf:op:compress"), ("🔍 OCR استخراج النص", "pdf:op:ocr")],
+        [("📚 دمج PDF", "pdf:batch:merge"), ("✂️ تقسيم PDF", "pdf:op:split")],
+        [("🧹 حذف صفحات", "pdf:op:delete"), ("🔄 تدوير صفحات", "pdf:op:rotate")],
+        [("↕️ إعادة ترتيب الصفحات", "pdf:op:reorder"), ("🖋️ علامة مائية", "pdf:op:watermark")],
+        [("🔢 أرقام الصفحات", "pdf:op:pagenum"), ("📑 رأس وتذييل", "pdf:op:header")],
+        [("⬅️ الرئيسية", "pdf:home")],
     ])
-    SHOW(chat, "📄 أدوات PDF وWord\n\nاختر عملية التحويل المطلوبة:", k, uid)
+    SHOW(chat, "📄 أدوات PDF\n\nاختر عملية التحويل المطلوبة:", k, uid)
 
 
 def _folder(uid):
@@ -77,7 +82,7 @@ def _send(uid, chat, path, caption):
 
 
 def _back_kb():
-    return _kb([[("📄 أدوات PDF وWord", "pdf:menu"), ("🏠 الرئيسية", "pdf:home")]])
+    return _kb([[("📄 أدوات PDF", "pdf:menu"), ("🏠 الرئيسية", "pdf:home")]])
 
 
 def _extract_pdf(path):
@@ -263,6 +268,138 @@ def _pdf_to_images(path, outzip):
         finally:
             doc.close()
     return zpath
+
+
+def _page_numbers(raw, total):
+    pages = []
+    for part in re.split(r"[,،\s]+", raw.strip()):
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            start, end = int(a), int(b)
+            if start > end:
+                start, end = end, start
+            pages.extend(range(start, end + 1))
+        else:
+            pages.append(int(part))
+    pages = list(dict.fromkeys(pages))
+    if not pages or any(n < 1 or n > total for n in pages):
+        raise ValueError(f"أرقام الصفحات غير صحيحة. عدد صفحات الملف: {total}. مثال: 1,3-5")
+    return pages
+
+
+def _merge_pdfs(paths, out):
+    from pypdf import PdfReader, PdfWriter
+    writer = PdfWriter()
+    for path in paths:
+        if Path(path).suffix.lower() != ".pdf":
+            raise ValueError("دمج الملفات يقبل ملفات PDF فقط.")
+        reader = PdfReader(str(path))
+        for page in reader.pages:
+            writer.add_page(page)
+    with open(out, "wb") as f:
+        writer.write(f)
+
+
+def _edit_pages(path, out, op, raw=""):
+    from pypdf import PdfReader, PdfWriter
+    reader = PdfReader(str(path))
+    total = len(reader.pages)
+    if total > 500:
+        raise ValueError("الملف كبير جداً لهذه العملية (الحد 500 صفحة).")
+    writer = PdfWriter()
+    if op == "split":
+        selected = _page_numbers(raw, total)
+        for n in selected:
+            writer.add_page(reader.pages[n-1])
+    elif op == "delete":
+        removed = set(_page_numbers(raw, total))
+        for i, page in enumerate(reader.pages, 1):
+            if i not in removed:
+                writer.add_page(page)
+        if len(writer.pages) == 0:
+            raise ValueError("لا يمكن حذف جميع صفحات الملف.")
+    elif op == "rotate":
+        match = re.search(r"(?:زاوية|angle)\s*[:=]?\s*(90|180|270)", raw, re.I)
+        angle = int(match.group(1)) if match else 90
+        raw = re.sub(r"(?:زاوية|angle)\s*[:=]?\s*(90|180|270)", "", raw, flags=re.I).strip()
+        selected = set(_page_numbers(raw, total))
+        for i, page in enumerate(reader.pages, 1):
+            if i in selected:
+                page.rotate(angle)
+            writer.add_page(page)
+    elif op == "reorder":
+        order = _page_numbers(raw, total)
+        if len(order) != total or set(order) != set(range(1, total+1)):
+            raise ValueError(f"أدخل جميع الصفحات مرة واحدة وبالترتيب الجديد. عدد الصفحات: {total}.")
+        for n in order:
+            writer.add_page(reader.pages[n-1])
+    else:
+        raise ValueError("عملية صفحات غير معروفة.")
+    with open(out, "wb") as f:
+        writer.write(f)
+
+
+def _ocr_pdf(path, out):
+    try:
+        import fitz
+        import pytesseract
+        from PIL import Image
+        from io import BytesIO
+    except ImportError as exc:
+        raise ValueError("ميزة OCR تحتاج تثبيت pytesseract وPyMuPDF وPillow.") from exc
+    try:
+        langs = set(pytesseract.get_languages(config=""))
+    except Exception as exc:
+        raise ValueError("محرك Tesseract OCR غير مثبت على الخادم. يلزم تثبيت Tesseract مع حزم اللغتين العربية والإنجليزية على الاستضافة.") from exc
+    if not {"ara", "eng"}.issubset(langs):
+        raise ValueError("محرك OCR موجود لكن حزم اللغتين ara وeng غير مثبتة.")
+    doc = fitz.open(str(path))
+    try:
+        if len(doc) > 35:
+            raise ValueError("OCR يسمح بحد أقصى 35 صفحة في العملية الواحدة.")
+        chunks = []
+        for i, page in enumerate(doc):
+            pix = page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5), alpha=False)
+            image = Image.open(BytesIO(pix.tobytes("png")))
+            chunks.append(f"--- الصفحة {i+1} ---\n" + pytesseract.image_to_string(image, lang="ara+eng"))
+            image.close()
+        text = "\n\n".join(chunks).strip()
+        if not text:
+            raise ValueError("لم يتمكن OCR من التعرف على نص في الملف.")
+        Path(out).write_text(text, encoding="utf-8")
+    finally:
+        doc.close()
+
+
+def _decorate_pdf(path, out, op, value):
+    import fitz
+    doc = fitz.open(str(path))
+    try:
+        if len(doc) > 300:
+            raise ValueError("الحد الأقصى 300 صفحة لهذه العملية.")
+        for i, page in enumerate(doc):
+            rect = page.rect
+            if op == "watermark":
+                page.insert_textbox(fitz.Rect(30, rect.height/2-35, rect.width-30, rect.height/2+35),
+                                    value, fontsize=28, fontname="helv", color=(0.55,0.55,0.55),
+                                    align=1, rotate=0, overlay=True)
+            elif op == "pagenum":
+                page.insert_text((rect.width/2-12, rect.height-22), f"{i+1} / {len(doc)}",
+                                 fontsize=10, fontname="helv", color=(0.25,0.25,0.25), overlay=True)
+            elif op == "header":
+                page.insert_text((30, 22), value, fontsize=9, fontname="helv",
+                                 color=(0.2,0.2,0.2), overlay=True)
+                page.draw_line((30, 28), (rect.width-30, 28), color=(0.7,0.7,0.7), width=0.5)
+            elif op == "footer":
+                page.insert_text((30, rect.height-18), value, fontsize=9, fontname="helv",
+                                 color=(0.2,0.2,0.2), overlay=True)
+                page.draw_line((30, rect.height-26), (rect.width-30, rect.height-26),
+                               color=(0.7,0.7,0.7), width=0.5)
+        doc.save(str(out), garbage=4, deflate=True)
+    finally:
+        doc.close()
 
 
 def _process_file(uid, chat, op, path):
