@@ -37,7 +37,8 @@ def _menu(chat, uid):
         [("📚 دمج PDF", "pdf:batch:merge"), ("✂️ تقسيم PDF", "pdf:op:split")],
         [("🧹 حذف صفحات", "pdf:op:delete"), ("🔄 تدوير صفحات", "pdf:op:rotate")],
         [("↕️ إعادة ترتيب الصفحات", "pdf:op:reorder"), ("🖋️ علامة مائية", "pdf:op:watermark")],
-        [("🔢 أرقام الصفحات", "pdf:op:pagenum"), ("📑 رأس وتذييل", "pdf:op:header")],
+        [("🔢 أرقام الصفحات", "pdf:op:pagenum"), ("📑 رأس الصفحة", "pdf:op:header")],
+        [("📌 تذييل الصفحة", "pdf:op:footer"), ("⬅️ الرئيسية", "pdf:home")],
         [("⬅️ الرئيسية", "pdf:home")],
     ])
     SHOW(chat, "📄 أدوات PDF\n\nاختر عملية التحويل المطلوبة:", k, uid)
@@ -68,7 +69,14 @@ def _download(message, file_id, filename):
     data = BOT.download_file(info.file_path)
     if len(data) > MAX_INPUT:
         raise ValueError("حجم الملف أكبر من الحد المسموح به (19 MB).")
-    path = _folder(message.from_user.id) / _safe_name(filename, "input.bin")
+    folder = _folder(message.from_user.id)
+    safe = _safe_name(filename, "input.bin")
+    path = folder / safe
+    stem, suffix = path.stem, path.suffix
+    counter = 2
+    while path.exists():
+        path = folder / f"{stem}_{counter}{suffix}"
+        counter += 1
     path.write_bytes(data)
     return path
 
@@ -341,6 +349,25 @@ def _edit_pages(path, out, op, raw=""):
         writer.write(f)
 
 
+def _ocr_image(path, out):
+    try:
+        import pytesseract
+        from PIL import Image, ImageOps
+    except ImportError as exc:
+        raise ValueError("ميزة OCR تحتاج تثبيت pytesseract وPillow.") from exc
+    try:
+        langs = set(pytesseract.get_languages(config=""))
+    except Exception as exc:
+        raise ValueError("محرك Tesseract OCR غير مثبت على الخادم. يلزم تثبيت Tesseract مع حزم ara وeng.") from exc
+    if not {"ara", "eng"}.issubset(langs):
+        raise ValueError("حزم اللغتين العربية والإنجليزية ara وeng غير مثبتة في محرك OCR.")
+    with Image.open(path) as image:
+        text = pytesseract.image_to_string(ImageOps.exif_transpose(image), lang="ara+eng")
+    if not text.strip():
+        raise ValueError("لم يتمكن OCR من التعرف على نص في الصورة.")
+    Path(out).write_text(text, encoding="utf-8")
+
+
 def _ocr_pdf(path, out):
     try:
         import fitz
@@ -373,9 +400,30 @@ def _ocr_pdf(path, out):
         doc.close()
 
 
+def _shape_decoration_text(value):
+    try:
+        import arabic_reshaper
+        from bidi.algorithm import get_display
+        return get_display(arabic_reshaper.reshape(value))
+    except Exception:
+        return value
+
+
+def _arabic_font_path():
+    for candidate in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+    ):
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
 def _decorate_pdf(path, out, op, value):
     import fitz
     doc = fitz.open(str(path))
+    font_path = _arabic_font_path()
+    shaped_value = _shape_decoration_text(value) if value else value
     try:
         if len(doc) > 300:
             raise ValueError("الحد الأقصى 300 صفحة لهذه العملية.")
@@ -383,17 +431,20 @@ def _decorate_pdf(path, out, op, value):
             rect = page.rect
             if op == "watermark":
                 page.insert_textbox(fitz.Rect(30, rect.height/2-35, rect.width-30, rect.height/2+35),
-                                    value, fontsize=28, fontname="helv", color=(0.55,0.55,0.55),
+                                    shaped_value, fontsize=28, fontname="HSArabic" if font_path else "helv",
+                                    fontfile=font_path, color=(0.55,0.55,0.55),
                                     align=1, rotate=0, overlay=True)
             elif op == "pagenum":
                 page.insert_text((rect.width/2-12, rect.height-22), f"{i+1} / {len(doc)}",
                                  fontsize=10, fontname="helv", color=(0.25,0.25,0.25), overlay=True)
             elif op == "header":
-                page.insert_text((30, 22), value, fontsize=9, fontname="helv",
+                page.insert_text((30, 22), shaped_value, fontsize=9,
+                                 fontname="HSArabic" if font_path else "helv", fontfile=font_path,
                                  color=(0.2,0.2,0.2), overlay=True)
                 page.draw_line((30, 28), (rect.width-30, 28), color=(0.7,0.7,0.7), width=0.5)
             elif op == "footer":
-                page.insert_text((30, rect.height-18), value, fontsize=9, fontname="helv",
+                page.insert_text((30, rect.height-18), shaped_value, fontsize=9,
+                                 fontname="HSArabic" if font_path else "helv", fontfile=font_path,
                                  color=(0.2,0.2,0.2), overlay=True)
                 page.draw_line((30, rect.height-26), (rect.width-30, rect.height-26),
                                color=(0.7,0.7,0.7), width=0.5)
