@@ -188,21 +188,30 @@ def _word_to_pdf(path, out):
 
 
 def _compress_pdf(path, out):
-    from pypdf import PdfReader, PdfWriter
-    reader = PdfReader(str(path))
-    writer = PdfWriter()
-    for page in reader.pages:
+    try:
+        import fitz
+        doc = fitz.open(str(path))
         try:
-            page.compress_content_streams()
+            doc.save(str(out), garbage=4, deflate=True, deflate_images=True,
+                     deflate_fonts=True, use_objstms=1)
+        finally:
+            doc.close()
+    except Exception:
+        from pypdf import PdfReader, PdfWriter
+        reader = PdfReader(str(path))
+        writer = PdfWriter()
+        for page in reader.pages:
+            try:
+                page.compress_content_streams()
+            except Exception:
+                pass
+            writer.add_page(page)
+        try:
+            writer.add_metadata(reader.metadata or {})
         except Exception:
             pass
-        writer.add_page(page)
-    try:
-        writer.add_metadata(reader.metadata or {})
-    except Exception:
-        pass
-    with open(out, "wb") as f:
-        writer.write(f)
+        with open(out, "wb") as f:
+            writer.write(f)
 
 
 def _images_to_pdf(paths, out):
