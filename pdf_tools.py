@@ -551,11 +551,7 @@ def _process_file(uid, chat, op, path):
     folder = _folder(uid)
     stem = path.stem[:70]
     if op == "pdf_docx":
-        if ext != ".pdf": raise ValueError("أرسل ملف PDF.")
-        text = _extract_pdf(path)
-        out = folder / (stem + ".docx")
-        _make_docx(text, out)
-        _send(uid, chat, out, "📘 تم تحويل PDF إلى Word. قد يختلف تنسيق الصفحات والجداول عن الأصل.")
+        raise ValueError("تحويل PDF إلى Word غير متاح حالياً عبر iLoveAPI. استخدم موقع iLovePDF مباشرة: https://www.ilovepdf.com/ar/pdf_to_word")
     elif op == "docx_pdf":
         if ext != ".docx": raise ValueError("أرسل ملف Word بصيغة DOCX.")
         out = folder / (stem + ".pdf")
@@ -668,6 +664,8 @@ def handle_callback(q):
                 STATES[uid] = "pdf:upload:images_pdf"
                 UPLOADS[uid] = []
                 SHOW(chat, "🖼️ أرسل الصور واحدة تلو الأخرى.\n\nسأجمعها كلها في ملف PDF واحد وبالترتيب الذي ترسلها به.", _kb([[("✅ إنهاء الصور وإنشاء PDF", "pdf:images:finish")],[("⬅️ رجوع", "pdf:menu")]]), uid)
+            elif op == "pdf_docx":
+                SHOW(chat, "⚠️ تحويل PDF إلى Word غير متاح حالياً عبر واجهة iLoveAPI الرسمية.\n\nيمكنك إجراء التحويل مباشرة من موقع iLovePDF:\nhttps://www.ilovepdf.com/ar/pdf_to_word", _back_kb(), uid)
             else:
                 _begin_upload(chat, uid, op)
         elif data == "pdf:word:start":
