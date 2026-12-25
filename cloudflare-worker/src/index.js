@@ -196,6 +196,33 @@ export default {
       });
     }
 
+    if (url.pathname === "/setup-webhook" && request.method === "GET") {
+      return new Response(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hard Study setup</title><main style="font:16px system-ui;max-width:420px;margin:12vh auto;padding:20px"><h2>إعداد اتصال Hard Study</h2><p>أدخل رمز الإعداد الذي ستضيفه في Cloudflare Secrets.</p><input id="key" type="password" autocomplete="off" placeholder="رمز الإعداد" style="box-sizing:border-box;width:100%;padding:12px"><button id="go" style="margin-top:12px;padding:12px;width:100%">تسجيل Webhook</button><pre id="out" style="white-space:pre-wrap"></pre><script>document.getElementById('go').onclick=async()=>{const out=document.getElementById('out');out.textContent='جارٍ التسجيل...';try{const r=await fetch('/setup-webhook',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:document.getElementById('key').value})});out.textContent=JSON.stringify(await r.json(),null,2)}catch(e){out.textContent='تعذر الاتصال: '+e.message}}</script></main>`, { headers: { "content-type": "text/html; charset=utf-8" } });
+    }
+
+    if (url.pathname === "/setup-webhook" && request.method === "POST") {
+      if (!env.WEBHOOK_SETUP_SECRET || !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
+        return json({ ok: false, error: "Setup secrets are not configured" }, 503);
+      }
+      let body;
+      try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
+      if (!safeEqual(body?.key || "", env.WEBHOOK_SETUP_SECRET)) {
+        return json({ ok: false, error: "رمز الإعداد غير صحيح" }, 403);
+      }
+      try {
+        const result = await telegram(env, "setWebhook", {
+          url: new URL("/telegram/webhook", request.url).toString(),
+          secret_token: env.TELEGRAM_WEBHOOK_SECRET,
+          allowed_updates: ["message", "callback_query"],
+          drop_pending_updates: false
+        });
+        return json({ ok: true, webhook_registered: result, message: "Webhook registered successfully" });
+      } catch (error) {
+        console.error("Webhook setup failed:", error?.message || "Unknown error");
+        return json({ ok: false, error: "Telegram rejected webhook setup. Check bot token and webhook URL." }, 502);
+      }
+    }
+
     if (request.method !== "POST" || url.pathname !== "/telegram/webhook") {
       return json({ error: "Not found" }, 404);
     }
