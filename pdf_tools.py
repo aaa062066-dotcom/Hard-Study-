@@ -261,7 +261,7 @@ def _iloveapi_office_to_pdf(path, out):
 
         if payload.startswith(b"%PDF-"):
             Path(out).write_bytes(payload)
-        elif payload.startswith(b"PK\\x03\\x04"):
+        elif payload.startswith(b"PK\x03\x04"):
             import io
             with zipfile.ZipFile(io.BytesIO(payload)) as archive:
                 pdfs = [name for name in archive.namelist() if name.lower().endswith(".pdf")]
