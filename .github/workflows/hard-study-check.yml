@@ -1,0 +1,16 @@
+name: Hard Study Python Check
+on:
+  push:
+    branches:
+      - "**"
+  workflow_dispatch:
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compile bot modules
+        run: python -m py_compile main.py assistant_app.py admin_control.py pdf_tools.py
