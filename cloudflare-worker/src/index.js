@@ -1,0 +1,208 @@
+const TELEGRAM_API = "https://api.telegram.org";
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+}
+
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const left = new TextEncoder().encode(a);
+  const right = new TextEncoder().encode(b);
+  if (left.length !== right.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < left.length; i++) mismatch |= left[i] ^ right[i];
+  return mismatch === 0;
+}
+
+async function telegram(env, method, payload) {
+  if (!env.TELEGRAM_BOT_TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is not configured");
+  const response = await fetch(`${TELEGRAM_API}/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok) {
+    throw new Error(`Telegram API request failed: ${method} (${response.status})`);
+  }
+  return result.result;
+}
+
+async function sendMessage(env, chatId, text, replyMarkup) {
+  const payload = { chat_id: chatId, text, disable_web_page_preview: true };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
+  return telegram(env, "sendMessage", payload);
+}
+
+async function answerCallback(env, callbackId, text = "") {
+  return telegram(env, "answerCallbackQuery", {
+    callback_query_id: callbackId,
+    text: text || undefined,
+  });
+}
+
+async function rememberUser(db, user) {
+  if (!user?.id) return;
+  await db.prepare(
+    `INSERT INTO hs_users (telegram_user_id, username, first_name, last_seen)
+     VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+     ON CONFLICT(telegram_user_id) DO UPDATE SET
+       username = excluded.username,
+       first_name = excluded.first_name,
+       last_seen = CURRENT_TIMESTAMP`,
+  ).bind(
+    String(user.id),
+    (user.username || "").slice(0, 100),
+    (user.first_name || "").slice(0, 160),
+  ).run();
+}
+
+function commandOf(text = "") {
+  const trimmed = text.trim();
+  const match = trimmed.match(/^\/([a-z0-9_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
+  return match ? { command: match[1].toLowerCase(), argument: (match[2] || "").trim() } : null;
+}
+
+async function listTasks(env, chatId, userId) {
+  const result = await env.DB.prepare(
+    "SELECT id, title, due_text FROM hs_tasks WHERE telegram_user_id = ? AND is_done = 0 ORDER BY id DESC LIMIT 15",
+  ).bind(String(userId)).all();
+
+  if (!result.results.length) {
+    await sendMessage(env, chatId, "📝 لا توجد مهام غير مكتملة حالياً.\n\nلإضافة مهمة أرسل:\n/add عنوان المهمة");
+    return;
+  }
+
+  const lines = ["📝 مهامك غير المكتملة:"];
+  const keyboard = [];
+  for (const task of result.results) {
+    lines.push(`• #${task.id}  ${task.title}${task.due_text ? ` | ${task.due_text}` : ""}`);
+    keyboard.push([{ text: `✅ إكمال #${task.id}`, callback_data: `done:${task.id}` }]);
+  }
+  await sendMessage(env, chatId, lines.join("\n"), { inline_keyboard: keyboard });
+}
+
+async function handleMessage(env, message) {
+  if (!message?.chat?.id || !message?.from?.id) return;
+  const chatId = message.chat.id;
+  const userId = message.from.id;
+  const text = message.text || "";
+  await rememberUser(env.DB, message.from);
+
+  const parsed = commandOf(text);
+  if (!parsed) {
+    await sendMessage(env, chatId, "وصلتني رسالتك. استخدم /help لمعرفة الأوامر المتاحة حالياً.");
+    return;
+  }
+
+  switch (parsed.command) {
+    case "start":
+      await sendMessage(env, chatId,
+        "هلا بيك في بوت مُساعد المهندس ✈️\n\nهذه نسخة الاختبار الجديدة من Hard Study.\nاستخدم /help لعرض الوظائف المتاحة في هذه المرحلة.");
+      break;
+    case "help":
+      await sendMessage(env, chatId,
+        "🛠 أوامر نسخة الاختبار\n\n/add عنوان المهمة  إضافة مهمة\n/tasks عرض المهام\n/done رقم المهمة  إكمال مهمة\n/delete رقم المهمة  حذف مهمة\n/ping فحص الاتصال\n\nهذه نسخة تأسيسية، ولم تُنقل إليها جميع وظائف البوت القديم بعد.");
+      break;
+    case "ping":
+      await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
+      break;
+    case "add": {
+      if (!parsed.argument) {
+        await sendMessage(env, chatId, "اكتب عنوان المهمة بعد الأمر، مثال:\n/add مراجعة نظرية السيطرة");
+        break;
+      }
+      const inserted = await env.DB.prepare(
+        "INSERT INTO hs_tasks (telegram_user_id, title) VALUES (?, ?)",
+      ).bind(String(userId), parsed.argument.slice(0, 500)).run();
+      await sendMessage(env, chatId, `✅ أُضيفت المهمة بنجاح. رقمها: #${inserted.meta.last_row_id}`);
+      break;
+    }
+    case "tasks":
+      await listTasks(env, chatId, userId);
+      break;
+    case "done":
+    case "delete": {
+      const id = Number.parseInt(parsed.argument, 10);
+      if (!Number.isSafeInteger(id) || id < 1) {
+        await sendMessage(env, chatId, `اكتب رقم المهمة بعد / ${parsed.command}، مثال: /${parsed.command} 12`);
+        break;
+      }
+      const sql = parsed.command === "done"
+        ? "UPDATE hs_tasks SET is_done = 1 WHERE id = ? AND telegram_user_id = ?"
+        : "DELETE FROM hs_tasks WHERE id = ? AND telegram_user_id = ?";
+      const result = await env.DB.prepare(sql).bind(id, String(userId)).run();
+      await sendMessage(env, chatId, result.meta.changes
+        ? (parsed.command === "done" ? "✅ تم إكمال المهمة." : "🗑️ تم حذف المهمة.")
+        : "لم أعثر على مهمة بهذا الرقم ضمن مهامك.");
+      break;
+    }
+    default:
+      await sendMessage(env, chatId, "الأمر غير معروف. أرسل /help لعرض الأوامر المتاحة.");
+  }
+}
+
+async function handleCallback(env, callback) {
+  if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
+  const match = (callback.data || "").match(/^done:(\d+)$/);
+  if (!match) {
+    await answerCallback(env, callback.id, "هذا الإجراء غير متاح.");
+    return;
+  }
+  const result = await env.DB.prepare(
+    "UPDATE hs_tasks SET is_done = 1 WHERE id = ? AND telegram_user_id = ?",
+  ).bind(Number(match[1]), String(callback.from.id)).run();
+  await answerCallback(env, callback.id, result.meta.changes ? "تم إكمال المهمة ✅" : "المهمة غير موجودة.");
+  await listTasks(env, callback.message.chat.id, callback.from.id);
+}
+
+async function handleUpdate(env, update) {
+  if (update.message) return handleMessage(env, update.message);
+  if (update.edited_message) return;
+  if (update.callback_query) return handleCallback(env, update.callback_query);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (request.method === "GET" && url.pathname === "/") {
+      return json({
+        service: "Hard Study Telegram Worker",
+        status: "online",
+        webhook: "POST /telegram/webhook",
+      });
+    }
+
+    if (request.method !== "POST" || url.pathname !== "/telegram/webhook") {
+      return json({ error: "Not found" }, 404);
+    }
+
+    if (!env.TELEGRAM_WEBHOOK_SECRET || !env.TELEGRAM_BOT_TOKEN || !env.DB) {
+      return json({ error: "Worker secrets or D1 binding are not configured" }, 503);
+    }
+
+    const suppliedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+    if (!safeEqual(suppliedSecret, env.TELEGRAM_WEBHOOK_SECRET)) {
+      return json({ error: "Unauthorized" }, 401);
+    }
+
+    let update;
+    try {
+      update = await request.json();
+    } catch {
+      return json({ error: "Invalid JSON" }, 400);
+    }
+
+    try {
+      await handleUpdate(env, update);
+      return json({ ok: true });
+    } catch (error) {
+      console.error("Webhook update failed:", error?.message || "Unknown error");
+      return json({ ok: false }, 200);
+    }
+  },
+};
