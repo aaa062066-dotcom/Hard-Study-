@@ -57,9 +57,6 @@ def setup(bot, db_path, owner_id, home_kb, show):
         c.commit()
     import pdf_tools
     pdf_tools.set_max_input_mb(int(get_setting("max_pdf_mb", "19")))
-    BOT.message_handler(commands=["admin"])(lambda m: open_panel(m.chat.id, m.from_user.id) if m.chat.type == "private" and m.from_user else None)
-    BOT.message_handler(content_types=["text"], func=lambda m: bool(m.from_user and ADMIN_STATES.get(m.from_user.id)))(handle_admin_text)
-    BOT.callback_query_handler(func=lambda q: bool(q.data and q.data.startswith("adm:")))(handle_admin_callback)
 
 
 def get_setting(key, default=""):
