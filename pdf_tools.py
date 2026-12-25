@@ -193,11 +193,99 @@ def _make_docx(text, path, prefs=None):
     doc.save(str(path))
 
 
+def _iloveapi_office_to_pdf(path, out):
+    """Convert Office documents with iLoveAPI, preserving the source layout."""
+    import requests
+
+    secret = os.getenv("ILOVEAPI_SECRET_KEY", "").strip()
+    if not secret:
+        raise ValueError("مفاتيح iLoveAPI غير مضبوطة في إعدادات الاستضافة (ILOVEAPI_SECRET_KEY).")
+
+    headers = {"X-Api-Key": secret}
+    timeout = (20, 180)
+
+    try:
+        start = requests.get(
+            "https://api.ilovepdf.com/v1/start/officepdf",
+            headers=headers,
+            timeout=timeout,
+        )
+        start.raise_for_status()
+        task_info = start.json()
+        server = task_info.get("server")
+        task_id = task_info.get("task")
+        if not server or not task_id:
+            raise ValueError("لم تُرجع iLoveAPI بيانات المهمة المطلوبة.")
+
+        with open(path, "rb") as source:
+            upload = requests.post(
+                f"https://{server}/v1/upload",
+                headers=headers,
+                data={"task": task_id},
+                files={"file": (Path(path).name, source, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+                timeout=timeout,
+            )
+        upload.raise_for_status()
+        uploaded = upload.json()
+        server_filename = uploaded.get("server_filename")
+        if not server_filename:
+            raise ValueError("لم يؤكد iLoveAPI استلام ملف Word.")
+
+        process = requests.post(
+            f"https://{server}/v1/process",
+            headers={**headers, "Content-Type": "application/json"},
+            json={
+                "task": task_id,
+                "tool": "officepdf",
+                "files": [{
+                    "server_filename": server_filename,
+                    "filename": Path(path).name,
+                }],
+            },
+            timeout=timeout,
+        )
+        process.raise_for_status()
+        result = process.json()
+        if result.get("status") not in {"TaskSuccess", "TaskSuccessWithWarnings"}:
+            raise ValueError(result.get("status_message") or "فشلت عملية التحويل لدى iLoveAPI.")
+
+        download = requests.get(
+            f"https://{server}/v1/download/{task_id}",
+            headers=headers,
+            timeout=timeout,
+        )
+        download.raise_for_status()
+        payload = download.content
+        if not payload:
+            raise ValueError("أعاد iLoveAPI ملفاً فارغاً.")
+
+        if payload.startswith(b"%PDF-"):
+            Path(out).write_bytes(payload)
+        elif payload.startswith(b"PK\\x03\\x04"):
+            import io
+            with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+                pdfs = [name for name in archive.namelist() if name.lower().endswith(".pdf")]
+                if not pdfs:
+                    raise ValueError("لم يتضمن الملف الناتج من iLoveAPI أي ملف PDF.")
+                Path(out).write_bytes(archive.read(pdfs[0]))
+        else:
+            raise ValueError("صيغة الملف الناتج من iLoveAPI غير متوقعة.")
+    except requests.RequestException as exc:
+        detail = ""
+        response = getattr(exc, "response", None)
+        if response is not None:
+            try:
+                body = response.json()
+                detail = body.get("message") or body.get("error") or ""
+            except Exception:
+                detail = ""
+        raise ValueError("تعذر الاتصال بخدمة iLoveAPI" + (f": {detail}" if detail else ". حاول لاحقاً.")) from exc
+
+
 def _word_to_pdf(path, out):
-    text = _docx_text(path)
-    if not text:
-        raise ValueError("ملف Word لا يحتوي على نص.")
-    _pdf_from_text(text, out, title=Path(path).stem)
+    if Path(path).suffix.lower() != ".docx":
+        raise ValueError("أرسل ملف Word بصيغة DOCX.")
+    _iloveapi_office_to_pdf(path, out)
 
 
 def _compress_pdf(path, out):
