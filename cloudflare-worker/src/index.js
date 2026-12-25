@@ -175,7 +175,10 @@ async function claimUpdate(db, updateId) {
        started_at = CURRENT_TIMESTAMP,
        processed_at = NULL
      WHERE hs_processed_updates.status = 'failed'
-        OR hs_processed_updates.started_at <= datetime('now', '-5 minutes')
+        OR (
+          hs_processed_updates.status = 'processing'
+          AND hs_processed_updates.started_at <= datetime('now', '-5 minutes')
+        )
      RETURNING update_id`,
   ).bind(updateId).first();
   return Boolean(claim);
