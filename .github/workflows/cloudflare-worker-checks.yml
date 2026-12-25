@@ -44,6 +44,7 @@ jobs:
           db="$RUNNER_TEMP/hard-study-migrations.db"
           sqlite3 "$db" < cloudflare-worker/migrations/0001_initial.sql
           sqlite3 "$db" < cloudflare-worker/migrations/0002_processed_updates.sql
+          sqlite3 "$db" < cloudflare-worker/migrations/0003_legacy_import_staging.sql
           tables="$(sqlite3 "$db" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('hs_users','hs_tasks','hs_processed_updates');")"
           test "$tables" = "3"
           sqlite3 "$db" "PRAGMA foreign_key_check;"
