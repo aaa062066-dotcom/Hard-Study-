@@ -581,6 +581,10 @@ def admin_command(m):
 def start(m):
     if m.chat.type=="private":
         uid=m.from_user.id
+        admin_control.touch_user(m.from_user)
+        if admin_control.get_setting("maintenance_mode", "0") == "1" and not admin_control.is_admin(uid):
+            show(m.chat.id, admin_control.get_setting("maintenance_message", "🛠 البوت في وضع الصيانة حالياً."), None, uid)
+            return
         move_panel_to_bottom(m.chat.id, uid)
         payload=""
         parts=(m.text or "").split(maxsplit=1)
@@ -706,6 +710,15 @@ def callbacks(q):
     uid,chat,data=q.from_user.id,q.message.chat.id,q.data or ""
     try: bot.answer_callback_query(q.id)
     except Exception: pass
+    if data.startswith("adm:"):
+        admin_control.handle_admin_callback(q)
+        return
+    if data == "tasks" and admin_control.get_setting("feature_tasks", "1") != "1":
+        show(chat, "مدير المهام متوقف مؤقتاً من الإدارة.", home_kb(), uid)
+        return
+    if data == "pdf:menu" and admin_control.get_setting("feature_pdf", "1") != "1":
+        show(chat, "أدوات PDF متوقفة مؤقتاً من الإدارة.", home_kb(), uid)
+        return
     if pdf_tools.handle_callback(q):
         return
     if data=="uase_upload_finish":
@@ -945,6 +958,10 @@ def callbacks(q):
 def text_messages(m):
     if m.chat.type!="private" or not m.from_user: return
     uid,txt=m.from_user.id,(m.text or "").strip()
+    admin_control.touch_user(m.from_user)
+    if admin_control.has_pending(uid):
+        admin_control.handle_admin_text(m)
+        return
     if txt.startswith("/"): return
     try: bot.delete_message(m.chat.id,m.message_id)
     except Exception: pass
