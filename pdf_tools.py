@@ -8,7 +8,7 @@ from pathlib import Path
 
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 
-BOT = STATES = SHOW = HOME = SETTING_GET = None
+BOT = STATES = SHOW = HOME = SETTING_GET = ERROR_LOG = None
 MAX_INPUT = 19 * 1024 * 1024
 
 def set_max_input_mb(value):
@@ -20,9 +20,9 @@ MAX_TEXT = 35000
 UPLOADS = {}
 
 
-def setup(bot, states, show, home_kb, setting_get=None):
-    global BOT, STATES, SHOW, HOME, SETTING_GET
-    BOT, STATES, SHOW, HOME, SETTING_GET = bot, states, show, home_kb, setting_get
+def setup(bot, states, show, home_kb, setting_get=None, error_logger=None):
+    global BOT, STATES, SHOW, HOME, SETTING_GET, ERROR_LOG
+    BOT, STATES, SHOW, HOME, SETTING_GET, ERROR_LOG = bot, states, show, home_kb, setting_get, error_logger
     BOT.message_handler(content_types=["document", "photo"])(handle_upload)
 
 
@@ -724,6 +724,8 @@ def handle_callback(q):
             _clean(uid)
         return True
     except Exception as exc:
+        if ERROR_LOG:
+            ERROR_LOG("pdf_operation", exc)
         SHOW(chat, "تعذر تنفيذ العملية: " + str(exc)[:350], _back_kb(), uid)
         return True
 
@@ -751,6 +753,8 @@ def _finish_text(uid, chat):
             _send(uid, chat, out, "📝 تم إنشاء Word مع تطبيق إعدادات الخط والعناوين.")
         _clean(uid)
     except Exception as exc:
+        if ERROR_LOG:
+            ERROR_LOG("pdf_create", exc)
         SHOW(chat, "تعذر إنشاء الملف: " + str(exc)[:300], _back_kb(), uid)
 
 
@@ -809,12 +813,16 @@ def handle_text(m):
         try:
             _finish_page_edit(uid, chat, txt)
         except Exception as exc:
+            if ERROR_LOG:
+                ERROR_LOG("pdf_page_edit", exc)
             SHOW(chat, "تعذر تعديل الصفحات: " + str(exc)[:300], _back_kb(), uid)
         return True
     if state.startswith("pdf:decorate:"):
         try:
             _finish_decoration(uid, chat, txt)
         except Exception as exc:
+            if ERROR_LOG:
+                ERROR_LOG("pdf_decoration", exc)
             SHOW(chat, "تعذر إضافة التنسيق: " + str(exc)[:300], _back_kb(), uid)
         return True
     if not state.startswith("pdf:text:"):
@@ -906,5 +914,7 @@ def handle_upload(m):
         _process_file(uid, chat, op, path)
         return True
     except Exception as exc:
+        if ERROR_LOG:
+            ERROR_LOG("pdf_file_processing", exc)
         SHOW(chat, "تعذر معالجة الملف: " + str(exc)[:350], _back_kb(), uid)
         return True
