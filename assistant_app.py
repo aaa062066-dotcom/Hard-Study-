@@ -679,6 +679,8 @@ def _telegram_upload_file(m, file_id, filename, mime_type, file_size=None):
 
 @bot.message_handler(content_types=["document"])
 def uase_upload_document(m):
+    if m.chat.type=="private" and m.from_user and admin_control.user_restricted(m.from_user.id):
+        return
     if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
         doc=m.document
         _telegram_upload_file(m,doc.file_id,doc.file_name or "telegram_file",doc.mime_type or "application/octet-stream",doc.file_size)
@@ -689,6 +691,8 @@ def uase_upload_document(m):
 
 @bot.message_handler(content_types=["photo"])
 def uase_upload_photo(m):
+    if m.chat.type=="private" and m.from_user and admin_control.user_restricted(m.from_user.id):
+        return
     if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
         photo=m.photo[-1]
         _telegram_upload_file(m,photo.file_id,"telegram_photo.jpg","image/jpeg",photo.file_size)
@@ -699,6 +703,8 @@ def uase_upload_photo(m):
 
 @bot.message_handler(content_types=["video"])
 def uase_upload_video(m):
+    if m.chat.type=="private" and m.from_user and admin_control.user_restricted(m.from_user.id):
+        return
     if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
         video=m.video
         _telegram_upload_file(m,video.file_id,video.file_name or "telegram_video.mp4",video.mime_type or "video/mp4",video.file_size)
@@ -706,6 +712,8 @@ def uase_upload_video(m):
 
 @bot.message_handler(content_types=["animation"])
 def uase_upload_animation(m):
+    if m.chat.type=="private" and m.from_user and admin_control.user_restricted(m.from_user.id):
+        return
     if m.chat.type=="private" and m.from_user and states.get(m.from_user.id,"").startswith("uase_upload:"):
         animation=m.animation
         _telegram_upload_file(m,animation.file_id,animation.file_name or "telegram_animation.mp4",animation.mime_type or "video/mp4",animation.file_size)
