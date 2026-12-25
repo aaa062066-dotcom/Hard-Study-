@@ -582,6 +582,11 @@ def start(m):
     if m.chat.type=="private":
         uid=m.from_user.id
         admin_control.touch_user(m.from_user)
+        with sqlite3.connect(DB_PATH, timeout=20) as _c:
+            _blocked = _c.execute("SELECT is_blocked FROM hs_users WHERE user_id=?", (uid,)).fetchone()
+        if _blocked and _blocked[0] and not admin_control.is_admin(uid):
+            show(m.chat.id, "🚫 تم تقييد استخدامك لهذا البوت.", None, uid)
+            return
         if admin_control.get_setting("maintenance_mode", "0") == "1" and not admin_control.is_admin(uid):
             show(m.chat.id, admin_control.get_setting("maintenance_message", "🛠 البوت في وضع الصيانة حالياً."), None, uid)
             return
@@ -713,6 +718,15 @@ def callbacks(q):
     if data.startswith("adm:"):
         admin_control.handle_admin_callback(q)
         return
+    if not admin_control.is_admin(uid):
+        with sqlite3.connect(DB_PATH, timeout=20) as _c:
+            _blocked = _c.execute("SELECT is_blocked FROM hs_users WHERE user_id=?", (uid,)).fetchone()
+        if _blocked and _blocked[0]:
+            show(chat, "🚫 تم تقييد استخدامك لهذا البوت.", None, uid)
+            return
+        if admin_control.get_setting("maintenance_mode", "0") == "1":
+            show(chat, admin_control.get_setting("maintenance_message", "🛠 البوت في وضع الصيانة حالياً."), None, uid)
+            return
     if data == "tasks" and admin_control.get_setting("feature_tasks", "1") != "1":
         show(chat, "مدير المهام متوقف مؤقتاً من الإدارة.", home_kb(), uid)
         return
@@ -754,7 +768,11 @@ def callbacks(q):
         uase_upload_counts.pop(uid,None)
         show(chat,HOME_TEXT,home_kb(),uid)
     elif data=="home":
-        states.pop(uid,None); show(chat,HOME_TEXT,home_kb(),uid)
+        states.pop(uid,None)
+        _home = home_kb()
+        if admin_control.is_admin(uid):
+            _home.add(InlineKeyboardButton("🛡 لوحة الإدارة", callback_data="adm:home"))
+        show(chat,admin_control.get_setting("welcome_text",HOME_TEXT),_home,uid)
     elif data=="tasks": states.pop(uid,None); task_screen(chat,uid)
     elif data == "task_stats":
         with db_lock, closing(db()) as c:
