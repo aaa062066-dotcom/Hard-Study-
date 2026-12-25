@@ -170,7 +170,6 @@ def _show_status(chat, uid):
         tasks = c.execute("SELECT COUNT(*) FROM hs_tasks").fetchone()[0]
         errors = c.execute("SELECT COUNT(*) FROM hs_errors").fetchone()[0]
         last = c.execute("SELECT source,message,created_at FROM hs_errors ORDER BY id DESC LIMIT 1").fetchone()
-    import os
     text = ("📊 حالة النظام\n\n🟢 البوت: يعمل\n"
             "👥 المستخدمون المسجلون: %s\n🚫 المحظورون: %s\n🛡 المشرفون: %s\n"
             "📝 المهام المخزنة: %s\n⚠️ الأخطاء المسجلة: %s\n💾 قاعدة البيانات: %s\n"
@@ -230,7 +229,7 @@ def handle_admin_callback(q):
     elif data == "adm:maintenance_toggle":
         value = "0" if get_setting("maintenance_mode") == "1" else "1"
         _set(uid, "maintenance_mode", value)
-        open_panel(chat, uid, )
+        open_panel(chat, uid)
     elif data.startswith("adm:toggle:"):
         key = data.split(":", 2)[2]
         if key not in {"feature_tasks", "feature_calculator", "feature_uase", "feature_pdf"}:
