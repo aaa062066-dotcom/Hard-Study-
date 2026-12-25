@@ -49,6 +49,9 @@ def setup(bot, db_path, owner_id, home_kb, show):
             "maintenance_message": "🛠 البوت في وضع الصيانة حالياً. حاول لاحقاً.",
             "feature_tasks": "1", "feature_calculator": "1",
             "feature_uase": "1", "feature_pdf": "1", "max_pdf_mb": "19",
+            "timezone": "Asia/Baghdad", "default_reminder_hour": "9",
+            "label_tasks": "📝 قائمة المهام", "label_calculator": "🧮 الحاسبة العلمية",
+            "label_uase": "🎓 المنصة التعليمية", "label_pdf": "📄 أدوات PDF",
             "ilovepdf_url": "https://www.ilovepdf.com/ar",
         }
         for key, value in defaults.items():
@@ -144,7 +147,8 @@ def open_panel(chat_id, uid):
         [("📊 حالة النظام", "adm:status"), ("🎛 الخصائص", "adm:features")],
         [("🖥 الواجهة والرسائل", "adm:ui"), ("📁 الملفات والتحويل", "adm:files")],
         [("👥 المستخدمون والمشرفون", "adm:users"), ("📜 السجلات", "adm:logs")],
-        [("🛠 وضع الصيانة", "adm:maintenance"), ("⬅️ الرئيسية", "adm:main")],
+        [("🕒 الوقت والمنطقة", "adm:system"), ("🛠 وضع الصيانة", "adm:maintenance")],
+        [("⬅️ الرئيسية", "adm:main")],
     ])
     SHOW(chat_id, "🛡 Hard Study Control Center\n\nإدارة إعدادات البوت وسجلاته. التغييرات المحفوظة هنا تُطبّق فوراً دون Redeploy.", k, uid)
 
@@ -223,8 +227,16 @@ def handle_admin_callback(q):
     elif data == "adm:logs":
         _show_logs(chat, uid)
     elif data == "adm:ui":
-        k = _kb([[("✏️ تعديل رسالة الترحيب", "adm:edit:welcome_text")], [("⬅️ الإدارة", "adm:home")]])
-        SHOW(chat, "🖥 الواجهة والرسائل\nتعديل رسالة الترحيب يُحفظ فوراً.", k, uid)
+        k = _kb([[("✏️ رسالة الترحيب", "adm:edit:welcome_text")],
+                 [("📝 اسم زر المهام", "adm:edit:label_tasks"), ("🧮 اسم زر الحاسبة", "adm:edit:label_calculator")],
+                 [("🎓 اسم زر المنصة", "adm:edit:label_uase"), ("📄 اسم زر PDF", "adm:edit:label_pdf")],
+                 [("⬅️ الإدارة", "adm:home")]])
+        SHOW(chat, "🖥 الواجهة والرسائل\nيمكن تعديل رسالة الترحيب وتسميات الأزرار الرئيسية، وتظهر عند فتح القائمة مجدداً.", k, uid)
+    elif data == "adm:system":
+        k = _kb([[("🌍 المنطقة الزمنية: " + get_setting("timezone", "Asia/Baghdad"), "adm:edit:timezone")],
+                 [("⏰ ساعة الموعد الافتراضية: " + get_setting("default_reminder_hour", "9") + ":00", "adm:edit:default_reminder_hour")],
+                 [("⬅️ الإدارة", "adm:home")]])
+        SHOW(chat, "🕒 إعدادات الوقت\nتُستخدم المنطقة الزمنية في حساب المواعيد والتذكيرات. الساعة الافتراضية للمهام التي لا تتضمن وقتاً.", k, uid)
     elif data == "adm:files":
         k = _kb([[("📏 حد الملف: %s MB" % get_setting("max_pdf_mb", "19"), "adm:edit:max_pdf_mb")],
                  [("🌐 رابط iLovePDF", "adm:edit:ilovepdf_url")], [("⬅️ الإدارة", "adm:home")]])
@@ -247,12 +259,16 @@ def handle_admin_callback(q):
             _show_features(chat, uid)
     elif data.startswith("adm:edit:"):
         key = data.split(":", 2)[2]
-        if key not in {"welcome_text", "maintenance_message", "max_pdf_mb", "ilovepdf_url"}:
+        if key not in {"welcome_text", "maintenance_message", "max_pdf_mb", "ilovepdf_url", "timezone", "default_reminder_hour", "label_tasks", "label_calculator", "label_uase", "label_pdf"}:
             open_panel(chat, uid)
         else:
             ADMIN_STATES[uid] = "edit:" + key
             prompts = {"welcome_text": "أرسل رسالة الترحيب الجديدة.", "maintenance_message": "أرسل رسالة الصيانة الجديدة.",
-                       "max_pdf_mb": "أرسل الحد بالميغابايت من 1 إلى 19.", "ilovepdf_url": "أرسل رابط iLovePDF."}
+                       "max_pdf_mb": "أرسل الحد بالميغابايت من 1 إلى 19.", "ilovepdf_url": "أرسل رابط iLovePDF.",
+                       "timezone": "أرسل اسم المنطقة الزمنية بصيغة IANA، مثل Asia/Baghdad أو Europe/London.",
+                       "default_reminder_hour": "أرسل الساعة الافتراضية من 0 إلى 23 (مثلاً 9 تعني 09:00).",
+                       "label_tasks": "أرسل النص الجديد لزر المهام.", "label_calculator": "أرسل النص الجديد لزر الحاسبة.",
+                       "label_uase": "أرسل النص الجديد لزر المنصة.", "label_pdf": "أرسل النص الجديد لزر PDF."}
             SHOW(chat, prompts[key], InlineKeyboardMarkup().add(InlineKeyboardButton("إلغاء", callback_data="adm:home")), uid)
     elif data.startswith("adm:input:"):
         action = data.split(":", 2)[2]
@@ -298,6 +314,24 @@ def handle_admin_text(m):
             if not value.startswith("https://") or "ilovepdf.com" not in value:
                 ADMIN_STATES[uid] = state
                 SHOW(m.chat.id, "أرسل رابطاً صحيحاً يبدأ بـ https:// ويخص ilovepdf.com.", HOME(), uid)
+                return
+        elif key == "timezone":
+            try:
+                from zoneinfo import ZoneInfo
+                ZoneInfo(value)
+            except Exception:
+                ADMIN_STATES[uid] = state
+                SHOW(m.chat.id, "اسم المنطقة الزمنية غير معروف. مثال صحيح: Asia/Baghdad.", HOME(), uid)
+                return
+        elif key == "default_reminder_hour":
+            try:
+                hour = int(value.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")))
+                if not 0 <= hour <= 23:
+                    raise ValueError
+                value = str(hour)
+            except ValueError:
+                ADMIN_STATES[uid] = state
+                SHOW(m.chat.id, "أدخل ساعة من 0 إلى 23.", HOME(), uid)
                 return
         if not value:
             ADMIN_STATES[uid] = state
