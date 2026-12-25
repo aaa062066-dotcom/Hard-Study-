@@ -71,6 +71,10 @@ def get_setting(key, default=""):
         return default
 
 
+def has_pending(uid):
+    return int(uid or 0) in ADMIN_STATES
+
+
 def is_admin(uid):
     if int(uid or 0) == OWNER_ID:
         return True
@@ -294,6 +298,9 @@ def handle_admin_text(m):
             SHOW(m.chat.id, "لا يمكن حفظ قيمة فارغة. أعد الإرسال.", HOME(), uid)
             return
         _set(uid, key, value[:3500])
+        if key == "max_pdf_mb":
+            import pdf_tools
+            pdf_tools.set_max_input_mb(int(value))
         SHOW(m.chat.id, "✅ تم حفظ الإعداد وتسجيل التغيير.", HOME(), uid)
         return
     try:
@@ -324,9 +331,9 @@ def handle_admin_text(m):
         blocked = 1 if state == "block_user" else 0
         with closing(_db()) as c:
             stamp = _now()
-            c.execute("INSERT INTO hs_users(user_id,first_seen,last_seen,is_blocked) VALUES(?,?,?,?,?) "
+            c.execute("INSERT INTO hs_users(user_id,username,first_name,first_seen,last_seen,is_blocked) VALUES(?,?,?,?,?,?) "
                       "ON CONFLICT(user_id) DO UPDATE SET is_blocked=excluded.is_blocked",
-                      (target, "", "", stamp, blocked))
+                      (target, "", "", stamp, stamp, blocked))
             c.commit()
         _audit(uid, state, str(target))
         result = ("تم حظر المستخدم: " if blocked else "تم رفع الحظر عن المستخدم: ") + str(target)
