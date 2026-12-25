@@ -62,7 +62,7 @@ async function rememberUser(db, user) {
 
 function commandOf(text = "") {
   const trimmed = text.trim();
-  const match = trimmed.match(/^\\/([a-z0-9_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/i);
+  const match = trimmed.match(/^\/([a-z0-9_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
   return match ? { command: match[1].toLowerCase(), argument: (match[2] || "").trim() } : null;
 }
 
@@ -72,7 +72,7 @@ async function listTasks(env, chatId, userId) {
   ).bind(String(userId)).all();
 
   if (!result.results.length) {
-    await sendMessage(env, chatId, "📝 لا توجد مهام غير مكتملة حالياً.\\n\\nلإضافة مهمة أرسل:\\n/add عنوان المهمة");
+    await sendMessage(env, chatId, "📝 لا توجد مهام غير مكتملة حالياً.\n\nلإضافة مهمة أرسل:\n/add عنوان المهمة");
     return;
   }
 
@@ -82,7 +82,7 @@ async function listTasks(env, chatId, userId) {
     lines.push(`• #${task.id}  ${task.title}${task.due_text ? ` | ${task.due_text}` : ""}`);
     keyboard.push([{ text: `✅ إكمال #${task.id}`, callback_data: `done:${task.id}` }]);
   }
-  await sendMessage(env, chatId, lines.join("\\n"), { inline_keyboard: keyboard });
+  await sendMessage(env, chatId, lines.join("\n"), { inline_keyboard: keyboard });
 }
 
 async function handleMessage(env, message) {
@@ -101,18 +101,18 @@ async function handleMessage(env, message) {
   switch (parsed.command) {
     case "start":
       await sendMessage(env, chatId,
-        "هلا بيك في بوت مُساعد المهندس ✈️\\n\\nهذه نسخة الاختبار الجديدة من Hard Study.\\nاستخدم /help لعرض الوظائف المتاحة في هذه المرحلة.");
+        "هلا بيك في بوت مُساعد المهندس ✈️\n\nهذه نسخة الاختبار الجديدة من Hard Study.\nاستخدم /help لعرض الوظائف المتاحة في هذه المرحلة.");
       break;
     case "help":
       await sendMessage(env, chatId,
-        "🛠 أوامر نسخة الاختبار\\n\\n/add عنوان المهمة  إضافة مهمة\\n/tasks عرض المهام\\n/done رقم المهمة  إكمال مهمة\\n/delete رقم المهمة  حذف مهمة\\n/ping فحص الاتصال\\n\\nهذه نسخة تأسيسية، ولم تُنقل إليها جميع وظائف البوت القديم بعد.");
+        "🛠 أوامر نسخة الاختبار\n\n/add عنوان المهمة  إضافة مهمة\n/tasks عرض المهام\n/done رقم المهمة  إكمال مهمة\n/delete رقم المهمة  حذف مهمة\n/ping فحص الاتصال\n\nهذه نسخة تأسيسية، ولم تُنقل إليها جميع وظائف البوت القديم بعد.");
       break;
     case "ping":
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
       break;
     case "add": {
       if (!parsed.argument) {
-        await sendMessage(env, chatId, "اكتب عنوان المهمة بعد الأمر، مثال:\\n/add مراجعة نظرية السيطرة");
+        await sendMessage(env, chatId, "اكتب عنوان المهمة بعد الأمر، مثال:\n/add مراجعة نظرية السيطرة");
         break;
       }
       const inserted = await env.DB.prepare(
@@ -147,7 +147,7 @@ async function handleMessage(env, message) {
 
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
-  const match = (callback.data || "").match(/^done:(\\d+)$/);
+  const match = (callback.data || "").match(/^done:(\d+)$/);
   if (!match) {
     await answerCallback(env, callback.id, "هذا الإجراء غير متاح.");
     return;
