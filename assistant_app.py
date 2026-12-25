@@ -119,8 +119,22 @@ def now():
     return datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
 
 
+def reminder_timezone():
+    try:
+        return ZoneInfo(admin_control.get_setting("timezone", "Asia/Baghdad"))
+    except Exception:
+        return ZoneInfo("Asia/Baghdad")
+
+
+def reminder_hour():
+    try:
+        return max(0, min(23, int(admin_control.get_setting("default_reminder_hour", "9"))))
+    except (TypeError, ValueError):
+        return 9
+
+
 def baghdad_now():
-    return datetime.now(REMINDER_TZ).replace(tzinfo=None)
+    return datetime.now(reminder_timezone()).replace(tzinfo=None)
 
 
 def task_due_datetime(due_text):
@@ -129,15 +143,15 @@ def task_due_datetime(due_text):
     try:
         raw = str(due_text).strip()
         if len(raw) <= 10:
-            return datetime.combine(date.fromisoformat(raw[:10]), time(REMINDER_HOUR), REMINDER_TZ)
+            return datetime.combine(date.fromisoformat(raw[:10]), time(reminder_hour()), reminder_timezone())
         parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        return parsed.replace(tzinfo=REMINDER_TZ) if parsed.tzinfo is None else parsed.astimezone(REMINDER_TZ)
+        return parsed.replace(tzinfo=reminder_timezone()) if parsed.tzinfo is None else parsed.astimezone(reminder_timezone())
     except (TypeError, ValueError):
         return None
 
 
 def sync_custom_task_reminders():
-    current = datetime.now(REMINDER_TZ)
+    current = datetime.now(reminder_timezone())
     with db_lock, closing(db()) as c:
         rows = c.execute(
             "SELECT s.id,s.task_id,s.user_id,s.offset_minutes,t.due_text "
@@ -260,9 +274,9 @@ def home_kb():
     if rows:
         k.row(*rows)
     if admin_control.get_setting("feature_uase", "1") == "1":
-        k.add(InlineKeyboardButton("🎓 المنصة التعليمية", web_app=WebAppInfo(url="https://aaa062066-dotcom-production.up.railway.app")))
+        k.add(InlineKeyboardButton(admin_control.get_setting("label_uase", "🎓 المنصة التعليمية"), web_app=WebAppInfo(url="https://aaa062066-dotcom-production.up.railway.app")))
     if admin_control.get_setting("feature_pdf", "1") == "1":
-        k.add(InlineKeyboardButton("📄 أدوات PDF", callback_data="pdf:menu"))
+        k.add(InlineKeyboardButton(admin_control.get_setting("label_pdf", "📄 أدوات PDF"), callback_data="pdf:menu"))
     return k
 
 
