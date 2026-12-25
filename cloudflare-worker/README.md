@@ -10,9 +10,10 @@ Implemented in this first migration slice:
 - Telegram webhook endpoint: `POST /telegram/webhook`
 - Telegram webhook secret-header validation
 - Worker health endpoint: `GET /`
-- D1-backed user registration
+- D1-backed user registration and task storage
 - Basic test-bot commands: `/start`, `/help`, `/ping`, `/add`, `/tasks`, `/done`, `/delete`
 - Per-user task ownership checks
+- Telegram update deduplication with retryable failed-update state
 
 Not ported yet: the full legacy task UI and filters, reminders/scheduler, calculator Mini App integration, PDF/OCR/conversion tools, admin control center, and all other legacy workflows. Do not treat this first slice as feature parity or switch the primary bot to it.
 
@@ -26,10 +27,10 @@ Not ported yet: the full legacy task UI and filters, reminders/scheduler, calcul
 
 ## Cloudflare resources
 
-Create a D1 database named `hard-study-db`. Then replace the placeholder
-`REPLACE_WITH_D1_DATABASE_ID` in `wrangler.toml` with the database ID shown by Cloudflare.
+The Worker uses the existing D1 database named `hard-study-db`, bound as `DB`.
+Its database ID is already configured in `wrangler.toml`. Do not replace it with a placeholder.
 
-Apply the initial schema:
+Apply the migrations to the remote D1 database:
 
 ```sh
 npx wrangler d1 migrations apply hard-study-db --remote
@@ -52,7 +53,7 @@ npx wrangler d1 migrations apply hard-study-db --local
 npm run dev
 ```
 
-For a remote deployment after D1 and secrets are configured:
+For a remote deployment after D1 migrations and test-bot secrets are configured:
 
 ```sh
 npm run deploy
