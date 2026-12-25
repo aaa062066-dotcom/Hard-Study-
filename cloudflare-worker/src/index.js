@@ -128,7 +128,7 @@ async function handleMessage(env, message) {
     case "delete": {
       const id = Number.parseInt(parsed.argument, 10);
       if (!Number.isSafeInteger(id) || id < 1) {
-        await sendMessage(env, chatId, `اكتب رقم المهمة بعد / ${parsed.command}، مثال: /${parsed.command} 12`);
+        await sendMessage(env, chatId, `اكتب رقم المهمة بعد الأمر، مثال: /${parsed.command} 12`);
         break;
       }
       const sql = parsed.command === "done"
