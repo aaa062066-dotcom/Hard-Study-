@@ -78,11 +78,12 @@ def has_pending(uid):
 
 
 def user_restricted(uid):
-    if is_admin(uid):
-        return False
+    admin = is_admin(uid)
     with closing(_db()) as c:
         row = c.execute("SELECT is_blocked FROM hs_users WHERE user_id=?", (int(uid),)).fetchone()
-    return bool(row and row[0]) or get_setting("maintenance_mode", "0") == "1"
+    blocked = bool(row and row[0]) and not admin
+    maintenance = get_setting("maintenance_mode", "0") == "1"
+    return blocked or maintenance
 
 
 def is_admin(uid):

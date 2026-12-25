@@ -601,7 +601,7 @@ def start(m):
         if _blocked and _blocked[0] and not admin_control.is_admin(uid):
             show(m.chat.id, "🚫 تم تقييد استخدامك لهذا البوت.", None, uid)
             return
-        if admin_control.get_setting("maintenance_mode", "0") == "1" and not admin_control.is_admin(uid):
+        if admin_control.get_setting("maintenance_mode", "0") == "1":
             show(m.chat.id, admin_control.get_setting("maintenance_message", "🛠 البوت في وضع الصيانة حالياً."), None, uid)
             return
         move_panel_to_bottom(m.chat.id, uid)
@@ -1009,9 +1009,9 @@ def text_messages(m):
             _blocked = _c.execute("SELECT is_blocked FROM hs_users WHERE user_id=?", (uid,)).fetchone()
         if _blocked and _blocked[0]:
             return
-        if admin_control.get_setting("maintenance_mode", "0") == "1":
-            show(m.chat.id, admin_control.get_setting("maintenance_message", "🛠 البوت في وضع الصيانة حالياً."), None, uid)
-            return
+    if admin_control.get_setting("maintenance_mode", "0") == "1":
+        show(m.chat.id, admin_control.get_setting("maintenance_message", "🛠 البوت في وضع الصيانة حالياً."), None, uid)
+        return
     if txt.startswith("/"): return
     try: bot.delete_message(m.chat.id,m.message_id)
     except Exception: pass
