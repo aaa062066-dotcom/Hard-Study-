@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import requests
 import telebot
 import pdf_tools
+import admin_control
 from telebot import apihelper
 from telebot.types import (
     InlineKeyboardButton, InlineKeyboardMarkup, InputFile,
@@ -43,6 +44,7 @@ uase_upload_counts = {}
 task_views = {}
 CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/"
 HOME_TEXT = "هلا بيك في بوت مُساعد المهندس"
+OWNER_ID = 1153829962
 REMINDER_TZ = ZoneInfo("Asia/Baghdad")
 REMINDER_HOUR = 9
 UASE_UPLOAD_API_URL = os.getenv("UASE_UPLOAD_API_URL", "https://aaa062066-dotcom-production.up.railway.app").strip().rstrip("/")
@@ -250,10 +252,17 @@ def move_panel_to_bottom(chat_id, uid):
 
 def home_kb():
     k = InlineKeyboardMarkup(row_width=2)
-    k.row(InlineKeyboardButton("📝 قائمة المهام", callback_data="tasks"),
-          InlineKeyboardButton("🧮 الحاسبة العلمية", web_app=WebAppInfo(url=CALCULATOR_URL)))
-    k.add(InlineKeyboardButton("🎓 المنصة التعليمية", web_app=WebAppInfo(url="https://aaa062066-dotcom-production.up.railway.app")))
-    k.add(InlineKeyboardButton("📄 أدوات PDF", callback_data="pdf:menu"))
+    rows = []
+    if admin_control.get_setting("feature_tasks", "1") == "1":
+        rows.append(InlineKeyboardButton("📝 قائمة المهام", callback_data="tasks"))
+    if admin_control.get_setting("feature_calculator", "1") == "1":
+        rows.append(InlineKeyboardButton("🧮 الحاسبة العلمية", web_app=WebAppInfo(url=CALCULATOR_URL)))
+    if rows:
+        k.row(*rows)
+    if admin_control.get_setting("feature_uase", "1") == "1":
+        k.add(InlineKeyboardButton("🎓 المنصة التعليمية", web_app=WebAppInfo(url="https://aaa062066-dotcom-production.up.railway.app")))
+    if admin_control.get_setting("feature_pdf", "1") == "1":
+        k.add(InlineKeyboardButton("📄 أدوات PDF", callback_data="pdf:menu"))
     return k
 
 
@@ -562,6 +571,12 @@ def parse_task_details(raw_text):
 
 
 
+@bot.message_handler(commands=["admin"])
+def admin_command(m):
+    if m.chat.type == "private" and m.from_user:
+        admin_control.open_panel(m.chat.id, m.from_user.id)
+
+
 @bot.message_handler(commands=["start","menu"])
 def start(m):
     if m.chat.type=="private":
@@ -582,7 +597,11 @@ def start(m):
             show(m.chat.id,"📎 جلسة إضافة ملفات إلى منصة UASE\n\nأرسل الملفات واحداً تلو الآخر، ويمكنك إرسال أكثر من ملف في الجلسة نفسها.\nسيُضاف كل ملف مباشرةً إلى المادة أو المختبر المحدد مع الحفاظ على ترتيب الإرسال.\n\n⏳ صلاحية الجلسة 10 دقائق. بعد الانتهاء اضغط «إنهاء الإضافة».",InlineKeyboardMarkup().add(InlineKeyboardButton("إلغاء",callback_data="uase_upload_cancel")),uid)
             return
         states.pop(uid,None)
-        show(m.chat.id,HOME_TEXT,home_kb(),uid)
+        welcome = admin_control.get_setting("welcome_text", HOME_TEXT)
+        k = home_kb()
+        if admin_control.is_admin(uid):
+            k.add(InlineKeyboardButton("🛡 لوحة الإدارة", callback_data="adm:home"))
+        show(m.chat.id,welcome,k,uid)
 
 
 def _uase_upload_keyboard(uid):
@@ -1083,6 +1102,7 @@ def text_messages(m):
 def main():
     init_db()
     pdf_tools.setup(bot, states, show, home_kb)
+    admin_control.setup(bot, DB_PATH, OWNER_ID, home_kb, show)
     print(f"Hard Study Assistant starting. Database: {DB_PATH}")
     print("Enabled: task manager, reminders, scientific calculator, and PDF/Word tools.")
     threading.Thread(target=reminder_loop, name="task-reminders", daemon=True).start()
