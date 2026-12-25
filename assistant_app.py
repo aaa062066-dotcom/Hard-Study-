@@ -268,9 +268,9 @@ def home_kb():
     k = InlineKeyboardMarkup(row_width=2)
     rows = []
     if admin_control.get_setting("feature_tasks", "1") == "1":
-        rows.append(InlineKeyboardButton("📝 قائمة المهام", callback_data="tasks"))
+        rows.append(InlineKeyboardButton(admin_control.get_setting("label_tasks", "📝 قائمة المهام"), callback_data="tasks"))
     if admin_control.get_setting("feature_calculator", "1") == "1":
-        rows.append(InlineKeyboardButton("🧮 الحاسبة العلمية", web_app=WebAppInfo(url=CALCULATOR_URL)))
+        rows.append(InlineKeyboardButton(admin_control.get_setting("label_calculator", "🧮 الحاسبة العلمية"), web_app=WebAppInfo(url=CALCULATOR_URL)))
     if rows:
         k.row(*rows)
     if admin_control.get_setting("feature_uase", "1") == "1":
