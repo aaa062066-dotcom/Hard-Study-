@@ -74,6 +74,14 @@ def has_pending(uid):
     return int(uid or 0) in ADMIN_STATES
 
 
+def user_restricted(uid):
+    if is_admin(uid):
+        return False
+    with closing(_db()) as c:
+        row = c.execute("SELECT is_blocked FROM hs_users WHERE user_id=?", (int(uid),)).fetchone()
+    return bool(row and row[0]) or get_setting("maintenance_mode", "0") == "1"
+
+
 def is_admin(uid):
     if int(uid or 0) == OWNER_ID:
         return True
