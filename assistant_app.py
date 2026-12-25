@@ -728,10 +728,10 @@ def callbacks(q):
         if admin_control.get_setting("maintenance_mode", "0") == "1":
             show(chat, admin_control.get_setting("maintenance_message", "🛠 البوت في وضع الصيانة حالياً."), None, uid)
             return
-    if data == "tasks" and admin_control.get_setting("feature_tasks", "1") != "1":
+    if (data == "tasks" or data.startswith("task_")) and admin_control.get_setting("feature_tasks", "1") != "1":
         show(chat, "مدير المهام متوقف مؤقتاً من الإدارة.", home_kb(), uid)
         return
-    if data == "pdf:menu" and admin_control.get_setting("feature_pdf", "1") != "1":
+    if data.startswith("pdf:") and admin_control.get_setting("feature_pdf", "1") != "1":
         show(chat, "أدوات PDF متوقفة مؤقتاً من الإدارة.", home_kb(), uid)
         return
     if pdf_tools.handle_callback(q):
@@ -982,6 +982,14 @@ def text_messages(m):
     if admin_control.has_pending(uid):
         admin_control.handle_admin_text(m)
         return
+    if not admin_control.is_admin(uid):
+        with sqlite3.connect(DB_PATH, timeout=20) as _c:
+            _blocked = _c.execute("SELECT is_blocked FROM hs_users WHERE user_id=?", (uid,)).fetchone()
+        if _blocked and _blocked[0]:
+            return
+        if admin_control.get_setting("maintenance_mode", "0") == "1":
+            show(m.chat.id, admin_control.get_setting("maintenance_message", "🛠 البوت في وضع الصيانة حالياً."), None, uid)
+            return
     if txt.startswith("/"): return
     try: bot.delete_message(m.chat.id,m.message_id)
     except Exception: pass
