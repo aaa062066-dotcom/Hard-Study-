@@ -1146,7 +1146,7 @@ def text_messages(m):
 
 def main():
     init_db()
-    pdf_tools.setup(bot, states, show, home_kb, admin_control.get_setting)
+    pdf_tools.setup(bot, states, show, home_kb, admin_control.get_setting, admin_control.log_error)
     admin_control.setup(bot, DB_PATH, OWNER_ID, home_kb, show)
     print(f"Hard Study Assistant starting. Database: {DB_PATH}")
     print("Enabled: task manager, reminders, scientific calculator, and PDF/Word tools.")
