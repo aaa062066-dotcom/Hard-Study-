@@ -177,7 +177,7 @@ def send_pending_custom_reminders():
         try:
             bot.send_message(uid, msg, disable_notification=bool(silent))
         except Exception as exc:
-            print("Custom reminder send failed:", str(exc)[:180])
+            admin_control.log_error("task_reminder_send", exc)
             continue
         with db_lock, closing(db()) as c:
             c.execute("UPDATE hs_task_reminder_queue SET sent_at=? WHERE id=? AND sent_at=''", (now_text, rid))
@@ -191,7 +191,7 @@ def reminder_loop():
             sync_custom_task_reminders()
             send_pending_custom_reminders()
         except Exception as exc:
-            print("Reminder worker error:", str(exc)[:200])
+            admin_control.log_error("reminder_worker", exc)
         time_module.sleep(30)
 
 
@@ -208,7 +208,7 @@ def show(chat_id, text, kb=None, uid=None, parse_mode=None):
                 if "message is not modified" in str(e).lower():
                     return mid
                 if "message to edit not found" not in str(e).lower() and "can't be edited" not in str(e).lower():
-                    print("Panel edit:", str(e)[:180])
+                    admin_control.log_error("panel_edit", e)
         msg = bot.send_message(chat_id, text, reply_markup=kb,
                                parse_mode=parse_mode, disable_web_page_preview=True)
         panel_ids[uid] = msg.message_id
@@ -232,7 +232,7 @@ def show_rich(chat_id, rich_message, kb=None, uid=None):
                     return mid
                 if ("message to edit not found" not in message
                         and "can't be edited" not in message):
-                    print("Rich panel edit:", str(e)[:180])
+                    admin_control.log_error("rich_panel_edit", e)
                     raise
         msg = bot.send_rich_message(chat_id, rich_message, reply_markup=kb)
         panel_ids[uid] = msg.message_id
@@ -247,7 +247,7 @@ def move_panel_to_bottom(chat_id, uid):
             try:
                 bot.delete_message(chat_id, mid)
             except Exception as exc:
-                print("Panel relocation delete:", str(exc)[:160])
+                admin_control.log_error("panel_relocation", exc)
 
 
 def home_kb():
@@ -672,6 +672,7 @@ def _telegram_upload_file(m, file_id, filename, mime_type, file_size=None):
         count=uase_upload_counts[uid]
         show(m.chat.id,f"✅ تمت إضافة الملف بنجاح.\n\n📎 عدد الملفات المضافة في هذه الجلسة: {count}\nأرسل الملف التالي، أو اضغط «إنهاء الإضافة» عند الاكتمال.",_uase_upload_keyboard(uid),uid)
     except Exception as exc:
+        admin_control.log_error("uase_upload", exc)
         show(m.chat.id,"تعذر رفع الملف: "+str(exc)+"\n\nيمكنك إعادة إرسال الملف خلال صلاحية الجلسة. إذا أضفت ملفات بالفعل، يمكنك إنهاء الجلسة بالزر أدناه.",_uase_upload_keyboard(uid),uid)
     return True
 
@@ -762,6 +763,7 @@ def callbacks(q):
             uase_upload_counts.pop(uid,None)
             show(chat,f"🎉 انتهت جلسة الإضافة بنجاح.\n\n✅ إجمالي الملفات المضافة: {count}\nارجع إلى منصة UASE وحدّث قائمة الملفات.",home_kb(),uid)
         except Exception as exc:
+            admin_control.log_error("uase_upload_finish", exc)
             show(chat,"تعذر إنهاء الجلسة: "+str(exc),_uase_upload_keyboard(uid),uid)
     elif data=="uase_upload_cancel":
         states.pop(uid,None)
@@ -1136,7 +1138,7 @@ def text_messages(m):
 
 def main():
     init_db()
-    pdf_tools.setup(bot, states, show, home_kb)
+    pdf_tools.setup(bot, states, show, home_kb, admin_control.get_setting)
     admin_control.setup(bot, DB_PATH, OWNER_ID, home_kb, show)
     print(f"Hard Study Assistant starting. Database: {DB_PATH}")
     print("Enabled: task manager, reminders, scientific calculator, and PDF/Word tools.")
