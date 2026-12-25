@@ -20,16 +20,21 @@ def setup(bot, states, show, home_kb):
     BOT.message_handler(content_types=["document", "photo"])(handle_upload)
 
 
+def _rtl_label(label):
+    """Keep Telegram button labels in a predictable reading direction."""
+    return "\u2067" + str(label) + "\u2069"
+
+
 def _kb(rows):
     k = InlineKeyboardMarkup(row_width=2)
     for row in rows:
-        k.row(*[InlineKeyboardButton(label, callback_data=data) for label, data in row])
+        k.row(*[InlineKeyboardButton(_rtl_label(label), callback_data=data) for label, data in row])
     return k
 
 
 def _menu(chat, uid):
     k = _kb([
-        [("📕 PDF إلى Word", "pdf:op:pdf_docx"), ("📘 Word إلى PDF", "pdf:op:docx_pdf")],
+        [("📕 تحويل PDF إلى Word", "pdf:op:pdf_docx"), ("📘 تحويل Word إلى PDF", "pdf:op:docx_pdf")],
         [("📄 PDF إلى نص", "pdf:op:pdf_txt"), ("🧾 نص إلى PDF", "pdf:op:text_pdf")],
         [("📝 نص إلى Word", "pdf:word:start"), ("📃 Word إلى نص", "pdf:op:docx_txt")],
         [("🖼️ صور إلى PDF", "pdf:op:images_pdf"), ("📸 PDF إلى صور", "pdf:op:pdf_images")],
