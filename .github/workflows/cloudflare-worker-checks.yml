@@ -1,0 +1,57 @@
+name: Cloudflare Worker checks
+
+on:
+  push:
+    branches:
+      - hard-study-cloudflare-webhook
+    paths:
+      - "cloudflare-worker/**"
+      - ".github/workflows/cloudflare-worker-checks.yml"
+  pull_request:
+    branches:
+      - hard-study-cloudflare-webhook
+    paths:
+      - "cloudflare-worker/**"
+      - ".github/workflows/cloudflare-worker-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript syntax
+        run: node --check cloudflare-worker/src/index.js
+
+      - name: Install SQLite
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes sqlite3
+
+      - name: Apply D1 migrations to a disposable SQLite database
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$RUNNER_TEMP/hard-study-migrations.db"
+          sqlite3 "$db" < cloudflare-worker/migrations/0001_initial.sql
+          sqlite3 "$db" < cloudflare-worker/migrations/0002_processed_updates.sql
+          tables="$(sqlite3 "$db" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('hs_users','hs_tasks','hs_processed_updates');")"
+          test "$tables" = "3"
+          sqlite3 "$db" "PRAGMA foreign_key_check;"
+
+      - name: Install Worker dependencies
+        working-directory: cloudflare-worker
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      - name: Validate Wrangler bundle without deploying
+        working-directory: cloudflare-worker
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/hard-study-worker-dry-run"
