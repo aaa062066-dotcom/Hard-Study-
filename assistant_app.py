@@ -172,7 +172,7 @@ def sync_custom_task_reminders():
 
 
 def send_pending_custom_reminders():
-    current = datetime.now(REMINDER_TZ)
+    current = datetime.now(reminder_timezone())
     now_text = current.strftime("%Y-%m-%d %H:%M:%S")
     retry_before = (current - timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
     with db_lock, closing(db()) as c:
@@ -859,7 +859,7 @@ def callbacks(q):
                 f"<code>{percent(count):4.1f}%</code>"
             )
 
-        updated_at = datetime.now(REMINDER_TZ).strftime("%Y-%m-%d  %H:%M")
+        updated_at = datetime.now(reminder_timezone()).strftime("%Y-%m-%d  %H:%M")
         stats_message = (
             "<b>📊 تقرير المهام الشخصي</b>\n"
             "<code>━━━━━━━━━━━━━━━━━━━━</code>\n"
@@ -1094,7 +1094,7 @@ def text_messages(m):
                 old_dt = task_due_datetime(old_due)
                 if not old_dt:
                     raise ValueError("موعد المهمة غير صالح.")
-                old_dt = max(old_dt, datetime.now(REMINDER_TZ))
+                old_dt = max(old_dt, datetime.now(reminder_timezone()))
                 new_dt = old_dt + timedelta(minutes=minutes)
                 new_due = new_dt.strftime("%Y-%m-%d %H:%M")
                 c.execute("UPDATE hs_tasks SET due_text=? WHERE id=? AND user_id=?", (new_due, tid, uid))
