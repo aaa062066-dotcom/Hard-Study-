@@ -10,6 +10,12 @@ from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 BOT = STATES = SHOW = HOME = None
 MAX_INPUT = 19 * 1024 * 1024
+
+def set_max_input_mb(value):
+    global MAX_INPUT
+    MAX_INPUT = max(1, min(19, int(value))) * 1024 * 1024
+
+
 MAX_TEXT = 35000
 UPLOADS = {}
 
