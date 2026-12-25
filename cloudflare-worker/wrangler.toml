@@ -8,5 +8,5 @@ enabled = true
 [[d1_databases]]
 binding = "DB"
 database_name = "hard-study-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "248051ec-bf6e-4369-ab6b-ce6bbf7daaf9"
 migrations_dir = "migrations"
