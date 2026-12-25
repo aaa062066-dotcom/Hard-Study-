@@ -201,8 +201,10 @@ export default {
     }
 
     if (url.pathname === "/setup-webhook" && request.method === "POST") {
-      if (!env.WEBHOOK_SETUP_SECRET || !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
-        return json({ ok: false, error: "Setup secrets are not configured" }, 503);
+      const missing = ["WEBHOOK_SETUP_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"]
+        .filter((name) => !env[name]);
+      if (missing.length) {
+        return json({ ok: false, error: "Worker is missing required runtime secrets", missing }, 503);
       }
       let body;
       try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
