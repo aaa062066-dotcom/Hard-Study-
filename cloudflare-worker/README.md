@@ -73,3 +73,11 @@ and pass the same secret as Telegram's `secret_token` parameter. Do not set a we
 3. Port calculator integration and review the existing PDF/OCR toolchain for compatible external services.
 4. Review data ownership and backup/restore procedures before any data migration.
 5. Run a feature-by-feature acceptance test before planning a primary-bot cutover.
+
+## Legacy assistant database import preparation
+
+Migration 0003_legacy_import_staging.sql creates a separate hs_legacy_* namespace for the current assistant_app.py database: tasks, reminders, users, profiles, notes, calendar, admin settings and audit records. This is intentional: the test bot already owns hs_tasks and hs_users with incompatible columns. Never import the FadeHost SQLite database into those test tables.
+
+This migration only prepares empty destination tables. It does not copy FadeHost data, change the primary bot, or enable the new bot's full feature set. A verified FadeHost backup, schema/integrity check, row-count reconciliation, and restore test are still required before importing data or switching the primary webhook.
+
+The Worker remains a limited test-bot implementation. Full parity still requires porting reminder scheduling, rich task controls, calculator Mini App, admin controls, UASE upload session handling, and document/PDF processing to compatible Worker services.
