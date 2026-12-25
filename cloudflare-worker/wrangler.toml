@@ -1,0 +1,12 @@
+name = "hard-study-bot"
+main = "src/index.js"
+compatibility_date = "2026-12-25"
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hard-study-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
