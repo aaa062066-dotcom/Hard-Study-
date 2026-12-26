@@ -124,13 +124,13 @@ async function listLegacyProfile(env, chatId, userId) {
     return;
   }
   await sendMessage(env, chatId,
-    "👤 الملف الشخصي المستعاد\\n\\n" +
-    "الاسم: " + (row.full_name || "غير محدد") + "\\n" +
-    "الجامعة: " + (row.university || "غير محددة") + "\\n" +
-    "القسم: " + (row.department || "غير محدد") + "\\n" +
-    "المرحلة: " + (row.stage || "غير محددة") + "\\n" +
+    "👤 الملف الشخصي المستعاد\n\n" +
+    "الاسم: " + (row.full_name || "غير محدد") + "\n" +
+    "الجامعة: " + (row.university || "غير محددة") + "\n" +
+    "القسم: " + (row.department || "غير محدد") + "\n" +
+    "المرحلة: " + (row.stage || "غير محددة") + "\n" +
     "آخر تحديث: " + (row.updated_at || "غير معروف") +
-    "\\n\\nمعاينة للقراءة فقط.");
+    "\n\nمعاينة للقراءة فقط.");
 }
 
 async function listLegacyNotes(env, chatId, userId) {
@@ -147,12 +147,12 @@ async function listLegacyNotes(env, chatId, userId) {
   }
   const lines = ["🗒 الملاحظات المستعادة:"];
   for (const row of result.results) {
-    lines.push("\\n#" + row.id + " " + (row.title || "ملاحظة") +
-      "\\n" + String(row.body || "").slice(0, 2500) +
-      (row.created_at ? "\\n" + row.created_at : ""));
+    lines.push("\n#" + row.id + " " + (row.title || "ملاحظة") +
+      "\n" + String(row.body || "").slice(0, 2500) +
+      (row.created_at ? "\n" + row.created_at : ""));
   }
-  lines.push("\\nمعاينة للقراءة فقط.");
-  await sendMessage(env, chatId, lines.join("\\n"));
+  lines.push("\nمعاينة للقراءة فقط.");
+  await sendMessage(env, chatId, lines.join("\n"));
 }
 
 async function listLegacyCalendar(env, chatId, userId) {
@@ -172,7 +172,7 @@ async function listLegacyCalendar(env, chatId, userId) {
     lines.push("• #" + row.id + " " + row.title + " | " + row.event_date);
   }
   lines.push("معاينة للقراءة فقط.");
-  await sendMessage(env, chatId, lines.join("\\n"));
+  await sendMessage(env, chatId, lines.join("\n"));
 }
 
 async function handleMessage(env, message) {
