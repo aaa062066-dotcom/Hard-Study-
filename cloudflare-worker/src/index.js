@@ -85,6 +85,32 @@ async function listTasks(env, chatId, userId) {
   await sendMessage(env, chatId, lines.join("\n"), { inline_keyboard: keyboard });
 }
 
+const LEGACY_OWNER_ID = "1153829962";
+
+// Read-only bridge for the imported FadeHost records. Never writes to legacy tables.
+async function listLegacyTasks(env, chatId, userId) {
+  if (String(userId) !== LEGACY_OWNER_ID) {
+    await sendMessage(env, chatId, "هذا الأمر مخصص لمالك البوت فقط.");
+    return;
+  }
+  const result = await env.DB.prepare(
+    "SELECT id, title, due_text, priority, is_done FROM hs_legacy_tasks WHERE user_id = ? ORDER BY is_done, CASE WHEN due_text = '' THEN 1 ELSE 0 END, due_text ASC, id DESC LIMIT 30",
+  ).bind(String(userId)).all();
+  if (!result.results.length) {
+    await sendMessage(env, chatId, "لم أعثر على مهام قديمة مرتبطة بحساب تيليجرام هذا. لم يتم تعديل أي بيانات.");
+    return;
+  }
+  const lines = ["🗂 مهامك المستعادة من نسخة البوت القديم:"];
+  for (const task of result.results) {
+    const status = Number(task.is_done) ? "✅" : "⏳";
+    const priority = Number(task.priority) > 0 ? "⭐".repeat(Math.min(5, Number(task.priority))) : "⚪";
+    const due = task.due_text ? " | " + task.due_text : "";
+    lines.push(status + " #" + task.id + " " + task.title + " | " + priority + due);
+  }
+  lines.push("\\nهذه معاينة للقراءة فقط. لم يتم نقل المهام أو تغييرها.");
+  await sendMessage(env, chatId, lines.join("\\n"));
+}
+
 async function handleMessage(env, message) {
   if (!message?.chat?.id || !message?.from?.id) return;
   const chatId = message.chat.id;
@@ -105,7 +131,7 @@ async function handleMessage(env, message) {
       break;
     case "help":
       await sendMessage(env, chatId,
-        "🛠 أوامر نسخة الاختبار\n\n/add عنوان المهمة  إضافة مهمة\n/tasks عرض المهام\n/done رقم المهمة  إكمال مهمة\n/delete رقم المهمة  حذف مهمة\n/ping فحص الاتصال\n\nهذه نسخة تأسيسية، ولم تُنقل إليها جميع وظائف البوت القديم بعد.");
+        "🛠 أوامر نسخة الاختبار\n\n/add عنوان المهمة  إضافة مهمة\n/tasks عرض المهام\n/done رقم المهمة  إكمال مهمة\n/delete رقم المهمة  حذف مهمة\n/ping معاينة المهام القديمة: /legacy_tasks (للمالك)\\n\\nفحص الاتصال\n\nهذه نسخة تأسيسية، ولم تُنقل إليها جميع وظائف البوت القديم بعد.");
       break;
     case "ping":
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
@@ -123,6 +149,9 @@ async function handleMessage(env, message) {
     }
     case "tasks":
       await listTasks(env, chatId, userId);
+      break;
+    case "legacy_tasks":
+      await listLegacyTasks(env, chatId, userId);
       break;
     case "done":
     case "delete": {
