@@ -108,7 +108,7 @@ async function listLegacyTasks(env, chatId, userId) {
     lines.push(status + " #" + task.id + " " + task.title + " | " + priority + due);
   }
   lines.push("\nهذه معاينة للقراءة فقط. لم يتم نقل المهام أو تغييرها.");
-  await sendMessage(env, chatId, lines.join("\\n"));
+  await sendMessage(env, chatId, lines.join("\n"));
 }
 
 async function handleMessage(env, message) {
@@ -131,7 +131,7 @@ async function handleMessage(env, message) {
       break;
     case "help":
       await sendMessage(env, chatId,
-        "🛠 أوامر نسخة الاختبار\n\n/add عنوان المهمة  إضافة مهمة\n/tasks عرض المهام\n/done رقم المهمة  إكمال مهمة\n/delete رقم المهمة  حذف مهمة\n/ping معاينة المهام القديمة: /legacy_tasks (للمالك)\\n\\nفحص الاتصال\n\nهذه نسخة تأسيسية، ولم تُنقل إليها جميع وظائف البوت القديم بعد.");
+        "🛠 أوامر نسخة الاختبار\\n\\n/add عنوان المهمة  إضافة مهمة\\n/tasks عرض المهام\\n/done رقم المهمة  إكمال مهمة\\n/delete رقم المهمة  حذف مهمة\\n/legacy_tasks معاينة مهام النسخة القديمة (للمالك)\\n/ping فحص الاتصال\\n\\nهذه نسخة تأسيسية، ولم تُنقل إليها جميع وظائف البوت القديم بعد.");
       break;
     case "ping":
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
