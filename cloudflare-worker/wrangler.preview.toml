@@ -1,0 +1,12 @@
+name = "hard-study-bot-legacy-preview"
+main = "src/index.js"
+compatibility_date = "2026-12-25"
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hard-study-db"
+database_id = "248051ec-bf6e-4369-ab6b-ce6bbf7daaf9"
+migrations_dir = "migrations"
