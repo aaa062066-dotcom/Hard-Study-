@@ -107,7 +107,7 @@ async function listLegacyTasks(env, chatId, userId) {
     const due = task.due_text ? " | " + task.due_text : "";
     lines.push(status + " #" + task.id + " " + task.title + " | " + priority + due);
   }
-  lines.push("\\nهذه معاينة للقراءة فقط. لم يتم نقل المهام أو تغييرها.");
+  lines.push("\nهذه معاينة للقراءة فقط. لم يتم نقل المهام أو تغييرها.");
   await sendMessage(env, chatId, lines.join("\\n"));
 }
 
