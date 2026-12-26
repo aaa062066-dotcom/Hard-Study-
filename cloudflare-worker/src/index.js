@@ -111,6 +111,70 @@ async function listLegacyTasks(env, chatId, userId) {
   await sendMessage(env, chatId, lines.join("\n"));
 }
 
+async function listLegacyProfile(env, chatId, userId) {
+  if (String(userId) !== LEGACY_OWNER_ID) {
+    await sendMessage(env, chatId, "هذا الأمر مخصص لمالك البوت فقط.");
+    return;
+  }
+  const row = await env.DB.prepare(
+    "SELECT full_name, university, department, stage, updated_at FROM hs_legacy_profiles WHERE user_id = ?",
+  ).bind(String(userId)).first();
+  if (!row) {
+    await sendMessage(env, chatId, "لا يوجد ملف شخصي قديم لهذا الحساب.");
+    return;
+  }
+  await sendMessage(env, chatId,
+    "👤 الملف الشخصي المستعاد\\n\\n" +
+    "الاسم: " + (row.full_name || "غير محدد") + "\\n" +
+    "الجامعة: " + (row.university || "غير محددة") + "\\n" +
+    "القسم: " + (row.department || "غير محدد") + "\\n" +
+    "المرحلة: " + (row.stage || "غير محددة") + "\\n" +
+    "آخر تحديث: " + (row.updated_at || "غير معروف") +
+    "\\n\\nمعاينة للقراءة فقط.");
+}
+
+async function listLegacyNotes(env, chatId, userId) {
+  if (String(userId) !== LEGACY_OWNER_ID) {
+    await sendMessage(env, chatId, "هذا الأمر مخصص لمالك البوت فقط.");
+    return;
+  }
+  const result = await env.DB.prepare(
+    "SELECT id, title, body, created_at FROM hs_legacy_notes WHERE user_id = ? ORDER BY id DESC LIMIT 10",
+  ).bind(String(userId)).all();
+  if (!result.results.length) {
+    await sendMessage(env, chatId, "لا توجد ملاحظات قديمة لهذا الحساب.");
+    return;
+  }
+  const lines = ["🗒 الملاحظات المستعادة:"];
+  for (const row of result.results) {
+    lines.push("\\n#" + row.id + " " + (row.title || "ملاحظة") +
+      "\\n" + String(row.body || "").slice(0, 2500) +
+      (row.created_at ? "\\n" + row.created_at : ""));
+  }
+  lines.push("\\nمعاينة للقراءة فقط.");
+  await sendMessage(env, chatId, lines.join("\\n"));
+}
+
+async function listLegacyCalendar(env, chatId, userId) {
+  if (String(userId) !== LEGACY_OWNER_ID) {
+    await sendMessage(env, chatId, "هذا الأمر مخصص لمالك البوت فقط.");
+    return;
+  }
+  const result = await env.DB.prepare(
+    "SELECT id, title, event_date FROM hs_legacy_calendar WHERE user_id = ? ORDER BY event_date, id LIMIT 25",
+  ).bind(String(userId)).all();
+  if (!result.results.length) {
+    await sendMessage(env, chatId, "لا توجد أحداث قديمة في التقويم لهذا الحساب.");
+    return;
+  }
+  const lines = ["📅 أحداث التقويم المستعادة:"];
+  for (const row of result.results) {
+    lines.push("• #" + row.id + " " + row.title + " | " + row.event_date);
+  }
+  lines.push("معاينة للقراءة فقط.");
+  await sendMessage(env, chatId, lines.join("\\n"));
+}
+
 async function handleMessage(env, message) {
   if (!message?.chat?.id || !message?.from?.id) return;
   const chatId = message.chat.id;
@@ -131,7 +195,7 @@ async function handleMessage(env, message) {
       break;
     case "help":
       await sendMessage(env, chatId,
-        "🛠 أوامر نسخة الاختبار\n\n/add عنوان المهمة  إضافة مهمة\n/tasks عرض المهام\n/done رقم المهمة  إكمال مهمة\n/delete رقم المهمة  حذف مهمة\n/legacy_tasks معاينة مهام النسخة القديمة (للمالك)\n/ping فحص الاتصال\n\nهذه نسخة تأسيسية، ولم تُنقل إليها جميع وظائف البوت القديم بعد.");
+        "🛠 أوامر نسخة الاختبار\\n\\n/add عنوان المهمة  إضافة مهمة\\n/tasks عرض المهام\\n/done رقم المهمة  إكمال مهمة\\n/delete رقم المهمة  حذف مهمة\\n/legacy_tasks معاينة المهام القديمة\\n/legacy_profile معاينة الملف الشخصي القديم\\n/legacy_notes معاينة الملاحظات القديمة\\n/legacy_calendar معاينة التقويم القديم\\n/ping فحص الاتصال\\n\\nبيانات النسخة القديمة للقراءة فقط في هذه المرحلة.");
       break;
     case "ping":
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
@@ -152,6 +216,15 @@ async function handleMessage(env, message) {
       break;
     case "legacy_tasks":
       await listLegacyTasks(env, chatId, userId);
+      break;
+    case "legacy_profile":
+      await listLegacyProfile(env, chatId, userId);
+      break;
+    case "legacy_notes":
+      await listLegacyNotes(env, chatId, userId);
+      break;
+    case "legacy_calendar":
+      await listLegacyCalendar(env, chatId, userId);
       break;
     case "done":
     case "delete": {
