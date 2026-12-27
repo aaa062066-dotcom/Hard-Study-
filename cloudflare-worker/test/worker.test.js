@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  normalizeDigits,
+  parseLegacyTaskInput,
+  validTaskDue,
+  taskFilterSql,
+  parseReminderOffset,
+  zonedWallNow,
+  reminderWallTime,
+} from "../src/index.js";
+
+test("normalizes Arabic and Persian digits", () => {
+  assert.equal(normalizeDigits("١٢٣ ۴۵۶"), "123 456");
+});
+
+test("parses Arabic task title, date and priority", () => {
+  assert.deepEqual(
+    parseLegacyTaskInput("مراجعة السيطرة / 2027-1-7 / 5"),
+    { title: "مراجعة السيطرة", due: "2027-01-07", priority: 5 },
+  );
+});
+
+test("parses a task without a date", () => {
+  assert.deepEqual(parseLegacyTaskInput("قراءة المحاضرة"), {
+    title: "قراءة المحاضرة",
+    due: "",
+    priority: 0,
+  });
+});
+
+test("rejects impossible calendar dates", () => {
+  assert.throws(() => parseLegacyTaskInput("مراجعة / 2027-02-31"));
+  assert.equal(validTaskDue("2027-02-31"), false);
+  assert.equal(validTaskDue("2027-02-28"), true);
+});
+
+test("validates supported task filters", () => {
+  assert.equal(taskFilterSql("overdue"), " AND is_done=0 AND due_text<>'' AND substr(due_text,1,10) < ?");
+  assert.equal(taskFilterSql("priority:5"), " AND priority=?");
+  assert.equal(taskFilterSql("not-a-filter"), null);
+});
+
+test("parses reminder offsets from minutes through years", () => {
+  assert.equal(parseReminderOffset("١٥ دقيقة"), 15);
+  assert.equal(parseReminderOffset("2 ساعة"), 120);
+  assert.equal(parseReminderOffset("3 أسابيع"), 30240);
+  assert.equal(parseReminderOffset("سنة"), 525600);
+  assert.equal(parseReminderOffset("2 سنة"), 1051200);
+  assert.equal(parseReminderOffset("0 دقيقة"), null);
+  assert.equal(parseReminderOffset("وقت لاحق"), null);
+});
+
+test("uses the configured default reminder hour", () => {
+  assert.equal(reminderWallTime("2027-01-07", 60, 10), "2027-01-07 09:00:00");
+  assert.equal(reminderWallTime("2027-01-07 13:30", 30, 10), "2027-01-07 13:00:00");
+});
+
+test("handles reminder offsets across midnight and rejects invalid dates", () => {
+  assert.equal(reminderWallTime("2027-01-07 00:30", 60), "2027-01-06 23:30:00");
+  assert.equal(reminderWallTime("2027-02-31", 10), null);
+  assert.equal(reminderWallTime("2027-01-07 27:30", 10), null);
+});
+
+test("formats wall time in the requested timezone", () => {
+  assert.equal(zonedWallNow("Asia/Baghdad", new Date("2027-01-07T06:00:00Z")), "2027-01-07 09:00:00");
+  assert.equal(zonedWallNow("UTC", new Date("2027-01-07T06:00:00Z")), "2027-01-07 06:00:00");
+});
