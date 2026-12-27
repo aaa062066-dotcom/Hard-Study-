@@ -19,7 +19,7 @@ The Worker currently contains preview ports for:
 - User profiles, notes, calendar events, basic administration, feature toggles, blocked users, audit/error logs.
 - Calculator Mini App launch.
 - UASE upload flow with an explicit staging-only URL guard; uploads fail closed until a separate staging endpoint is configured.
-- Text-to-Word with selectable font/size and heading recognition, text-to-PDF through DOCX/iLoveAPI, Word-to-text for DOCX files, DOCX-to-PDF, PDF compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, PDF-to-Markdown, multi-PDF merge, multi-image-to-PDF, rotation, text watermarking, and selected-page removal; PDF-to-Word remains an external iLovePDF handoff.
+- Text-to-Word with selectable font/size and heading recognition, text-to-PDF through DOCX/iLoveAPI, Word-to-text for DOCX files, DOCX-to-PDF, PDF compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, PDF-to-Markdown, multi-PDF merge, multi-image-to-PDF, rotation, text watermarking, selected-page removal, and page reordering by ordered ranges; PDF-to-Word remains an external iLovePDF handoff.
 
 This is not yet full feature parity. The task UI now uses Telegram's native Rich Message table with per-row actions and an editable single-panel workflow. Remaining PDF tools include page reordering and configurable header/footer operations. Live end-to-end acceptance tests have not been completed.
 
