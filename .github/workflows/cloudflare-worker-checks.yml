@@ -46,8 +46,8 @@ jobs:
             echo "Applying $migration"
             sqlite3 "$db" < "$migration"
           done
-          tables="$(sqlite3 "$db" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('hs_users','hs_tasks','hs_processed_updates','hs_legacy_upload_sessions','hs_legacy_pdf_sessions','hs_legacy_task_reminder_queue','hs_legacy_task_sessions');")"
-          test "$tables" = "7"
+          tables="$(sqlite3 "$db" "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('hs_users','hs_tasks','hs_processed_updates','hs_legacy_upload_sessions','hs_legacy_pdf_sessions','hs_legacy_task_reminder_queue','hs_legacy_task_sessions','hs_legacy_pdf_batch_files');")"
+          test "$tables" = "8"
           unique_index="$(sqlite3 "$db" "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='hs_legacy_reminder_queue_unique';")"
           test "$unique_index" = "1"
           sqlite3 "$db" "PRAGMA foreign_key_check;"
