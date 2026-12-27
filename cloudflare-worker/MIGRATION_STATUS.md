@@ -60,10 +60,11 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 
 ## Task reminder port (preview branch)
 - Added `/remind ID | duration | silent` and `/reminders ID`, with an inline reminder-management entry on each task.
-- Supports Arabic and English minute/hour/day/week/month/year units, capped at one year; silent delivery is passed to Telegram's `disable_notification`.
+- Supports Arabic and English minute/hour/day/week/month/year units with safe-integer bounds; silent delivery is passed to Telegram's `disable_notification`.
 - Added a scheduled Worker handler that runs every minute in `wrangler.preview.toml`, creates future queue entries from legacy reminder settings, and delivers due reminders.
-- Queue delivery claims each row conditionally before sending, retries failed deliveries after ten minutes, and marks successful deliveries as sent. The production Wrangler config was not given a cron trigger.
-- The scheduler uses Baghdad wall-clock time and the legacy default of 09:00 for tasks without an explicit time.
+- Queue delivery claims each row conditionally before sending, retries failed deliveries after ten minutes, and marks successful deliveries as sent. Migration `0006_reminder_queue_idempotency.sql` adds a unique queue key, and inserts use `OR IGNORE` to protect against overlapping cron executions. The production Wrangler config was not given a cron trigger.
+- The scheduler defaults to Baghdad wall-clock time and 09:00, and now honors validated `timezone` and `default_reminder_hour` settings. The admin `/setting` command can update these two values.
+- Added nine automated Node.js tests for digit normalization, task parsing, date validation, task filters, reminder offsets, default-hour arithmetic, midnight rollover, and timezone formatting. The Worker test workflow runs `npm test`; the Cloudflare validation workflow now applies all migrations 0001-0006 to a disposable SQLite database.
 - This code is committed to the preview branch only. It is not active until the preview Worker is deployed with the preview config and its isolated D1 migrations/schema are verified.
 
 ## Additional preview feature ports
@@ -87,4 +88,4 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - The task interface still lacks the old guided button-driven edit/postpone flows; the new command-based equivalents are available for preview.
 - The task parser now supports Arabic and English month names, Iraqi month names, numeric dates, verbal day/month forms, Arabic digits, time, and priority labels. It still needs broader edge-case comparison against the Python parser.
 - Reminder scheduling and delivery code is implemented for preview, but it remains inactive until the isolated preview Worker is deployed with the preview Wrangler config and tested end-to-end.
-- The Worker JavaScript has passed repeated syntax compilation checks. Eight reminder parser/time tests and eight multilingual task-parser tests passed in local isolated helper checks. The latest GitHub Python syntax and Full Code Audit workflows have passed; the new Worker-specific Node test workflow is running for the latest commit. No end-to-end Preview D1 or live Telegram test has been performed, so this slice is not production-ready.
+- The Worker JavaScript has passed repeated syntax compilation checks. Eight reminder parser/time tests and eight multilingual task-parser tests passed in earlier isolated helper checks. Nine automated Worker Node.js tests are now committed; the latest run is being checked after a default-hour regression was found and corrected. No end-to-end Preview D1 or live Telegram test has been performed, so this slice is not production-ready.
