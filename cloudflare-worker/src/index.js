@@ -738,6 +738,30 @@ async function legacyPdfLimitBytes(env){
  const megabytes=Number.isInteger(value)&&value>=1&&value<=19?value:19;
  return megabytes*1024*1024;
 }
+function parseWatermarkInput(raw){
+ const parts=String(raw||"").split("|").map(x=>x.trim()),text=parts[0]||"";
+ if(!text||text.length>100||parts.length>10)return null;
+ const out={text,transparency:35,pages:"all",vertical_position:"middle",horizontal_position:"center",font_family:"Arial Unicode MS",font_size:28,font_color:"#888888",rotation:0,layer:"below"};
+ if(parts.length>1&&parts[1])out.pages=parts[1];
+ if(parts.length>2&&parts[2])out.transparency=Number(normalizeDigits(parts[2]));
+ const vertical={"أعلى":"top","وسط":"middle","أسفل":"bottom",top:"top",middle:"middle",bottom:"bottom"};
+ const horizontal={"يسار":"left","وسط":"center","يمين":"right",left:"left",center:"center",right:"right"};
+ if(parts.length>3&&parts[3])out.vertical_position=vertical[parts[3]];
+ if(parts.length>4&&parts[4])out.horizontal_position=horizontal[parts[4]];
+ if(parts.length>5&&parts[5])out.font_family=parts[5];
+ if(parts.length>6&&parts[6])out.font_size=Number(normalizeDigits(parts[6]));
+ if(parts.length>7&&parts[7])out.font_color=parts[7];
+ if(parts.length>8&&parts[8])out.rotation=Number(normalizeDigits(parts[8]));
+ if(parts.length>9&&parts[9])out.layer=({"فوق":"above","تحت":"below",above:"above",below:"below"})[parts[9]];
+ const pages=/^(all|\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*|-?\d+-end)$/i;
+ const fonts=["Arial Unicode MS","Arial","Courier","Helvetica","Times New Roman","Verdana"];
+ if(!pages.test(out.pages)||!Number.isInteger(out.transparency)||out.transparency<1||out.transparency>100||
+  !["top","middle","bottom"].includes(out.vertical_position)||!["left","center","right"].includes(out.horizontal_position)||
+  !fonts.includes(out.font_family)||!Number.isInteger(out.font_size)||out.font_size<6||out.font_size>72||
+  !/^#[0-9a-f]{6}$/i.test(out.font_color)||!Number.isInteger(out.rotation)||out.rotation<0||out.rotation>360||
+  !["above","below"].includes(out.layer))return null;
+ return out;
+}
 function pdfOperationDetails(operation){
  const map={
   compress:{tool:"compress",label:"ضغط PDF",extension:"pdf",mime:"application/pdf",options:{compression_level:"recommended"}},
@@ -912,7 +936,7 @@ async function handlePdfUpload(env,message){
    }
    if(operation==="watermark"){
     if(!String(sessionOptions.text||"").trim()){await sendMessage(env,chatId,"أرسل نص العلامة المائية أولًا.");return true;}
-    options.text=String(sessionOptions.text).slice(0,80);
+    Object.assign(options,sessionOptions);
    }
    if(operation==="remove"){
     if(!String(sessionOptions.remove_pages||"").trim()){await sendMessage(env,chatId,"أرسل الصفحات المطلوب حذفها أولًا.");return true;}
@@ -1032,9 +1056,10 @@ async function handlePdfOptionTextSession(env,message){
  if(!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
  if(text==="/cancelpdf"||text==="/cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء إعداد PDF.");return true;}
  if(session.operation==="pdf_watermark_text"){
-  if(!text||text.length>80){await sendMessage(env,chatId,"أرسل نصًا من 1 إلى 80 حرفًا للعلامة المائية.");return true;}
-  await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET operation='pdf_watermark',files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(JSON.stringify({text}),uid).run();
-  await sendMessage(env,chatId,"تم حفظ العلامة المائية. أرسل ملف PDF لتطبيقها.");
+  const settings=parseWatermarkInput(text);
+  if(!settings){await sendMessage(env,chatId,"صيغة العلامة المائية غير صحيحة.\nأرسل النص فقط، أو استخدم:\nالنص | الصفحات | الشفافية 1-100 | أعلى/وسط/أسفل | يسار/وسط/يمين | الخط | الحجم | اللون #RRGGBB | الدوران 0-360 | فوق/تحت\nمثال: نسخة تجريبية | all | 35 | وسط | وسط | Arial Unicode MS | 28 | #888888 | 0 | تحت");return true;}
+  await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET operation='pdf_watermark',files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(JSON.stringify(settings),uid).run();
+  await sendMessage(env,chatId,"تم حفظ العلامة المائية وإعداداتها. أرسل ملف PDF لتطبيقها.");
   return true;
  }
  const pages=normalizeDigits(text);
