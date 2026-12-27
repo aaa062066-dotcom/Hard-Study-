@@ -14,7 +14,7 @@ This is the isolated Cloudflare port of the Hard Study Telegram assistant. It is
 ## Preview implementation
 
 The Worker currently contains preview ports for:
-- Task creation, parsing, filters, search, statistics, guided inline edit/postpone, completion, and deletion.
+- Task creation through guided inline steps or commands, parsing, filters, search, statistics, guided inline edit/postpone, completion, and deletion.
 - Reminder settings, Baghdad-default scheduling, configurable timezone/default hour, silent delivery, retry queue, and duplicate prevention.
 - User profiles, notes, calendar events, basic administration, feature toggles, blocked users, audit/error logs.
 - Calculator Mini App launch.
