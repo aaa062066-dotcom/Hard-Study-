@@ -988,6 +988,26 @@ async function finishPdfBatch(env,message){
  return true;
 }
 
+async function handlePdfOptionTextSession(env,message){
+ const uid=String(message.from.id),chatId=message.chat.id,text=String(message.text||"").trim();
+ const session=await env.DB.prepare("SELECT operation,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
+ if(!session||!["pdf_watermark_text","pdf_remove_pages"].includes(session.operation))return false;
+ if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت جلسة إعداد PDF. ابدأ من قائمة الأدوات مجددًا.");return true;}
+ if(!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
+ if(text==="/cancelpdf"||text==="/cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء إعداد PDF.");return true;}
+ if(session.operation==="pdf_watermark_text"){
+  if(!text||text.length>80){await sendMessage(env,chatId,"أرسل نصًا من 1 إلى 80 حرفًا للعلامة المائية.");return true;}
+  await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET operation='pdf_watermark',files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(JSON.stringify({text}),uid).run();
+  await sendMessage(env,chatId,"تم حفظ العلامة المائية. أرسل ملف PDF لتطبيقها.");
+  return true;
+ }
+ const pages=normalizeDigits(text);
+ if(!/^(?:\d+(?:-\d+)?|-\\d+-end)(?:,(?:\d+(?:-\d+)?|-\\d+-end))*$/i.test(pages)){await sendMessage(env,chatId,"صيغة الصفحات غير صحيحة. مثال: 2-4,6,8-9");return true;}
+ await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET operation='pdf_remove',files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(JSON.stringify({remove_pages:pages}),uid).run();
+ await sendMessage(env,chatId,"تم تحديد الصفحات "+pages+". أرسل ملف PDF لحذفها.");
+ return true;
+}
+
 async function handleTextDocumentSession(env,message){
  const uid=String(message.from.id),chatId=message.chat.id,text=String(message.text||"").trim();
  const session=await env.DB.prepare("SELECT operation,files_json,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
@@ -1036,6 +1056,7 @@ async function handleMessage(env, message) {
   if(await handleUaseUpload(env,message))return;
   if(await handlePdfUpload(env,message))return;
   if(await finishPdfBatch(env,message))return;
+  if(await handlePdfOptionTextSession(env,message))return;
   if(await handleTextDocumentSession(env,message))return;
   if(await handleLegacyTaskInteractionMessage(env,message))return;
 
