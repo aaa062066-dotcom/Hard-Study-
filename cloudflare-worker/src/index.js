@@ -150,6 +150,8 @@ function reminderWallTime(dueText,offsetMinutes){
  const raw=String(dueText||"").trim(),m=raw.match(/^(20\d{2})-(\d{2})-(\d{2})(?:\s+([01]\d|2[0-3]):([0-5]\d))?$/);
  if(!m)return null;
  const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),h=Number(m[4]||9),mi=Number(m[5]||0);
+ const check=new Date(Date.UTC(y,mo-1,d));
+ if(check.getUTCFullYear()!==y||check.getUTCMonth()!==mo-1||check.getUTCDate()!==d)return null;
  const date=new Date(Date.UTC(y,mo-1,d,h,mi)-Number(offsetMinutes)*60000);
  if(date.getUTCFullYear()<2000)return null;
  return date.toISOString().slice(0,19).replace("T"," ");
@@ -329,7 +331,7 @@ async function handleMessage(env, message) {
     }
     case "remind": {
       const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),duration=p[1]||"";
-      const silent=p.slice(2).join(" ").includes("صامت")||p.slice(2).join(" ").toLowerCase().includes("silent");
+      const silent=p.slice(2).join(" ").includes("صامت")||p.slice(2).join(" ").toLowerCase().includes("silent")||/صامت|silent/i.test(p[1]||"");
       if(!Number.isSafeInteger(id)||id<1||!duration){await sendMessage(env,chatId,"الصيغة: /remind ID | 15 دقيقة | صامت\nالمدد المدعومة: دقائق، ساعات، أيام، أسابيع، أشهر، سنوات.");break;}
       const offset=parseReminderOffset(duration);
       if(!offset){await sendMessage(env,chatId,"لم أتعرف على المدة. مثال: 15 دقيقة أو ساعتان أو 3 أيام أو سنة.");break;}
@@ -346,7 +348,7 @@ async function handleMessage(env, message) {
       const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),title=p[1],due=p[2]==="-"?"":p[2],priority=Number(p[3]);
       if(!Number.isSafeInteger(id)||id<1||!title||p.length!==4||!(due===""||/^20\d{2}-\d{2}-\d{2}(?:\s+[0-2]\d:[0-5]\d)?$/.test(due))||!Number.isInteger(priority)||priority<0||priority>5){await sendMessage(env,chatId,"صيغة التعديل:\n/edit ID | العنوان | YYYY-MM-DD أو - | الأهمية 0-5");break;}
       const result=await env.DB.prepare("UPDATE hs_legacy_tasks SET title=?,due_text=?,priority=? WHERE id=? AND user_id=?").bind(title.slice(0,500),due,priority,id,String(userId)).run();
-      if(result.meta.changes){await syncTaskCalendar(env,userId,id,title.slice(0,500),due);await sendMessage(env,chatId,"✏️ تم تحديث المهمة #"+id+".");}else await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");
+      if(result.meta.changes){await syncTaskCalendar(env,userId,id,title.slice(0,500),due);await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,String(userId)).run();await sendMessage(env,chatId,"✏️ تم تحديث المهمة #"+id+".");}else await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");
       break;
     }
     case "postpone": {
