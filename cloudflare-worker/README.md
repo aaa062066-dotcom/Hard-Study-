@@ -1,83 +1,65 @@
-# Hard Study Cloudflare Worker (isolated migration)
+# Hard Study Cloudflare Worker
 
-This directory is a **separate, incremental port** of the Telegram bot to Cloudflare Workers.
-It does not replace or modify the existing FadeHost deployment.
+This is the isolated Cloudflare port of the Hard Study Telegram assistant. It is being developed on `cloudflare-legacy-readonly-bridge` and must not replace the live FadeHost bot until the full backup, feature parity, and acceptance checks are complete.
 
-## Current scope
+## Safety boundary
 
-Implemented in this first migration slice:
+- FadeHost remains live and unchanged.
+- The existing Telegram webhook must remain pointed at FadeHost.
+- Preview work uses only `hard-study-preview-db` through `wrangler.preview.toml`.
+- Never import the production bot token or production webhook secrets into Preview.
+- Never run `npm run d1:migrate:production` during this phase.
+- GitHub commits do not deploy the Worker or apply D1 migrations.
 
-- Telegram webhook endpoint: `POST /telegram/webhook`
-- Telegram webhook secret-header validation
-- Worker health endpoint: `GET /`
-- D1-backed user registration and task storage
-- Basic test-bot commands: `/start`, `/help`, `/ping`, `/add`, `/tasks`, `/done`, `/delete`
-- Per-user task ownership checks
-- Telegram update deduplication with retryable failed-update state
+## Preview implementation
 
-Not ported yet: the full legacy task UI and filters, reminders/scheduler, calculator Mini App integration, PDF/OCR/conversion tools, admin control center, and all other legacy workflows. Do not treat this first slice as feature parity or switch the primary bot to it.
+The Worker currently contains preview ports for:
+- Task creation, parsing, filters, search, statistics, edit, completion, deletion, and postponement.
+- Reminder settings, Baghdad-default scheduling, configurable timezone/default hour, silent delivery, retry queue, and duplicate prevention.
+- User profiles, notes, calendar events, basic administration, feature toggles, blocked users, audit/error logs.
+- Calculator Mini App launch.
+- UASE upload sessions and Telegram file forwarding to the UASE bridge.
+- DOCX-to-PDF conversion through iLoveAPI; PDF-to-Word remains an external iLovePDF handoff.
 
-## Safety rules
+This is not yet full feature parity. The task UI still lacks the old native Rich Message table and guided edit/postpone flows. PDF/OCR operations beyond the current DOCX-to-PDF path still require compatible processing services. Live end-to-end acceptance tests have not been completed.
 
-1. Keep the FadeHost bot running and unchanged during development.
-2. Use a separate Telegram test bot and its token for all initial tests.
-3. Never commit bot tokens, webhook secrets, Cloudflare API tokens, or other credentials.
-4. Do not import or copy the old SQLite database until a separate backup and migration plan is reviewed.
-5. UASE course files remain in the UASE platform; this Worker does not own or migrate them.
+## Preview D1 migrations
 
-## Cloudflare resources
-
-The Worker uses the existing D1 database named `hard-study-db`, bound as `DB`.
-Its database ID is already configured in `wrangler.toml`. Do not replace it with a placeholder.
-
-Apply the migrations to the remote D1 database:
+From this directory, run only:
 
 ```sh
-npx wrangler d1 migrations apply hard-study-db --remote
+npm run d1:migrate:preview
 ```
 
-Configure secrets on the Worker (never in source control):
+This uses `wrangler.preview.toml` and targets `hard-study-preview-db`. It applies migrations 0001 through 0006, including short-lived upload/PDF session tables and the reminder idempotency index.
+
+The production command is separate and must not be used during preview:
 
 ```sh
-npx wrangler secret put TELEGRAM_BOT_TOKEN
-npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+npm run d1:migrate:production
 ```
 
-Use a separate test-bot token for `TELEGRAM_BOT_TOKEN`. The webhook secret should be a random 1-256 character string using only Telegram-supported characters (A-Z, a-z, 0-9, underscore, hyphen).
+## Preview secrets and test bot
 
-## Local development
+Use a dedicated Telegram test bot, never the live FadeHost bot token. Configure secrets in the Preview environment only:
+- `TELEGRAM_BOT_TOKEN`
+- `TELEGRAM_WEBHOOK_SECRET`
+- `ILOVEAPI_SECRET_KEY` for DOCX-to-PDF testing
+- `UASE_BRIDGE_SECRET` only when a staging UASE backend is approved
+- `UASE_UPLOAD_API_URL` only if a staging endpoint is available
+
+Keep `WEBHOOK_SETUP_ENABLED` absent/false. The webhook setup endpoint is disabled unless that flag is explicitly set to `true`; do not enable it for the live bot.
+
+Detailed steps and the preview deployment command are in [PREVIEW_SETUP.md](PREVIEW_SETUP.md). Do not deploy until the isolated D1 migrations and test-bot secrets are verified.
+
+## Tests
 
 ```sh
-npm install
-npx wrangler d1 migrations apply hard-study-db --local
-npm run dev
+npm test
 ```
 
-For a remote deployment after D1 migrations and test-bot secrets are configured:
+The Node test suite covers task parsing, dates, filters, reminder offsets, default reminder hour, midnight rollover, and timezone formatting. GitHub Actions also validates JavaScript syntax, applies every migration to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run without deploying.
 
-```sh
-npm run deploy
-```
+## Current deployment decision
 
-The Worker URL is expected to be:
-`https://hard-study-bot.aaa062066.workers.dev`
-
-Set the Telegram webhook for the **test bot only** to:
-`https://hard-study-bot.aaa062066.workers.dev/telegram/webhook`
-and pass the same secret as Telegram's `secret_token` parameter. Do not set a webhook on the primary bot at this stage.
-
-## Next migration work
-
-1. Add automated tests and validate this webhook with the isolated test bot.
-2. Port the full task manager and Baghdad-time reminder scheduling.
-3. Port calculator integration and review the existing PDF/OCR toolchain for compatible external services.
-4. Review data ownership and backup/restore procedures before any data migration.
-5. Run a feature-by-feature acceptance test before planning a primary-bot cutover.
-
-## Legacy assistant database import preparation
-
-Migration 0003_legacy_import_staging.sql creates a separate hs_legacy_* namespace for the current assistant_app.py database: tasks, reminders, users, profiles, notes, calendar, admin settings and audit records. This is intentional: the test bot already owns hs_tasks and hs_users with incompatible columns. Never import the FadeHost SQLite database into those test tables.
-
-This migration only prepares empty destination tables. It does not copy FadeHost data, change the primary bot, or enable the new bot's full feature set. A verified FadeHost backup, schema/integrity check, row-count reconciliation, and restore test are still required before importing data or switching the primary webhook.
-
-The Worker remains a limited test-bot implementation. Full parity still requires porting reminder scheduling, rich task controls, calculator Mini App, admin controls, UASE upload session handling, and document/PDF processing to compatible Worker services.
+Do not deploy a live webhook or switch Telegram traffic. Do not stop FadeHost, change its files/database, or remove its backup. The PR remains a draft until Preview D1 and Telegram acceptance checks pass and the remaining parity gaps are closed.
