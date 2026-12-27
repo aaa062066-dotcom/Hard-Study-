@@ -742,7 +742,7 @@ function parseWatermarkInput(raw){
  const parts=String(raw||"").split("|").map(x=>x.trim()),text=parts[0]||"";
  if(!text||text.length>100||parts.length>10)return null;
  const out={text,transparency:35,pages:"all",vertical_position:"middle",horizontal_position:"center",font_family:"Arial Unicode MS",font_size:28,font_color:"#888888",rotation:0,layer:"below"};
- if(parts.length>1&&parts[1])out.pages=parts[1];
+ if(parts.length>1&&parts[1])out.pages=parts[1].replace(/[،؛\\s]+/g,",");
  if(parts.length>2&&parts[2])out.transparency=Number(normalizeDigits(parts[2]));
  const vertical={"أعلى":"top","وسط":"middle","أسفل":"bottom",top:"top",middle:"middle",bottom:"bottom"};
  const horizontal={"يسار":"left","وسط":"center","يمين":"right",left:"left",center:"center",right:"right"};
@@ -1062,7 +1062,7 @@ async function handlePdfOptionTextSession(env,message){
   await sendMessage(env,chatId,"تم حفظ العلامة المائية وإعداداتها. أرسل ملف PDF لتطبيقها.");
   return true;
  }
- const pages=normalizeDigits(text);
+ const pages=normalizeDigits(text).replace(/[،؛\\s]+/g,",");
  if(session.operation==="pdf_split_ranges"){
   if(!/^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$/.test(pages)){await sendMessage(env,chatId,"صيغة النطاقات غير صحيحة. مثال: 1-3,4-6,7-9");return true;}
   await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET operation='pdf_split',files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(JSON.stringify({ranges:pages}),uid).run();
