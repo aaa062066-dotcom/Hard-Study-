@@ -11,6 +11,7 @@ import {
   pdfOperationDetails,
   runILoveApiFiles,
   buildTaskRichMessage,
+  createDocxFromText,
 } from "../src/index.js";
 
 test("normalizes Arabic and Persian digits", () => {
@@ -163,4 +164,16 @@ test("renders an empty rich task table with a four-column message", () => {
   const table = rich.blocks.find((block) => block.type === "table");
   assert.equal(table.cells.length, 2);
   assert.equal(table.cells[1][0].colspan, 4);
+});
+
+test("creates a valid ZIP-based DOCX with Arabic RTL text, heading styles and selected font", () => {
+  const bytes = createDocxFromText("# عنوان التقرير\nهذا نص عربي & English.", { font: "Times New Roman", size: 14 });
+  assert.deepEqual(Array.from(bytes.slice(0, 4)), [80, 75, 3, 4]);
+  const packageText = new TextDecoder().decode(bytes);
+  assert.ok(packageText.includes("[Content_Types].xml"));
+  assert.ok(packageText.includes("word/document.xml"));
+  assert.ok(packageText.includes("Heading1"));
+  assert.ok(packageText.includes('w:ascii="Times New Roman"'));
+  assert.ok(packageText.includes('w:val="28"'));
+  assert.ok(packageText.includes("هذا نص عربي &amp; English."));
 });
