@@ -443,7 +443,7 @@ async function homeKeyboard(env){
  return {inline_keyboard:rows};
 }
 async function sendHelp(env,chatId){
- await sendMessage(env,chatId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة / التاريخ / الأهمية\n/tasks عرض المهام مع أزرار التعديل والتأجيل\n/filter overdue تصفية المهام\n/search كلمة البحث\n/stats إحصائيات المهام\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\n/postpone ID | YYYY-MM-DD أو عدد الأيام\n/cancel إلغاء التعديل أو التأجيل الجاري\n/reminders ID عرض تذكيرات المهمة\n/remind ID | المدة | صامت إضافة تذكير\n/profile عرض الملف الشخصي\n/setprofile الاسم | الجامعة | القسم | المرحلة\n/notes عرض الملاحظات\n/note العنوان | النص\n/delnote ID حذف ملاحظة\n/calendar عرض التقويم\n/event العنوان | YYYY-MM-DD إضافة حدث\n/delevent ID حذف حدث\n/admin لوحة الإدارة\n/pdf أدوات PDF وWord\n/docxpdf تحويل Word إلى PDF\n/done ID إكمال مهمة\n/delete ID حذف مهمة\n\nالتذكيرات افتراضيًا بتوقيت بغداد، والموعد دون ساعة يُحسب 09:00 صباحًا. يمكن للمالك تغيير timezone و default_reminder_hour من /setting.");
+ await sendMessage(env,chatId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة / التاريخ / الأهمية\n/tasks عرض المهام مع أزرار التعديل والتأجيل\n/filter overdue تصفية المهام\n/search كلمة البحث\n/stats إحصائيات المهام\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\n/postpone ID | YYYY-MM-DD أو عدد الأيام\n/cancel إلغاء التعديل أو التأجيل الجاري\n/reminders ID عرض تذكيرات المهمة\n/remind ID | المدة | صامت إضافة تذكير\n/profile عرض الملف الشخصي\n/setprofile الاسم | الجامعة | القسم | المرحلة\n/notes عرض الملاحظات\n/note العنوان | النص\n/delnote ID حذف ملاحظة\n/calendar عرض التقويم\n/event العنوان | YYYY-MM-DD إضافة حدث\n/delevent ID حذف حدث\n/admin لوحة الإدارة\n/pdf أدوات PDF وWord\n/docxpdf تحويل Word إلى PDF\n/finishpdf إنهاء دمج PDF أو تحويل الصور إلى PDF\n/cancelpdf إلغاء جلسة الملفات\n/done ID إكمال مهمة\n/delete ID حذف مهمة\n\nالتذكيرات افتراضيًا بتوقيت بغداد، والموعد دون ساعة يُحسب 09:00 صباحًا. يمكن للمالك تغيير timezone و default_reminder_hour من /setting.");
 }
 const UASE_UPLOAD_API_URL_DEFAULT="https://aaa062066-dotcom-production.up.railway.app";
 function uaseUploadKeyboard(count){
@@ -558,7 +558,7 @@ async function runILoveApiFile(env,tool,fileName,bytes,options={}){
 }
 async function startDocxPdf(env,chatId,userId){
  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
- await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at) VALUES(?,'docx_pdf',datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET operation='docx_pdf',created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId)).run();
+ await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at) VALUES(?,'docx_pdf',datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET operation='docx_pdf',created_at=datetime('now'),expires_at=datetime('now','+10 minutes'),files_json='[]'").bind(String(userId)).run();
  await sendMessage(env,chatId,"📘 أرسل ملف Word بصيغة DOCX خلال 10 دقائق لتحويله إلى PDF.\nتعتمد جودة التحويل على خدمة iLoveAPI.",{inline_keyboard:[[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
 }
 async function runILoveApiFiles(env,tool,files,options={}){
