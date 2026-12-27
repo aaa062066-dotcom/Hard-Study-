@@ -44,31 +44,21 @@ async function answerCallback(env, callbackId, text = "") {
   });
 }
 
-async function rememberUser(db, user) {
-  if (!user?.id) return;
-  await db.prepare(
-    `INSERT INTO hs_users (telegram_user_id, username, first_name, last_seen)
-     VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-     ON CONFLICT(telegram_user_id) DO UPDATE SET
-       username = excluded.username,
-       first_name = excluded.first_name,
-       last_seen = CURRENT_TIMESTAMP`,
-  ).bind(
-    String(user.id),
-    (user.username || "").slice(0, 100),
-    (user.first_name || "").slice(0, 160),
-  ).run();
-  await db.prepare(
-    `INSERT INTO hs_legacy_users(user_id,username,first_name,first_seen,last_seen)
-     VALUES(?,?,?,datetime('now'),datetime('now'))
-     ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_seen=datetime('now')`,
-  ).bind(String(user.id),(user.username||"").slice(0,100),(user.first_name||"").slice(0,160)).run();
+async function rememberUser(db,user){
+ if(!user?.id)return;
+ await db.prepare(
+  `INSERT INTO hs_legacy_users(user_id,username,first_name,first_seen,last_seen)
+   VALUES(?,?,?,datetime('now'),datetime('now'))
+   ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_seen=datetime('now')`,
+ ).bind(String(user.id),(user.username||"").slice(0,100),(user.first_name||"").slice(0,160)).run();
 }
-
 async function isLegacyAdmin(db,userId){
  if(String(userId)===LEGACY_OWNER_ID)return true;
  const row=await db.prepare("SELECT 1 ok FROM hs_legacy_admins WHERE user_id=? LIMIT 1").bind(String(userId)).first();
  return Boolean(row);
+}
+async function logLegacyError(db,source,error){
+ try{await db.prepare("INSERT INTO hs_legacy_errors(source,message,created_at) VALUES(?,?,datetime('now'))").bind(String(source).slice(0,120),String(error?.message||error||"Unknown error").slice(0,2000)).run();}catch(logError){console.error("Could not persist error log",logError?.message||"unknown");}
 }
 async function logLegacyAudit(db,actorId,action,details=""){
  await db.prepare("INSERT INTO hs_legacy_audit(actor_id,action,details,created_at) VALUES(?,?,?,datetime('now'))").bind(String(actorId),action,String(details).slice(0,1000)).run();
@@ -628,7 +618,7 @@ async function claimUpdate(db, updateId) {
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(processLegacyReminders(env).catch(error => console.error("Scheduled reminder cycle failed:",error?.message||"unknown")));
+    ctx.waitUntil(processLegacyReminders(env).catch(async error=>{console.error("Scheduled reminder cycle failed:",error?.message||"unknown");await logLegacyError(env.DB,"reminder_scheduler",error);}));
   },
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -712,6 +702,7 @@ export default {
       return json({ ok: true });
     } catch (error) {
       console.error("Webhook update failed:", error?.message || "Unknown error");
+      await logLegacyError(env.DB,"telegram_webhook",error);
       if (claimed) {
         try {
           await env.DB.prepare(
