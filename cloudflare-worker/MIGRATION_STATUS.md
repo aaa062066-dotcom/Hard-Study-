@@ -54,10 +54,18 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Task edits and postponements synchronize the linked legacy calendar row. Postponement clears queued reminders so stale queue entries are not delivered.
 - All these changes exist only on `cloudflare-legacy-readonly-bridge`. They have not been deployed and do not alter Production D1 or FadeHost.
 
+## Task reminder port (preview branch)
+- Added `/remind ID | duration | silent` and `/reminders ID`, with an inline reminder-management entry on each task.
+- Supports Arabic and English minute/hour/day/week/month/year units, capped at one year; silent delivery is passed to Telegram's `disable_notification`.
+- Added a scheduled Worker handler that runs every minute in `wrangler.preview.toml`, creates future queue entries from legacy reminder settings, and delivers due reminders.
+- Queue delivery claims each row conditionally before sending, retries failed deliveries after ten minutes, and marks successful deliveries as sent. The production Wrangler config was not given a cron trigger.
+- The scheduler uses Baghdad wall-clock time and the legacy default of 09:00 for tasks without an explicit time.
+- This code is committed to the preview branch only. It is not active until the preview Worker is deployed with the preview config and its isolated D1 migrations/schema are verified.
+
 ## Remaining task-manager parity gaps
 
 - The current Worker task list is a compact text list, not the legacy native Rich Message table.
 - The task interface still lacks the old guided button-driven edit/postpone flows; the new command-based equivalents are available for preview.
 - Date parsing is narrower than the full legacy parser (month names and verbal date phrases remain outstanding).
-- Reminder delivery remains disabled. Existing reminder rows are preserved; no cron/queue sender has been enabled.
+- Reminder scheduling and delivery code is now implemented for preview, but it remains inactive until the isolated preview Worker is deployed with the preview Wrangler config and tested end-to-end.
 - The Worker JavaScript passed a syntax compilation check, and seven focused helper checks passed (Arabic date/priority parsing, no-date input, priority-filter SQL, unknown-filter rejection, valid/invalid calendar dates, and date-time validation). The GitHub Full Code Audit and Python syntax workflow both passed on the latest task implementation. The commands have not yet been exercised against isolated Preview D1 or live Telegram, so this slice is not production-ready.
