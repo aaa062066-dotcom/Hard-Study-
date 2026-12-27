@@ -6,9 +6,9 @@ import { dirname, resolve } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(resolve(here, "../src/index.js"), "utf8");
-const executableSource = source.replace("export default {", "const worker = {").replace(/\\nexport \\{[\\s\\S]*?\\};\\s*$/, "");
+const executableSource = source.replace("export default {", "const worker = {").replace(/\nexport \{[\s\S]*?\};\s*$/, "");
 const factory = new Function(executableSource +
-  "\\nreturn { worker, parseLegacyTaskInput, parseReminderOffset, reminderWallTime, taskFilterSql, validTaskDue };");
+  "\nreturn { worker, parseLegacyTaskInput, parseReminderOffset, reminderWallTime, taskFilterSql, validTaskDue };");
 const { parseLegacyTaskInput, parseReminderOffset, reminderWallTime, taskFilterSql, validTaskDue } = factory();
 
 test("legacy task parser supports Arabic digits, dates, and priorities", () => {
