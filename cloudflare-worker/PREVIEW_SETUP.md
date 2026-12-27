@@ -22,7 +22,7 @@ Add secrets in the Preview environment only, using Cloudflare's secret controls:
 - `TELEGRAM_BOT_TOKEN`: a dedicated test bot token created through BotFather, not the live FadeHost bot token.
 - `TELEGRAM_WEBHOOK_SECRET`: a new random secret for Telegram webhook request validation.
 - `WEBHOOK_SETUP_SECRET`: a separate random secret only if enabling the setup endpoint for the dedicated test bot.
-- `ILOVEAPI_SECRET_KEY`: required for DOCX-to-PDF conversion.
+- `ILOVEAPI_SECRET_KEY`: required for all iLoveAPI PDF conversion and processing tools.
 - `UASE_BRIDGE_SECRET`: only when a staging UASE backend is available and explicitly approved for testing.
 - `UASE_UPLOAD_API_URL`: optional; defaults to the existing UASE API URL. Prefer a staging URL for tests.
 
@@ -43,7 +43,7 @@ Only deploy after Preview D1 migrations and Preview secrets are ready. Do not de
 - Profile, notes, calendar, basic administration, feature toggles, audit and error logs.
 - Calculator Mini App launch.
 - UASE Telegram upload bridge.
-- DOCX-to-PDF, compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, and PDF-to-Markdown through iLoveAPI; PDF-to-Word is an external iLovePDF handoff.
+- DOCX-to-PDF, compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, PDF-to-Markdown, multi-PDF merge, and multi-image-to-PDF through iLoveAPI; PDF-to-Word is an external iLovePDF handoff.
 
 ## Not yet accepted
 No live Preview D1 migration, Preview Worker deployment, test-bot webhook, UASE staging upload, or iLoveAPI conversion has been run from this code branch. The Node helper tests and disposable-SQLite migration checks run through GitHub Actions. These require the separate Preview setup above. The PR must remain a draft until the acceptance checklist passes.
