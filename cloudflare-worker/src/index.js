@@ -204,25 +204,64 @@ async function sendOrEditRichPanel(env,chatId,userId,richMessage,replyMarkup){
  }
  await env.DB.prepare("INSERT INTO hs_legacy_panel_messages(user_id,chat_id,message_id,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET chat_id=excluded.chat_id,message_id=excluded.message_id,updated_at=datetime('now')").bind(String(userId),String(chatId),sent.message_id).run();
 }
-async function listLegacyTasks(env,chatId,userId,filter="all",search=""){
+async function listLegacyTasks(env,chatId,userId,filter="all",search="",notice=""){
  const clause=taskFilterSql(filter);if(clause===null){await sendMessage(env,chatId,"تصنيف غير معروف. راجع /help.");return;}
  const binds=[String(userId)];if(["overdue","today","upcoming"].includes(filter))binds.push(baghdadDateText());if(filter.startsWith("priority:"))binds.push(Number(filter.split(":")[1]));
- let sql="SELECT id,title,due_text,priority,is_done FROM hs_legacy_tasks WHERE user_id=?"+clause;
- if(search){sql+=" AND instr(lower(title),lower(?))>0";binds.push(search.slice(0,100));}
- sql+=" ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 12";
- const r=await env.DB.prepare(sql).bind(...binds).all();if(!r.results.length){await sendMessage(env,chatId,"📝 لا توجد مهام تطابق هذا العرض.");return;}
+ let where=" WHERE user_id=?"+clause;
+ const searchClause=search?" AND instr(lower(title),lower(?))>0":"";
+ if(search)binds.push(search.slice(0,100));
+ const count=await env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_tasks"+where+searchClause).bind(...binds).first();
+ const pending=await env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_tasks WHERE user_id=? AND is_done=0").bind(String(userId)).first();
+ let sql="SELECT id,title,due_text,priority,is_done FROM hs_legacy_tasks"+where+searchClause+" ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 12";
+ const r=await env.DB.prepare(sql).bind(...binds).all();
  const labels={all:"الكل",open:"غير مكتملة",done:"مكتملة",overdue:"متأخرة",today:"اليوم",upcoming:"القادمة",no_date:"بلا موعد",no_priority:"بلا أهمية"};
- const lines=["📝 قائمة المهام: "+(labels[filter]||("الأهمية "+filter.split(":")[1]))+(search?" | البحث: "+search:"")],keyboard=[];
- for(const t of r.results){const done=Number(t.is_done),p=Number(t.priority)>0?"⭐".repeat(Math.min(5,Number(t.priority))):"⚪";lines.push((done?"✅":"⏳")+" #"+t.id+" "+String(t.title).slice(0,100)+" | "+p+(t.due_text?" | "+t.due_text:" | بلا موعد"));keyboard.push([{text:done?"↩️ إعادة #"+t.id:"✅ إكمال #"+t.id,callback_data:"legacy_toggle:"+t.id},{text:"🗑️ حذف #"+t.id,callback_data:"legacy_delete:"+t.id}]);
- keyboard.push([{text:"✏️ تعديل #"+t.id,callback_data:"legacy_task_edit:"+t.id},{text:"⏭️ تأجيل #"+t.id,callback_data:"legacy_task_postpone:"+t.id}]);
- keyboard.push([{text:"🔔 تذكيرات #"+t.id,callback_data:"legacy_reminders:"+t.id}]);}
- keyboard.push([{text:"⏳ غير مكتملة",callback_data:"legacy_filter:open"},{text:"📅 اليوم",callback_data:"legacy_filter:today"}]);
- keyboard.push([{text:"🔴 المتأخرة",callback_data:"legacy_filter:overdue"},{text:"📆 القادمة",callback_data:"legacy_filter:upcoming"}]);
- keyboard.push([{text:"✅ مكتملة",callback_data:"legacy_filter:done"},{text:"📭 بلا موعد",callback_data:"legacy_filter:no_date"}]);
- keyboard.push([{text:"⚪ بلا أهمية",callback_data:"legacy_filter:no_priority"},{text:"⭐ أهمية 1",callback_data:"legacy_filter:priority:1"}]);
- keyboard.push([{text:"⭐ أهمية 2",callback_data:"legacy_filter:priority:2"},{text:"⭐ أهمية 3",callback_data:"legacy_filter:priority:3"},{text:"⭐ أهمية 4",callback_data:"legacy_filter:priority:4"},{text:"⭐ أهمية 5",callback_data:"legacy_filter:priority:5"}]);
- keyboard.push([{text:"🗂️ الكل",callback_data:"legacy_filter:all"},{text:"📊 الإحصائيات",callback_data:"legacy_stats"}]);
- await sendMessage(env,chatId,lines.join("\n"),{inline_keyboard:keyboard});
+ const filterLabel=labels[filter]||(filter.startsWith("priority:")?"الأهمية "+filter.split(":")[1]:"الكل");
+ const cells=[[
+  {text:"المهمة",is_header:true,align:"right",valign:"middle"},
+  {text:"الموعد",is_header:true,align:"center",valign:"middle"},
+  {text:"الأهمية",is_header:true,align:"center",valign:"middle"},
+  {text:"الإجراءات",is_header:true,align:"center",valign:"middle"}
+ ]];
+ const today=baghdadDateText(),weekdays=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+ for(const task of r.results){
+  const id=Number(task.id),done=Number(task.is_done)===1,priority=Math.max(0,Math.min(5,Number(task.priority)||0));
+  const title=String(task.title||"").replace(/[\r\n]+/g," ").slice(0,120);
+  const status=done?"✅":(task.due_text&&String(task.due_text).slice(0,10)<today?"🔴":"⏳");
+  let due="بلا موعد";
+  if(task.due_text){
+   const date=String(task.due_text).slice(0,10),time=String(task.due_text).length>10?String(task.due_text).slice(11,16):"";
+   const day=new Date(date+"T12:00:00Z").getUTCDay();
+   due=(weekdays[day]||"")+" "+date+(time?" "+time:"");
+  }
+  const actions=[
+   {type:"button",button:{text:done?"↩️":"✓",style:done?"primary":"success",callback_data:"legacy_toggle:"+id}},
+   {type:"button",button:{text:"✏️",style:"primary",callback_data:"legacy_task_edit:"+id}},
+   {type:"button",button:{text:"⏭️",style:"primary",callback_data:"legacy_task_postpone:"+id}},
+   {type:"button",button:{text:"🔔",style:"link",callback_data:"legacy_reminders:"+id}},
+   {type:"button",button:{text:"🗑️",style:"danger",callback_data:"legacy_delete:"+id}}
+  ];
+  cells.push([
+   {text:status+" #"+id+"\n"+title,align:"right",valign:"middle"},
+   {text:due,align:"center",valign:"middle"},
+   {text:priority?"⭐".repeat(priority):"⚪",align:"center",valign:"middle"},
+   {text:actions,align:"center",valign:"middle"}
+  ]);
+ }
+ if(!r.results.length)cells.push([{text:"لا توجد مهام تطابق هذا العرض.",colspan:4,align:"center",valign:"middle"}]);
+ const richMessage={is_rtl:true,blocks:[
+  {type:"paragraph",text:"📝 قائمة المهام | "+filterLabel+" | المعروضة "+r.results.length+" من "+Number(count?.total||0)+" | غير المكتملة: "+Number(pending?.total||0)+(search?" | البحث: "+search:"")+(notice?"\n"+notice:"")},
+  {type:"table",cells,is_bordered:true,is_striped:true,is_compact:true},
+  {type:"paragraph",text:"✓ إكمال أو إعادة  ·  ✏️ تعديل  ·  ⏭️ تأجيل  ·  🔔 تذكير  ·  🗑️ حذف"}
+ ]};
+ const keyboard=[
+  [{text:"⏳ غير مكتملة",callback_data:"legacy_filter:open"},{text:"📅 اليوم",callback_data:"legacy_filter:today"}],
+  [{text:"🔴 المتأخرة",callback_data:"legacy_filter:overdue"},{text:"📆 القادمة",callback_data:"legacy_filter:upcoming"}],
+  [{text:"✅ مكتملة",callback_data:"legacy_filter:done"},{text:"📭 بلا موعد",callback_data:"legacy_filter:no_date"}],
+  [{text:"⚪ بلا أهمية",callback_data:"legacy_filter:no_priority"},{text:"⭐ أهمية 1",callback_data:"legacy_filter:priority:1"}],
+  [{text:"⭐ أهمية 2",callback_data:"legacy_filter:priority:2"},{text:"⭐ أهمية 3",callback_data:"legacy_filter:priority:3"},{text:"⭐ أهمية 4",callback_data:"legacy_filter:priority:4"},{text:"⭐ أهمية 5",callback_data:"legacy_filter:priority:5"}],
+  [{text:"🗂️ الكل",callback_data:"legacy_filter:all"},{text:"📊 الإحصائيات",callback_data:"legacy_stats"}]
+ ];
+ await sendOrEditRichPanel(env,chatId,userId,richMessage,{inline_keyboard:keyboard});
 }
 function parseReminderOffset(raw){
  const value=normalizeDigits(raw).trim().toLowerCase();
