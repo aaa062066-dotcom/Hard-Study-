@@ -407,7 +407,7 @@ async function handleLegacyTaskInteractionMessage(env,message){
     await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,userId).run();
    }
    await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();
-   await sendMessage(env,chatId,result.meta.changes?"✅ تم تحديث المهمة #"+id+".":"لم أعثر على المهمة ضمن مهامك.");
+   await listLegacyTasks(env,chatId,userId,"all","",result.meta.changes?"✅ تم تحديث المهمة #"+id+".":"لم أعثر على المهمة ضمن مهامك.");
    return true;
   }
  }
@@ -430,7 +430,7 @@ async function handleLegacyTaskInteractionMessage(env,message){
    await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,userId).run();
   }
   await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();
-  await sendMessage(env,chatId,result.meta.changes?"⏭️ تم تأجيل المهمة #"+id+" إلى "+due+".":"لم أعثر على المهمة ضمن مهامك.");
+  await listLegacyTasks(env,chatId,userId,"all","",result.meta.changes?"⏭️ تم تأجيل المهمة #"+id+" إلى "+due+".":"لم أعثر على المهمة ضمن مهامك.");
   return true;
  }
  await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();
