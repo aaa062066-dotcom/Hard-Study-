@@ -8,6 +8,7 @@ import {
   parseReminderOffset,
   zonedWallNow,
   reminderWallTime,
+  pdfOperationDetails,
 } from "../src/index.js";
 
 test("normalizes Arabic and Persian digits", () => {
@@ -65,4 +66,20 @@ test("handles reminder offsets across midnight and rejects invalid dates", () =>
 test("formats wall time in the requested timezone", () => {
   assert.equal(zonedWallNow("Asia/Baghdad", new Date("2027-01-07T06:00:00Z")), "2027-01-07 09:00:00");
   assert.equal(zonedWallNow("UTC", new Date("2027-01-07T06:00:00Z")), "2027-01-07 06:00:00");
+});
+
+test("maps supported PDF actions to documented iLoveAPI tools", () => {
+  assert.equal(pdfOperationDetails("compress").tool, "compress");
+  assert.equal(pdfOperationDetails("ocr").tool, "pdfocr");
+  assert.equal(pdfOperationDetails("images").tool, "pdfjpg");
+  assert.equal(pdfOperationDetails("text").tool, "extract");
+  assert.equal(pdfOperationDetails("split").tool, "split");
+  assert.equal(pdfOperationDetails("repair").tool, "repair");
+  assert.equal(pdfOperationDetails("pdfa").tool, "pdfa");
+  assert.equal(pdfOperationDetails("unknown"), null);
+});
+
+test("uses recommended compression and page-based PDF image export", () => {
+  assert.equal(pdfOperationDetails("compress").options.compression_level, "recommended");
+  assert.equal(pdfOperationDetails("images").options.pdfjpg_mode, "pages");
 });
