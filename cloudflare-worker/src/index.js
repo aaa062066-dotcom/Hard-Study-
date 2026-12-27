@@ -196,7 +196,9 @@ async function handleMessage(env, message) {
       break;
     case "add": {
       if(!parsed.argument){await sendMessage(env,chatId,"اكتب المهمة بعد الأمر. مثال:\n/add مراجعة نظرية السيطرة / 2027-01-07 / 5");break;}
-      const task=parseLegacyTaskInput(parsed.argument);
+      let task;
+      try { task=parseLegacyTaskInput(parsed.argument); }
+      catch(error) { await sendMessage(env,chatId,error.message || "صيغة المهمة غير واضحة."); break; }
       const ins=await env.DB.prepare("INSERT INTO hs_legacy_tasks (user_id,title,due_text,priority,is_done,created_at) VALUES (?,?,?,?,0,datetime('now'))").bind(String(userId),task.title,task.due,task.priority).run();
       if(task.due) await env.DB.prepare("INSERT INTO hs_legacy_calendar (user_id,task_id,title,event_date,created_at) VALUES (?,?,?,?,datetime('now'))").bind(String(userId),ins.meta.last_row_id,task.title,task.due).run();
       await sendMessage(env,chatId,"✅ أُضيفت المهمة. رقمها: #"+ins.meta.last_row_id+"\nاستخدم /tasks لعرض القائمة.");break;
@@ -223,6 +225,16 @@ async function handleMessage(env, message) {
       }
       const sql = parsed.command === "done" ? "UPDATE hs_legacy_tasks SET is_done = 1 WHERE id = ? AND user_id = ?" : "DELETE FROM hs_legacy_tasks WHERE id = ? AND user_id = ?";
       const result = await env.DB.prepare(sql).bind(id, String(userId)).run();
+      if (result.meta.changes && parsed.command === "delete") {
+        await env.DB.prepare("DELETE FROM hs_legacy_calendar WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
+        await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
+        await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_settings WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
+        await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_settings WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
+        await env.DB.prepare("DELETE FROM hs_legacy_task_reminders WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
+      }
+      if (result.meta.changes && parsed.command === "done") {
+        await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
+      }
       await sendMessage(env, chatId, result.meta.changes
         ? (parsed.command === "done" ? "✅ تم إكمال المهمة." : "🗑️ تم حذف المهمة.")
         : "لم أعثر على مهمة بهذا الرقم ضمن مهامك.");
