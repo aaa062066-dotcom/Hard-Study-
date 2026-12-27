@@ -282,6 +282,9 @@ async function deliverLegacyReminders(env,config){
  return sent;
 }
 async function processLegacyReminders(env){
+ await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE expires_at<=datetime('now')").run();
+ await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE expires_at<=datetime('now')").run();
+ await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE expires_at<=datetime('now')").run();
  const config=await reminderRuntimeConfig(env);
  const added=await syncLegacyReminderQueue(env,config);
  const sent=await deliverLegacyReminders(env,config);
