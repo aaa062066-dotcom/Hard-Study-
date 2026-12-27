@@ -596,26 +596,26 @@ async function handlePdfUpload(env,message){
   const operation=session.operation.slice(4),details=pdfOperationDetails(operation);
   if(!details)return false;
   if(details.batch){
-   let files=[];try{files=JSON.parse(session.files_json||"[]");}catch{files=[];}
    let fileId="",fileName="",mime="",size=0;
    if(operation==="merge"){
     const doc=message.document;if(!doc)return false;
     if(!String(doc.file_name||"").toLowerCase().endsWith(".pdf")){await sendMessage(env,chatId,"أرسل ملفات PDF فقط لعملية الدمج.");return true;}
     fileId=doc.file_id;fileName=doc.file_name;mime="application/pdf";size=Number(doc.file_size||0);
    }else{
-    if(message.photo?.length){const photo=message.photo[message.photo.length-1];fileId=photo.file_id;fileName="image_"+(files.length+1)+".jpg";mime="image/jpeg";size=Number(photo.file_size||0);}
+    if(message.photo?.length){const photo=message.photo[message.photo.length-1];fileId=photo.file_id;fileName="image.jpg";mime="image/jpeg";size=Number(photo.file_size||0);}
     else if(message.document){
-     const doc=message.document;fileId=doc.file_id;fileName=doc.file_name||("image_"+(files.length+1));
+     const doc=message.document;fileId=doc.file_id;fileName=doc.file_name||"image";
      mime=doc.mime_type||"application/octet-stream";
      if(!/^image\/(jpeg|png|tiff)$/.test(mime)&&! /\.(jpe?g|png|tiff?)$/i.test(fileName)){await sendMessage(env,chatId,"أرسل صور JPG أو PNG أو TIFF فقط.");return true;}
      size=Number(doc.file_size||0);
     }else return false;
    }
    if(size>20*1024*1024){await sendMessage(env,chatId,"حجم الملف يتجاوز 20 MB.");return true;}
-   if(files.length>=10){await sendMessage(env,chatId,"وصلت إلى الحد الأقصى وهو 10 ملفات في الجلسة. أرسل /finishpdf للمتابعة.");return true;}
-   files.push({file_id:fileId,name:fileName,mime,size});
-   await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(JSON.stringify(files),uid).run();
-   await sendMessage(env,chatId,"✅ تمت إضافة الملف ("+files.length+"). أرسل المزيد أو اكتب /finishpdf عند الانتهاء.");
+   const count=await env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).first();
+   if(Number(count?.total||0)>=10){await sendMessage(env,chatId,"وصلت إلى الحد الأقصى وهو 10 ملفات في الجلسة. أرسل /finishpdf للمتابعة.");return true;}
+   await env.DB.prepare("INSERT INTO hs_legacy_pdf_batch_files(user_id,file_id,file_name,mime_type,file_size,created_at) VALUES(?,?,?,?,?,datetime('now'))").bind(uid,fileId,fileName,mime,size).run();
+   await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(uid).run();
+   await sendMessage(env,chatId,"✅ تمت إضافة الملف ("+(Number(count?.total||0)+1)+"). أرسل المزيد أو اكتب /finishpdf عند الانتهاء.");
    return true;
   }
   const file=message.document;
