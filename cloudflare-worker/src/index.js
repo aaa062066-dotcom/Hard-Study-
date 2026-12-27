@@ -99,11 +99,30 @@ function parseLegacyTaskInput(raw) {
   let priority=0;const pm=value.match(/(?:^|[\s/])([0-5])\s*$/);if(pm){priority=Number(pm[1]);value=value.slice(0,pm.index)+" ";}
   const title=value.replace(/[\s/|،]+$/g,"").replace(/^[\s/|،]+/g,"").replace(/\s+/g," ").trim();if(!title)throw new Error("لم أستطع تحديد عنوان المهمة.");return {title:title.slice(0,500),due,priority};
 }
-async function listLegacyTasks(env,chatId,userId){
-  const r=await env.DB.prepare("SELECT id,title,due_text,priority,is_done FROM hs_legacy_tasks WHERE user_id=? ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 30").bind(String(userId)).all();
-  if(!r.results.length){await sendMessage(env,chatId,"📝 لا توجد مهام حالياً. أرسل /add عنوان المهمة لإضافة أول مهمة.");return;}
-  const lines=["📝 قائمة المهام:"],keyboard=[];for(const t of r.results){const done=Number(t.is_done);const p=Number(t.priority)>0?"⭐".repeat(Math.min(5,Number(t.priority))):"⚪";lines.push((done?"✅":"⏳")+" #"+t.id+" "+t.title+" | "+p+(t.due_text?" | "+t.due_text:" | بلا موعد"));keyboard.push([{text:done?"↩️ إعادة #"+t.id:"✅ إكمال #"+t.id,callback_data:"legacy_toggle:"+t.id},{text:"🗑️ حذف #"+t.id,callback_data:"legacy_delete:"+t.id}]);}
-  await sendMessage(env,chatId,lines.join("\n"),{inline_keyboard:keyboard});
+function baghdadDateText(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Baghdad",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
+function taskFilterSql(filter){
+ const map={all:"",open:" AND is_done=0",done:" AND is_done=1",overdue:" AND is_done=0 AND due_text<>'' AND substr(due_text,1,10) < ?",today:" AND is_done=0 AND substr(due_text,1,10) = ?",upcoming:" AND is_done=0 AND due_text<>'' AND substr(due_text,1,10) > ?",no_date:" AND is_done=0 AND due_text=''",no_priority:" AND priority=0"};
+ if(map[filter]!==undefined)return map[filter];return /^priority:[1-5]$/.test(filter)?" AND priority=?":null;
+}
+async function listLegacyTasks(env,chatId,userId,filter="all",search=""){
+ const clause=taskFilterSql(filter);if(clause===null){await sendMessage(env,chatId,"تصنيف غير معروف. راجع /help.");return;}
+ const binds=[String(userId)];if(["overdue","today","upcoming"].includes(filter))binds.push(baghdadDateText());if(filter.startsWith("priority:"))binds.push(Number(filter.split(":")[1]));
+ let sql="SELECT id,title,due_text,priority,is_done FROM hs_legacy_tasks WHERE user_id=?"+clause;
+ if(search){sql+=" AND instr(lower(title),lower(?))>0";binds.push(search.slice(0,100));}
+ sql+=" ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 30";
+ const r=await env.DB.prepare(sql).bind(...binds).all();if(!r.results.length){await sendMessage(env,chatId,"📝 لا توجد مهام تطابق هذا العرض.");return;}
+ const labels={all:"الكل",open:"غير مكتملة",done:"مكتملة",overdue:"متأخرة",today:"اليوم",upcoming:"القادمة",no_date:"بلا موعد",no_priority:"بلا أهمية"};
+ const lines=["📝 قائمة المهام: "+(labels[filter]||("الأهمية "+filter.split(":")[1]))+(search?" | البحث: "+search:"")],keyboard=[];
+ for(const t of r.results){const done=Number(t.is_done),p=Number(t.priority)>0?"⭐".repeat(Math.min(5,Number(t.priority))):"⚪";lines.push((done?"✅":"⏳")+" #"+t.id+" "+t.title+" | "+p+(t.due_text?" | "+t.due_text:" | بلا موعد"));keyboard.push([{text:done?"↩️ إعادة #"+t.id:"✅ إكمال #"+t.id,callback_data:"legacy_toggle:"+t.id},{text:"🗑️ حذف #"+t.id,callback_data:"legacy_delete:"+t.id}]);}
+ await sendMessage(env,chatId,lines.join("\n"),{inline_keyboard:keyboard});
+}
+async function taskStats(env,chatId,userId){
+ const r=await env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN is_done=0 THEN 1 ELSE 0 END) open,SUM(CASE WHEN is_done=1 THEN 1 ELSE 0 END) done,SUM(CASE WHEN is_done=0 AND due_text<>'' AND substr(due_text,1,10)<? THEN 1 ELSE 0 END) overdue,SUM(CASE WHEN priority=0 THEN 1 ELSE 0 END) no_priority FROM hs_legacy_tasks WHERE user_id=?").bind(baghdadDateText(),String(userId)).first();
+ await sendMessage(env,chatId,"📊 إحصائيات المهام\n\nالإجمالي: "+(r.total||0)+"\n⏳ غير مكتملة: "+(r.open||0)+"\n✅ مكتملة: "+(r.done||0)+"\n🔴 متأخرة: "+(r.overdue||0)+"\n⚪ بلا أهمية: "+(r.no_priority||0));
+}
+async function syncTaskCalendar(env,userId,taskId,title,due){
+ await env.DB.prepare("DELETE FROM hs_legacy_calendar WHERE task_id=? AND user_id=?").bind(taskId,String(userId)).run();
+ if(due)await env.DB.prepare("INSERT INTO hs_legacy_calendar (user_id,task_id,title,event_date,created_at) VALUES (?,?,?,?,datetime('now'))").bind(String(userId),taskId,title,due).run();
 }
 async function listLegacyProfile(env, chatId, userId) {
   if (String(userId) !== LEGACY_OWNER_ID) {
@@ -189,7 +208,7 @@ async function handleMessage(env, message) {
       break;
     case "help":
       await sendMessage(env, chatId,
-        "🛠 أوامر Hard Study\\n\\n/add عنوان المهمة / التاريخ / الأهمية  إضافة مهمة\\nمثال: /add مراجعة السيطرة / 2027-01-07 / 5\\n/tasks عرض المهام المستوردة\\n/done رقم المهمة  إكمال مهمة\\n/delete رقم المهمة  حذف مهمة\\n/legacy_profile معاينة الملف الشخصي القديم\\n/legacy_notes معاينة الملاحظات القديمة\\n/legacy_calendar معاينة التقويم القديم\\n/ping فحص الاتصال\\n\\nالتذكيرات وبقية الوظائف ما زالت قيد النقل.");
+        "🛠 أوامر Hard Study\\n\\n/add عنوان المهمة / التاريخ / الأهمية  إضافة مهمة\\nمثال: /add مراجعة السيطرة / 2027-01-07 / 5\\n/tasks عرض المهام\\n/filter overdue تصفية المهام (all/open/done/overdue/today/upcoming/no_date/no_priority/priority:1..5)\\n/search كلمة البحث\\n/stats إحصائيات المهام\\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\\n/postpone ID | YYYY-MM-DD أو عدد الأيام\\n/done رقم المهمة  إكمال مهمة\\n/delete رقم المهمة  حذف مهمة\\n/legacy_profile معاينة الملف الشخصي القديم\\n/legacy_notes معاينة الملاحظات القديمة\\n/legacy_calendar معاينة التقويم القديم\\n/ping فحص الاتصال\\n\\nالتذكيرات وبقية الوظائف ما زالت قيد النقل.");
       break;
     case "ping":
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
@@ -207,6 +226,36 @@ async function handleMessage(env, message) {
     case "legacy_tasks":
       await listLegacyTasks(env, chatId, userId);
       break;
+    case "filter":
+      await listLegacyTasks(env,chatId,userId,(parsed.argument||"all").toLowerCase());
+      break;
+    case "search":
+      if(!parsed.argument) await sendMessage(env,chatId,"اكتب كلمة البحث. مثال: /search السيطرة");
+      else await listLegacyTasks(env,chatId,userId,"all",parsed.argument);
+      break;
+    case "stats":
+      await taskStats(env,chatId,userId);
+      break;
+    case "edit": {
+      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),title=p[1],due=p[2]==="-"?"":p[2],priority=Number(p[3]);
+      if(!Number.isSafeInteger(id)||id<1||!title||p.length!==4||!(due===""||/^20\d{2}-\d{2}-\d{2}(?:\s+[0-2]\d:[0-5]\d)?$/.test(due))||!Number.isInteger(priority)||priority<0||priority>5){await sendMessage(env,chatId,"صيغة التعديل:\n/edit ID | العنوان | YYYY-MM-DD أو - | الأهمية 0-5");break;}
+      const result=await env.DB.prepare("UPDATE hs_legacy_tasks SET title=?,due_text=?,priority=? WHERE id=? AND user_id=?").bind(title.slice(0,500),due,priority,id,String(userId)).run();
+      if(result.meta.changes){await syncTaskCalendar(env,userId,id,title.slice(0,500),due);await sendMessage(env,chatId,"✏️ تم تحديث المهمة #"+id+".");}else await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");
+      break;
+    }
+    case "postpone": {
+      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),target=p[1]||"";
+      if(!Number.isSafeInteger(id)||id<1||!target){await sendMessage(env,chatId,"صيغة التأجيل: /postpone ID | YYYY-MM-DD أو عدد الأيام");break;}
+      const row=await env.DB.prepare("SELECT title,due_text FROM hs_legacy_tasks WHERE id=? AND user_id=?").bind(id,String(userId)).first();
+      if(!row){await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");break;}
+      let due=target;
+      if(/^\d{1,3}$/.test(target)){const base=new Date((row.due_text?row.due_text.slice(0,10):baghdadDateText())+"T12:00:00Z");base.setUTCDate(base.getUTCDate()+Number(target));due=base.toISOString().slice(0,10)+(row.due_text.length>10?" "+row.due_text.slice(11,16):"");}
+      if(!/^20\d{2}-(0[1-9]|1[0-2])-([0-2]\d|3[01])(?:\s+([01]\d|2[0-3]):[0-5]\d)?$/.test(due)){await sendMessage(env,chatId,"التاريخ غير صحيح.");break;}
+      await env.DB.prepare("UPDATE hs_legacy_tasks SET due_text=? WHERE id=? AND user_id=?").bind(due,id,String(userId)).run();
+      await syncTaskCalendar(env,userId,id,row.title,due);
+      await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,String(userId)).run();
+      await sendMessage(env,chatId,"⏭️ تم تأجيل المهمة #"+id+" إلى "+due+".");break;
+    }
     case "legacy_profile":
       await listLegacyProfile(env, chatId, userId);
       break;
