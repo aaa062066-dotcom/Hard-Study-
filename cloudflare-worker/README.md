@@ -18,7 +18,7 @@ The Worker currently contains preview ports for:
 - Reminder settings, Baghdad-default scheduling, configurable timezone/default hour, silent delivery, retry queue, and duplicate prevention.
 - User profiles, notes, calendar events, basic administration, feature toggles, blocked users, audit/error logs.
 - Calculator Mini App launch.
-- UASE upload sessions and Telegram file forwarding to the UASE bridge.
+- UASE upload flow with an explicit staging-only URL guard; uploads fail closed until a separate staging endpoint is configured.
 - DOCX-to-PDF, PDF compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, PDF-to-Markdown, multi-PDF merge, and multi-image-to-PDF through iLoveAPI; PDF-to-Word remains an external iLovePDF handoff.
 
 This is not yet full feature parity. The task UI still lacks the old native Rich Message table. Remaining PDF tools include text-to-PDF/Word, DOCX-to-text, page rotation/reordering/deletion, and configurable watermark/header/footer operations. Live end-to-end acceptance tests have not been completed.
@@ -46,7 +46,7 @@ Use a dedicated Telegram test bot, never the live FadeHost bot token. Configure 
 - `TELEGRAM_WEBHOOK_SECRET`
 - `ILOVEAPI_SECRET_KEY` for all iLoveAPI PDF tools
 - `UASE_BRIDGE_SECRET` only when a staging UASE backend is approved
-- `UASE_UPLOAD_API_URL` only if a staging endpoint is available
+- `UASE_UPLOAD_API_URL` only if a separate staging endpoint is available; the production Railway endpoint is blocked in this preview branch
 
 Keep `WEBHOOK_SETUP_ENABLED` absent/false. The webhook setup endpoint is disabled unless that flag is explicitly set to `true`; do not enable it for the live bot.
 
