@@ -758,6 +758,7 @@ async function startPdfOperation(env,chatId,userId,operation){
  let sessionOperation="pdf_"+operation,initialOptions={};
  if(operation==="watermark")sessionOperation="pdf_watermark_text";
  if(operation==="remove")sessionOperation="pdf_remove_pages";
+ if(operation==="reorder")sessionOperation="pdf_reorder_pages";
  await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at,files_json) VALUES(?,?,datetime('now'),datetime('now','+10 minutes'),?) ON CONFLICT(user_id) DO UPDATE SET operation=excluded.operation,created_at=datetime('now'),expires_at=datetime('now','+10 minutes'),files_json=excluded.files_json").bind(String(userId),sessionOperation,JSON.stringify(initialOptions)).run();
  if(operation==="rotate"){
   await sendMessage(env,chatId,"🔄 اختر زاوية تدوير ملف PDF:",{inline_keyboard:[[{text:"90°",callback_data:"legacy_pdf_rotate_90"},{text:"180°",callback_data:"legacy_pdf_rotate_180"},{text:"270°",callback_data:"legacy_pdf_rotate_270"}],[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
@@ -765,6 +766,7 @@ async function startPdfOperation(env,chatId,userId,operation){
  }
  if(operation==="watermark"){await sendMessage(env,chatId,"💧 أرسل نص العلامة المائية التي تريد إضافتها إلى جميع صفحات PDF (حتى 80 حرفًا).");return;}
  if(operation==="remove"){await sendMessage(env,chatId,"🗑️ أرسل أرقام الصفحات المراد حذفها، مثل: 2-4,6,8-9");return;}
+ if(operation==="reorder"){await sendMessage(env,chatId,"🔀 أرسل ترتيب الصفحات الجديد، مثل: 3,1,2,5-6. اكتب كل الصفحات بالترتيب المطلوب.");return;}
  await sendMessage(env,chatId,details.batch?("📄 "+details.label+"\n\n"+(operation==="merge"?"أرسل ملفي PDF أو أكثر بالترتيب المطلوب.":"أرسل صورة واحدة أو أكثر (أو ملفات صور) بالترتيب المطلوب.")+"\nبعد الانتهاء أرسل /finishpdf. الجلسة صالحة 10 دقائق.") : ("📄 "+details.label+"\n\nأرسل ملف PDF خلال 10 دقائق لتنفيذ العملية."),{inline_keyboard:[[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
 }
 
@@ -906,6 +908,10 @@ async function handlePdfUpload(env,message){
     if(!String(sessionOptions.remove_pages||"").trim()){await sendMessage(env,chatId,"أرسل الصفحات المطلوب حذفها أولًا.");return true;}
     options.remove_pages=sessionOptions.remove_pages;
    }
+   if(operation==="reorder"){
+    if(!String(sessionOptions.ranges||"").trim()){await sendMessage(env,chatId,"أرسل ترتيب الصفحات أولًا.");return true;}
+    options.ranges=sessionOptions.ranges;
+   }
    const output=await runILoveApiFiles(env,details.tool,[fileInput],options);
    if(output.byteLength>45*1024*1024)throw new Error("حجم الملف الناتج يتجاوز حد الإرسال 45 MB.");
    const view=new Uint8Array(output),isPdf=view.length>=5&&[37,80,68,70,45].every((x,i)=>view[i]===x),isZip=view.length>=4&&view[0]===80&&view[1]===75;
@@ -1006,7 +1012,7 @@ async function finishPdfBatch(env,message){
 async function handlePdfOptionTextSession(env,message){
  const uid=String(message.from.id),chatId=message.chat.id,text=String(message.text||"").trim();
  const session=await env.DB.prepare("SELECT operation,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
- if(!session||!["pdf_watermark_text","pdf_remove_pages"].includes(session.operation))return false;
+ if(!session||!["pdf_watermark_text","pdf_remove_pages","pdf_reorder_pages"].includes(session.operation))return false;
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت جلسة إعداد PDF. ابدأ من قائمة الأدوات مجددًا.");return true;}
  if(!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
  if(text==="/cancelpdf"||text==="/cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء إعداد PDF.");return true;}
@@ -1017,6 +1023,12 @@ async function handlePdfOptionTextSession(env,message){
   return true;
  }
  const pages=normalizeDigits(text);
+ if(session.operation==="pdf_reorder_pages"){
+  if(!/^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$/.test(pages)){await sendMessage(env,chatId,"صيغة الترتيب غير صحيحة. مثال: 3,1,2,5-6");return true;}
+  await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET operation='pdf_reorder',files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(JSON.stringify({ranges:pages}),uid).run();
+  await sendMessage(env,chatId,"تم حفظ ترتيب الصفحات "+pages+". أرسل ملف PDF.");
+  return true;
+ }
  if(!/^(?:\d+(?:-\d+)?|-\d+-end)(?:,(?:\d+(?:-\d+)?|-\d+-end))*$/i.test(pages)){await sendMessage(env,chatId,"صيغة الصفحات غير صحيحة. مثال: 2-4,6,8-9");return true;}
  await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET operation='pdf_remove',files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(JSON.stringify({remove_pages:pages}),uid).run();
  await sendMessage(env,chatId,"تم تحديد الصفحات "+pages+". أرسل ملف PDF لحذفها.");
@@ -1336,7 +1348,7 @@ async function handleCallback(env, callback) {
    await sendMessage(env,callback.message.chat.id,"أرسل ملف PDF لتدويره "+rotateChoice[1]+" درجة.");
    return;
   }
-  const pdfOperation=data.match(/^legacy_pdf_op_(compress|ocr|images|text|split|repair|pdfa|pagenum|markdown|merge|imagespdf|rotate|watermark|remove)$/);
+  const pdfOperation=data.match(/^legacy_pdf_op_(compress|ocr|images|text|split|repair|pdfa|pagenum|markdown|merge|imagespdf|rotate|watermark|remove|reorder)$/);
   if(pdfOperation){await answerCallback(env,callback.id);await startPdfOperation(env,callback.message.chat.id,callback.from.id,pdfOperation[1]);return;}
   if(data==="legacy_pdf_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"تم إلغاء التحويل.");await sendMessage(env,callback.message.chat.id,"أُلغيت جلسة التحويل.",await homeKeyboard(env));return;}
   if(data==="legacy_home_tasks"){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id);return;}
