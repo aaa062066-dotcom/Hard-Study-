@@ -729,6 +729,7 @@ async function pdfKeyboard(env){
   [{text:"📚 تحويل إلى PDF/A",callback_data:"legacy_pdf_op_pdfa"},{text:"🔢 أرقام الصفحات",callback_data:"legacy_pdf_op_pagenum"}],
   [{text:"🔄 تدوير PDF",callback_data:"legacy_pdf_op_rotate"},{text:"💧 علامة مائية",callback_data:"legacy_pdf_op_watermark"}],
   [{text:"🗑️ حذف صفحات",callback_data:"legacy_pdf_op_remove"},{text:"🔀 ترتيب الصفحات",callback_data:"legacy_pdf_op_reorder"}],
+  [{text:"📌 رأس الصفحة",callback_data:"legacy_pdf_op_header"},{text:"📎 تذييل الصفحة",callback_data:"legacy_pdf_op_footer"}],
   [{text:"📝 PDF إلى Markdown",callback_data:"legacy_pdf_op_markdown"}],
   [{text:"⬅️ الرئيسية",callback_data:"legacy_home"}]
  ]};
@@ -777,6 +778,8 @@ function pdfOperationDetails(operation){
   imagespdf:{tool:"imagepdf",label:"دمج الصور في ملف PDF واحد",extension:"pdf",mime:"application/pdf",options:{merge_after:true},batch:true},
   rotate:{tool:"rotate",label:"تدوير PDF",extension:"pdf",mime:"application/pdf",options:{}},
   watermark:{tool:"watermark",label:"إضافة علامة مائية",extension:"pdf",mime:"application/pdf",options:{transparency:35,layer:"below"}},
+  header:{tool:"watermark",label:"إضافة رأس الصفحة",extension:"pdf",mime:"application/pdf",options:{transparency:100,layer:"above",vertical_position:"top",horizontal_position:"left",font_size:10,font_color:"#333333"}},
+  footer:{tool:"watermark",label:"إضافة تذييل الصفحة",extension:"pdf",mime:"application/pdf",options:{transparency:100,layer:"above",vertical_position:"bottom",horizontal_position:"left",font_size:10,font_color:"#333333"}},
   remove:{tool:"split",label:"حذف صفحات محددة",extension:"pdf",mime:"application/pdf",options:{split_mode:"remove_pages"}},
   reorder:{tool:"split",label:"إعادة ترتيب صفحات PDF",extension:"pdf",mime:"application/pdf",options:{split_mode:"ranges",merge_after:true}}
  };
@@ -788,6 +791,8 @@ async function startPdfOperation(env,chatId,userId,operation){
  await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(String(userId)).run();
  let sessionOperation="pdf_"+operation,initialOptions={};
  if(operation==="watermark")sessionOperation="pdf_watermark_text";
+ if(operation==="header")sessionOperation="pdf_header_text";
+ if(operation==="footer")sessionOperation="pdf_footer_text";
  if(operation==="remove")sessionOperation="pdf_remove_pages";
  if(operation==="reorder")sessionOperation="pdf_reorder_pages";
  if(operation==="split")sessionOperation="pdf_split_ranges";
@@ -796,7 +801,9 @@ async function startPdfOperation(env,chatId,userId,operation){
   await sendMessage(env,chatId,"🔄 اختر زاوية تدوير ملف PDF:",{inline_keyboard:[[{text:"90°",callback_data:"legacy_pdf_rotate_90"},{text:"180°",callback_data:"legacy_pdf_rotate_180"},{text:"270°",callback_data:"legacy_pdf_rotate_270"}],[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
   return;
  }
- if(operation==="watermark"){await sendMessage(env,chatId,"💧 أرسل نص العلامة المائية التي تريد إضافتها إلى جميع صفحات PDF (حتى 80 حرفًا).");return;}
+ if(operation==="watermark"){await sendMessage(env,chatId,"💧 أرسل نص العلامة المائية وإعداداتها الاختيارية.");return;}
+ if(operation==="header"){await sendMessage(env,chatId,"📌 أرسل نص رأس الصفحة. يمكن تخصيص الخط واللون والصفحات بنفس صيغة العلامة المائية.");return;}
+ if(operation==="footer"){await sendMessage(env,chatId,"📎 أرسل نص تذييل الصفحة. يمكن تخصيص الخط واللون والصفحات بنفس صيغة العلامة المائية.");return;}
  if(operation==="remove"){await sendMessage(env,chatId,"🗑️ أرسل أرقام الصفحات المراد حذفها، مثل: 2-4,6,8-9");return;}
  if(operation==="reorder"){await sendMessage(env,chatId,"🔀 أرسل ترتيب الصفحات الجديد، مثل: 3,1,2,5-6. اكتب كل الصفحات بالترتيب المطلوب.");return;}
  if(operation==="split"){await sendMessage(env,chatId,"✂️ أرسل نطاقات التقسيم، مثل: 1-3,4-6,7-9. سينشأ ملف PDF مستقل لكل نطاق داخل ZIP.");return;}
@@ -934,8 +941,8 @@ async function handlePdfUpload(env,message){
     if(![90,180,270].includes(Number(sessionOptions.rotate))){await sendMessage(env,chatId,"اختر زاوية التدوير أولًا.");return true;}
     fileInput.rotate=Number(sessionOptions.rotate);
    }
-   if(operation==="watermark"){
-    if(!String(sessionOptions.text||"").trim()){await sendMessage(env,chatId,"أرسل نص العلامة المائية أولًا.");return true;}
+   if(["watermark","header","footer"].includes(operation)){
+    if(!String(sessionOptions.text||"").trim()){await sendMessage(env,chatId,"أرسل النص المطلوب أولًا.");return true;}
     Object.assign(options,sessionOptions);
    }
    if(operation==="remove"){
@@ -1051,15 +1058,18 @@ async function finishPdfBatch(env,message){
 async function handlePdfOptionTextSession(env,message){
  const uid=String(message.from.id),chatId=message.chat.id,text=String(message.text||"").trim();
  const session=await env.DB.prepare("SELECT operation,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
- if(!session||!["pdf_watermark_text","pdf_remove_pages","pdf_reorder_pages","pdf_split_ranges"].includes(session.operation))return false;
+ if(!session||!["pdf_watermark_text","pdf_header_text","pdf_footer_text","pdf_remove_pages","pdf_reorder_pages","pdf_split_ranges"].includes(session.operation))return false;
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت جلسة إعداد PDF. ابدأ من قائمة الأدوات مجددًا.");return true;}
  if(!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
  if(text==="/cancelpdf"||text==="/cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء إعداد PDF.");return true;}
- if(session.operation==="pdf_watermark_text"){
+ if(["pdf_watermark_text","pdf_header_text","pdf_footer_text"].includes(session.operation)){
   const settings=parseWatermarkInput(text);
-  if(!settings){await sendMessage(env,chatId,"صيغة العلامة المائية غير صحيحة.\nأرسل النص فقط، أو استخدم:\nالنص | الصفحات | الشفافية 1-100 | أعلى/وسط/أسفل | يسار/وسط/يمين | الخط | الحجم | اللون #RRGGBB | الدوران 0-360 | فوق/تحت\nمثال: نسخة تجريبية | all | 35 | وسط | وسط | Arial Unicode MS | 28 | #888888 | 0 | تحت");return true;}
-  await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET operation='pdf_watermark',files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(JSON.stringify(settings),uid).run();
-  await sendMessage(env,chatId,"تم حفظ العلامة المائية وإعداداتها. أرسل ملف PDF لتطبيقها.");
+  if(!settings){await sendMessage(env,chatId,"صيغة النص غير صحيحة.\nأرسل النص فقط، أو استخدم:\nالنص | الصفحات | الشفافية 1-100 | أعلى/وسط/أسفل | يسار/وسط/يمين | الخط | الحجم | اللون #RRGGBB | الدوران 0-360 | فوق/تحت");return true;}
+  let operation="pdf_watermark";
+  if(session.operation==="pdf_header_text"){operation="pdf_header";if(text.split("|").length===1)Object.assign(settings,{transparency:100,vertical_position:"top",horizontal_position:"left",font_size:10,font_color:"#333333",layer:"above"});}
+  if(session.operation==="pdf_footer_text"){operation="pdf_footer";if(text.split("|").length===1)Object.assign(settings,{transparency:100,vertical_position:"bottom",horizontal_position:"left",font_size:10,font_color:"#333333",layer:"above"});}
+  await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET operation=?,files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(operation,JSON.stringify(settings),uid).run();
+  await sendMessage(env,chatId,"تم حفظ النص وإعداداته. أرسل ملف PDF لتطبيقه.");
   return true;
  }
  const pages=normalizeDigits(text).replace(/[،؛\s]+/g,",");
