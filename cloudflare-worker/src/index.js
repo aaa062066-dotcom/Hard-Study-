@@ -811,6 +811,7 @@ async function handleMessage(env, message) {
   const text = message.text || "";
   await rememberUser(env.DB, message.from);
   if(!await checkLegacyAccess(env,chatId,userId))return;
+  await moveLegacyPanelToBottom(env,chatId,userId);
   if(await handleUaseUpload(env,message))return;
   if(await handlePdfUpload(env,message))return;
   if(await finishPdfBatch(env,message))return;
