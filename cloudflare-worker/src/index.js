@@ -716,11 +716,12 @@ async function extractDocxText(buffer){
  xml=xml.replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16)));
  return xml.replace(/\n{3,}/g,"\n\n").trim();
 }
-function pdfKeyboard(){
+async function pdfKeyboard(env){
+ const pdfToWordUrl=await legacySetting(env.DB,"ilovepdf_url","https://www.ilovepdf.com/ar/pdf_to_word");
  return {inline_keyboard:[
   [{text:"📘 Word إلى PDF",callback_data:"legacy_pdf_docx"},{text:"📝 نص إلى Word",callback_data:"legacy_pdf_text_docx"}],
   [{text:"📄 نص إلى PDF",callback_data:"legacy_pdf_text_pdf"}],
-  [{text:"📕 PDF إلى Word (الموقع)",url:"https://www.ilovepdf.com/ar/pdf_to_word"},{text:"📄 Word إلى نص",callback_data:"legacy_pdf_docx_text"}],
+  [{text:"📕 PDF إلى Word (الموقع)",url:pdfToWordUrl},{text:"📄 Word إلى نص",callback_data:"legacy_pdf_docx_text"}],
   [{text:"🗜️ ضغط PDF",callback_data:"legacy_pdf_op_compress"},{text:"🔍 OCR للـ PDF",callback_data:"legacy_pdf_op_ocr"}],
   [{text:"🖼️ PDF إلى صور",callback_data:"legacy_pdf_op_images"},{text:"📄 PDF إلى نص",callback_data:"legacy_pdf_op_text"}],
   [{text:"🖼️ صور متعددة إلى PDF",callback_data:"legacy_pdf_op_imagespdf"},{text:"📚 دمج ملفات PDF",callback_data:"legacy_pdf_op_merge"}],
@@ -1194,7 +1195,7 @@ async function handleMessage(env, message) {
       break;
     }
     case "pdf":
-      await sendMessage(env,chatId,"📄 أدوات PDF وWord:",pdfKeyboard());break;
+      await sendMessage(env,chatId,"📄 أدوات PDF وWord:",await pdfKeyboard(env));break;
     case "docxpdf":
       await startDocxPdf(env,chatId,userId);break;
     case "ping":
