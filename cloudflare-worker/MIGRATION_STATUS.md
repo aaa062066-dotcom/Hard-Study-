@@ -26,19 +26,18 @@ Required parity work:
 
 ## Current Worker limitations
 
-The current `cloudflare-worker/src/index.js` is a prototype, not a port of the legacy application. It currently implements a small command set and read-only views of a subset of imported legacy tables. It does not provide feature parity for the inventory above. Its `hs_tasks` and `hs_users` test schema is not interchangeable with the legacy SQLite schema.
+The Worker is now a partial port that uses the namespaced `hs_legacy_*` D1 tables for the migrated features. It still does not provide full feature parity. The old prototype `hs_tasks` and `hs_users` schema remains separate and is no longer written by the migrated user/task paths.
 
 ## Required migration sequence
 
 1. Freeze and verify the full FadeHost backup (database, source files, and uploaded files); do not modify the source instance.
 2. Design D1 repositories and migrations using namespaced tables or a deliberate schema migration. Never point prototype SQL at production D1.
-3. Port task CRUD and parsing, then verify all existing task records and filters against fixtures copied from the backup.
-4. Port reminder scheduling using Cloudflare-supported scheduled execution and durable queue semantics; verify timezone, silent delivery, retries, and idempotency.
-5. Port calculator, profiles, notes, calendar, admin controls, and audit/error logging.
-6. Port UASE upload bridge and PDF/Word processing using compatible external services or a separate compute service. Cloudflare Workers cannot directly run the legacy Python packages or use its local filesystem workflow unchanged.
-7. Build Telegram callback/message UX and test every handler against the isolated preview database.
-8. Run a feature-by-feature acceptance checklist and compare data counts and representative records.
-9. Only after approval, plan a controlled webhook cutover with a rollback path. Keep FadeHost and its backup intact until the new Worker is proven stable.
+3. Task commands, multilingual date parsing, task-linked calendar sync, and custom reminder scheduling are implemented in the preview branch; isolated D1 and Telegram acceptance tests remain.
+4. Profile, notes, calendar, basic admin controls, audit/error logs, calculator Mini App launch, and UASE upload bridge have partial preview implementations.
+5. PDF/Word processing still requires a compatible external processing backend; the legacy Python packages and local filesystem workflow cannot be run directly inside the Worker.
+6. Complete native Rich Message task UI and guided editing flows, then test all handlers against isolated Preview D1.
+7. Run feature-by-feature acceptance checks and compare data counts and representative records.
+8. Only after approval, plan a controlled webhook cutover with a rollback path. Keep FadeHost and its backup intact until the new Worker is proven stable.
 
 ## Current deployment decision
 
@@ -75,6 +74,6 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 
 - The current Worker task list is a compact text list, not the legacy native Rich Message table.
 - The task interface still lacks the old guided button-driven edit/postpone flows; the new command-based equivalents are available for preview.
-- Date parsing is narrower than the full legacy parser (month names and verbal date phrases remain outstanding).
-- Reminder scheduling and delivery code is now implemented for preview, but it remains inactive until the isolated preview Worker is deployed with the preview Wrangler config and tested end-to-end.
-- The Worker JavaScript passed a syntax compilation check, and seven focused helper checks passed (Arabic date/priority parsing, no-date input, priority-filter SQL, unknown-filter rejection, valid/invalid calendar dates, and date-time validation). The GitHub Full Code Audit and Python syntax workflow both passed on the latest task implementation. The commands have not yet been exercised against isolated Preview D1 or live Telegram, so this slice is not production-ready.
+- The task parser now supports Arabic and English month names, Iraqi month names, numeric dates, verbal day/month forms, Arabic digits, time, and priority labels. It still needs broader edge-case comparison against the Python parser.
+- Reminder scheduling and delivery code is implemented for preview, but it remains inactive until the isolated preview Worker is deployed with the preview Wrangler config and tested end-to-end.
+- The Worker JavaScript has passed repeated syntax compilation checks. Eight reminder parser/time tests and eight multilingual task-parser tests passed in local isolated helper checks. GitHub Actions checks must be rerun against the latest full feature port. No end-to-end Preview D1 or live Telegram test has been performed, so this slice is not production-ready.
