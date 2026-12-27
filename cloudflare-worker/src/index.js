@@ -1364,6 +1364,7 @@ async function showLegacyAdminUi(env,chatId){
   [{text:"✏️ رسالة الترحيب",callback_data:"legacy_admin_input:setting:welcome_text"}],
   [{text:"📝 اسم زر المهام",callback_data:"legacy_admin_input:setting:label_tasks"},{text:"🧮 اسم زر الحاسبة",callback_data:"legacy_admin_input:setting:label_calculator"}],
   [{text:"🎓 اسم زر المنصة",callback_data:"legacy_admin_input:setting:label_uase"},{text:"📄 اسم زر PDF",callback_data:"legacy_admin_input:setting:label_pdf"}],
+  [{text:"🔗 رابط PDF إلى Word",callback_data:"legacy_admin_input:setting:ilovepdf_url"}],
   [{text:"⬅️ الإدارة",callback_data:"legacy_admin_home"}]
  ]});
 }
