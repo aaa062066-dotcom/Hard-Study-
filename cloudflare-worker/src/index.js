@@ -536,7 +536,7 @@ function pdfOperationDetails(operation){
 async function startPdfOperation(env,chatId,userId,operation){
  const details=pdfOperationDetails(operation);if(!details){await sendMessage(env,chatId,"هذه الأداة غير متاحة حاليًا.");return;}
  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
- await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at) VALUES(?,?,datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET operation=excluded.operation,created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId),"pdf_"+operation).run();
+ await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at,files_json) VALUES(?,?,datetime('now'),datetime('now','+10 minutes'),'[]') ON CONFLICT(user_id) DO UPDATE SET operation=excluded.operation,created_at=datetime('now'),expires_at=datetime('now','+10 minutes'),files_json='[]'").bind(String(userId),"pdf_"+operation).run();
  await sendMessage(env,chatId,"📄 "+details.label+"\n\nأرسل ملف PDF خلال 10 دقائق لتنفيذ العملية.",{inline_keyboard:[[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
 }
 async function runILoveApiFile(env,tool,fileName,bytes,options={}){
