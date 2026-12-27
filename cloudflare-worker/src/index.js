@@ -119,13 +119,89 @@ async function listLegacyTasks(env,chatId,userId,filter="all",search=""){
  const r=await env.DB.prepare(sql).bind(...binds).all();if(!r.results.length){await sendMessage(env,chatId,"📝 لا توجد مهام تطابق هذا العرض.");return;}
  const labels={all:"الكل",open:"غير مكتملة",done:"مكتملة",overdue:"متأخرة",today:"اليوم",upcoming:"القادمة",no_date:"بلا موعد",no_priority:"بلا أهمية"};
  const lines=["📝 قائمة المهام: "+(labels[filter]||("الأهمية "+filter.split(":")[1]))+(search?" | البحث: "+search:"")],keyboard=[];
- for(const t of r.results){const done=Number(t.is_done),p=Number(t.priority)>0?"⭐".repeat(Math.min(5,Number(t.priority))):"⚪";lines.push((done?"✅":"⏳")+" #"+t.id+" "+t.title+" | "+p+(t.due_text?" | "+t.due_text:" | بلا موعد"));keyboard.push([{text:done?"↩️ إعادة #"+t.id:"✅ إكمال #"+t.id,callback_data:"legacy_toggle:"+t.id},{text:"🗑️ حذف #"+t.id,callback_data:"legacy_delete:"+t.id}]);}
+ for(const t of r.results){const done=Number(t.is_done),p=Number(t.priority)>0?"⭐".repeat(Math.min(5,Number(t.priority))):"⚪";lines.push((done?"✅":"⏳")+" #"+t.id+" "+t.title+" | "+p+(t.due_text?" | "+t.due_text:" | بلا موعد"));keyboard.push([{text:done?"↩️ إعادة #"+t.id:"✅ إكمال #"+t.id,callback_data:"legacy_toggle:"+t.id},{text:"🗑️ حذف #"+t.id,callback_data:"legacy_delete:"+t.id}]);
+ keyboard.push([{text:"🔔 تذكيرات #"+t.id,callback_data:"legacy_reminders:"+t.id}]);}
  keyboard.push([{text:"⏳ غير مكتملة",callback_data:"legacy_filter:open"},{text:"📅 اليوم",callback_data:"legacy_filter:today"}]);
  keyboard.push([{text:"🔴 المتأخرة",callback_data:"legacy_filter:overdue"},{text:"📆 القادمة",callback_data:"legacy_filter:upcoming"}]);
  keyboard.push([{text:"⭐ أهمية 5",callback_data:"legacy_filter:priority:5"},{text:"🗂️ الكل",callback_data:"legacy_filter:all"}]);
  keyboard.push([{text:"📊 الإحصائيات",callback_data:"legacy_stats"}]);
  await sendMessage(env,chatId,lines.join("\n"),{inline_keyboard:keyboard});
 }
+function parseReminderOffset(raw){
+ const value=normalizeDigits(raw).trim().toLowerCase();
+ const m=value.match(/(?:(\d+)\s*)?(دقيقة|دقائق|دقيقه|دقايق|minute|minutes|min|ساعة|ساعات|ساعه|hour|hours|hr|يوم|أيام|ايام|day|days|أسبوع|اسبوع|أسابيع|اسابيع|week|weeks|شهر|أشهر|اشهر|month|months|سنة|سنوات|year|years)/i);
+ if(!m) return null;
+ const n=Number(m[1]||1); if(!Number.isSafeInteger(n)||n<1) return null;
+ const unit=m[2].toLowerCase();
+ const factor=({"دقيقة":1,"دقائق":1,"دقيقه":1,"دقايق":1,"minute":1,"minutes":1,"min":1,
+ "ساعة":60,"ساعات":60,"ساعه":60,"hour":60,"hours":60,"hr":60,
+ "يوم":1440,"أيام":1440,"ايام":1440,"day":1440,"days":1440,
+ "أسبوع":10080,"اسبوع":10080,"أسابيع":10080,"اسابيع":10080,"week":10080,"weeks":10080,
+ "شهر":43200,"أشهر":43200,"اشهر":43200,"month":43200,"months":43200,
+ "سنة":525600,"سنوات":525600,"year":525600,"years":525600})[unit];
+ const total=n*factor; return Number.isSafeInteger(total)&&total<=525600?total:null;
+}
+function baghdadWallNow(){
+ const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Baghdad",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+ const v=Object.fromEntries(p.filter(x=>x.type!=="literal").map(x=>[x.type,x.value]));
+ return v.year+"-"+v.month+"-"+v.day+" "+v.hour+":"+v.minute+":"+v.second;
+}
+function reminderWallTime(dueText,offsetMinutes){
+ const raw=String(dueText||"").trim(),m=raw.match(/^(20\d{2})-(\d{2})-(\d{2})(?:\s+([01]\d|2[0-3]):([0-5]\d))?$/);
+ if(!m)return null;
+ const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),h=Number(m[4]||9),mi=Number(m[5]||0);
+ const date=new Date(Date.UTC(y,mo-1,d,h,mi)-Number(offsetMinutes)*60000);
+ if(date.getUTCFullYear()<2000)return null;
+ return date.toISOString().slice(0,19).replace("T"," ");
+}
+async function showLegacyReminders(env,chatId,userId,taskId){
+ const task=await env.DB.prepare("SELECT id,title,due_text,is_done FROM hs_legacy_tasks WHERE id=? AND user_id=?").bind(taskId,String(userId)).first();
+ if(!task){await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");return;}
+ const settings=await env.DB.prepare("SELECT id,offset_minutes,disable_notification FROM hs_legacy_task_reminder_settings WHERE task_id=? AND user_id=? ORDER BY offset_minutes").bind(taskId,String(userId)).all();
+ const lines=["🔔 تذكيرات المهمة #"+taskId,task.title,"الموعد: "+(task.due_text||"بلا موعد"),""];
+ const keyboard=[];
+ if(settings.results.length){
+  for(const x of settings.results){lines.push("• #"+x.id+" قبل "+x.offset_minutes+" دقيقة"+(Number(x.disable_notification)?" (صامت)":""));keyboard.push([{text:"🗑 حذف تذكير #"+x.id,callback_data:"legacy_reminder_del:"+taskId+":"+x.id}]);}
+ }else lines.push("لا توجد تذكيرات مضبوطة.");
+ if(!Number(task.is_done)&&task.due_text)keyboard.push([{text:"➕ إضافة تذكير",callback_data:"legacy_reminder_add:"+taskId}]);
+ keyboard.push([{text:"⬅️ العودة للمهام",callback_data:"legacy_filter:all"}]);
+ await sendMessage(env,chatId,lines.join("\n"),{inline_keyboard:keyboard});
+}
+async function syncLegacyReminderQueue(env){
+ const now=baghdadWallNow();
+ const rows=await env.DB.prepare("SELECT s.id setting_id,s.task_id,s.user_id,s.offset_minutes,t.due_text FROM hs_legacy_task_reminder_settings s JOIN hs_legacy_tasks t ON t.id=s.task_id WHERE t.is_done=0 AND t.due_text<>'' LIMIT 500").all();
+ let added=0;
+ for(const r of rows.results){
+  const remindAt=reminderWallTime(r.due_text,r.offset_minutes);
+  if(!remindAt||remindAt<=now)continue;
+  const ins=await env.DB.prepare("INSERT INTO hs_legacy_task_reminder_queue (setting_id,task_id,user_id,remind_at,sent_at,last_attempt_at,attempts) SELECT ?,?,?,?,'','',0 WHERE NOT EXISTS (SELECT 1 FROM hs_legacy_task_reminder_queue WHERE setting_id=? AND task_id=? AND user_id=? AND remind_at=?)").bind(r.setting_id,r.task_id,r.user_id,remindAt,r.setting_id,r.task_id,r.user_id,remindAt).run();
+  added+=Number(ins.meta.changes||0);
+ }
+ return added;
+}
+async function deliverLegacyReminders(env){
+ const now=baghdadWallNow(),retryBefore=new Date(Date.now()-10*60000);
+ const retryWall=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Baghdad",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(retryBefore);
+ const rp=Object.fromEntries(retryWall.filter(x=>x.type!=="literal").map(x=>[x.type,x.value]));
+ const retry=rp.year+"-"+rp.month+"-"+rp.day+" "+rp.hour+":"+rp.minute+":"+rp.second;
+ const candidates=await env.DB.prepare("SELECT q.id,q.task_id,q.user_id,q.setting_id,t.title,t.due_text,s.disable_notification FROM hs_legacy_task_reminder_queue q JOIN hs_legacy_task_reminder_settings s ON s.id=q.setting_id AND s.user_id=q.user_id JOIN hs_legacy_tasks t ON t.id=q.task_id AND t.user_id=q.user_id WHERE q.sent_at='' AND q.remind_at<=? AND t.is_done=0 AND (q.last_attempt_at='' OR q.last_attempt_at<=?) ORDER BY q.remind_at LIMIT 25").bind(now,retry).all();
+ let sent=0;
+ for(const q of candidates.results){
+  const claim=await env.DB.prepare("UPDATE hs_legacy_task_reminder_queue SET last_attempt_at=?,attempts=attempts+1 WHERE id=? AND sent_at='' AND (last_attempt_at='' OR last_attempt_at<=?)").bind(now,q.id,retry).run();
+  if(!claim.meta.changes)continue;
+  try{
+   await sendMessage(env,q.user_id,"⏰ تذكير من قائمة المهام\n\n📌 المهمة: "+q.title+"\n📅 الموعد: "+String(q.due_text).slice(0,16)+"\n\nحان وقت التذكير الذي ضبطته.",null);
+   await env.DB.prepare("UPDATE hs_legacy_task_reminder_queue SET sent_at=? WHERE id=? AND sent_at=''").bind(now,q.id).run();sent++;
+  }catch(error){console.error("Reminder delivery failed for queue row",q.id,error?.message||"unknown");}
+ }
+ return sent;
+}
+async function processLegacyReminders(env){
+ const added=await syncLegacyReminderQueue(env);
+ const sent=await deliverLegacyReminders(env);
+ return {added,sent};
+}
+
 async function taskStats(env,chatId,userId){
  const r=await env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN is_done=0 THEN 1 ELSE 0 END) open,SUM(CASE WHEN is_done=1 THEN 1 ELSE 0 END) done,SUM(CASE WHEN is_done=0 AND due_text<>'' AND substr(due_text,1,10)<? THEN 1 ELSE 0 END) overdue,SUM(CASE WHEN priority=0 THEN 1 ELSE 0 END) no_priority FROM hs_legacy_tasks WHERE user_id=?").bind(baghdadDateText(),String(userId)).first();
  await sendMessage(env,chatId,"📊 إحصائيات المهام\n\nالإجمالي: "+(r.total||0)+"\n⏳ غير مكتملة: "+(r.open||0)+"\n✅ مكتملة: "+(r.done||0)+"\n🔴 متأخرة: "+(r.overdue||0)+"\n⚪ بلا أهمية: "+(r.no_priority||0));
@@ -218,7 +294,7 @@ async function handleMessage(env, message) {
       break;
     case "help":
       await sendMessage(env, chatId,
-        "🛠 أوامر Hard Study\\n\\n/add عنوان المهمة / التاريخ / الأهمية  إضافة مهمة\\nمثال: /add مراجعة السيطرة / 2027-01-07 / 5\\n/tasks عرض المهام\\n/filter overdue تصفية المهام (all/open/done/overdue/today/upcoming/no_date/no_priority/priority:1..5)\\n/search كلمة البحث\\n/stats إحصائيات المهام\\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\\n/postpone ID | YYYY-MM-DD أو عدد الأيام\\n/done رقم المهمة  إكمال مهمة\\n/delete رقم المهمة  حذف مهمة\\n/legacy_profile معاينة الملف الشخصي القديم\\n/legacy_notes معاينة الملاحظات القديمة\\n/legacy_calendar معاينة التقويم القديم\\n/ping فحص الاتصال\\n\\nالتذكيرات وبقية الوظائف ما زالت قيد النقل.");
+        "🛠 أوامر Hard Study\\n\\n/add عنوان المهمة / التاريخ / الأهمية  إضافة مهمة\\nمثال: /add مراجعة السيطرة / 2027-01-07 / 5\\n/tasks عرض المهام\\n/filter overdue تصفية المهام (all/open/done/overdue/today/upcoming/no_date/no_priority/priority:1..5)\\n/search كلمة البحث\\n/stats إحصائيات المهام\\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\\n/postpone ID | YYYY-MM-DD أو عدد الأيام\\n/reminders ID عرض تذكيرات المهمة\\n/remind ID | المدة | صامت إضافة تذكير حتى سنة\\n/done رقم المهمة  إكمال مهمة\\n/delete رقم المهمة  حذف مهمة\\n/legacy_profile معاينة الملف الشخصي القديم\\n/legacy_notes معاينة الملاحظات القديمة\\n/legacy_calendar معاينة التقويم القديم\\n/ping فحص الاتصال\\n\\nالتذكيرات وبقية الوظائف ما زالت قيد النقل.");
       break;
     case "ping":
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
@@ -246,6 +322,26 @@ async function handleMessage(env, message) {
     case "stats":
       await taskStats(env,chatId,userId);
       break;
+    case "reminders": {
+      const id=Number(parsed.argument);
+      if(!Number.isSafeInteger(id)||id<1){await sendMessage(env,chatId,"الاستخدام: /reminders رقم_المهمة");break;}
+      await showLegacyReminders(env,chatId,userId,id);break;
+    }
+    case "remind": {
+      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),duration=p[1]||"";
+      const silent=p.slice(2).join(" ").includes("صامت")||p.slice(2).join(" ").toLowerCase().includes("silent");
+      if(!Number.isSafeInteger(id)||id<1||!duration){await sendMessage(env,chatId,"الصيغة: /remind ID | 15 دقيقة | صامت\nالمدد المدعومة: دقائق، ساعات، أيام، أسابيع، أشهر، سنوات.");break;}
+      const offset=parseReminderOffset(duration);
+      if(!offset){await sendMessage(env,chatId,"لم أتعرف على المدة. مثال: 15 دقيقة أو ساعتان أو 3 أيام أو سنة.");break;}
+      const task=await env.DB.prepare("SELECT due_text,is_done FROM hs_legacy_tasks WHERE id=? AND user_id=?").bind(id,String(userId)).first();
+      if(!task){await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");break;}
+      if(Number(task.is_done)||!task.due_text){await sendMessage(env,chatId,"أضف موعدًا للمهمة واجعلها غير مكتملة أولًا.");break;}
+      const exists=await env.DB.prepare("SELECT id FROM hs_legacy_task_reminder_settings WHERE task_id=? AND user_id=? AND offset_minutes=? AND disable_notification=? LIMIT 1").bind(id,String(userId),offset,silent?1:0).first();
+      if(exists){await sendMessage(env,chatId,"هذا التذكير موجود بالفعل.");break;}
+      await env.DB.prepare("INSERT INTO hs_legacy_task_reminder_settings(task_id,user_id,offset_minutes,disable_notification,created_at) VALUES(?,?,?,?,datetime('now'))").bind(id,String(userId),offset,silent?1:0).run();
+      await sendMessage(env,chatId,"🔔 تمت إضافة التذكير قبل الموعد بـ "+offset+" دقيقة"+(silent?" (صامت).":"." )+"\nسيُجدول تلقائيًا في دورة التذكير التالية.");
+      await showLegacyReminders(env,chatId,userId,id);break;
+    }
     case "edit": {
       const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),title=p[1],due=p[2]==="-"?"":p[2],priority=Number(p[3]);
       if(!Number.isSafeInteger(id)||id<1||!title||p.length!==4||!(due===""||/^20\d{2}-\d{2}-\d{2}(?:\s+[0-2]\d:[0-5]\d)?$/.test(due))||!Number.isInteger(priority)||priority<0||priority>5){await sendMessage(env,chatId,"صيغة التعديل:\n/edit ID | العنوان | YYYY-MM-DD أو - | الأهمية 0-5");break;}
@@ -306,6 +402,18 @@ async function handleMessage(env, message) {
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
   const data=callback.data||"";
+  const reminderMenu=data.match(/^legacy_reminders:(\\d+)$/);
+  if(reminderMenu){await answerCallback(env,callback.id);await showLegacyReminders(env,callback.message.chat.id,callback.from.id,Number(reminderMenu[1]));return;}
+  const reminderAdd=data.match(/^legacy_reminder_add:(\\d+)$/);
+  if(reminderAdd){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"لإضافة تذكير أرسل:\\n/remind "+reminderAdd[1]+" | 15 دقيقة | صامت\\nاحذف كلمة (صامت) إذا أردت إشعارًا عاديًا.\nتدعم المدد حتى سنة كاملة.");return;}
+  const reminderDelete=data.match(/^legacy_reminder_del:(\\d+):(\\d+)$/);
+  if(reminderDelete){
+   const taskId=Number(reminderDelete[1]),settingId=Number(reminderDelete[2]);
+   const result=await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_settings WHERE id=? AND task_id=? AND user_id=?").bind(settingId,taskId,String(callback.from.id)).run();
+   if(result.meta.changes)await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE setting_id=? AND task_id=? AND user_id=?").bind(settingId,taskId,String(callback.from.id)).run();
+   await answerCallback(env,callback.id,result.meta.changes?"تم حذف التذكير.":"التذكير غير موجود.");
+   await showLegacyReminders(env,callback.message.chat.id,callback.from.id,taskId);return;
+  }
   const filter=data.match(/^legacy_filter:(all|open|done|overdue|today|upcoming|no_date|no_priority|priority:[1-5])$/);
   if(filter){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id,filter[1]);return;}
   if(data==="legacy_stats"){await answerCallback(env,callback.id);await taskStats(env,callback.message.chat.id,callback.from.id);return;}
@@ -353,6 +461,9 @@ async function claimUpdate(db, updateId) {
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(processLegacyReminders(env).catch(error => console.error("Scheduled reminder cycle failed:",error?.message||"unknown")));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
 
