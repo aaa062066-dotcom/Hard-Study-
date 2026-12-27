@@ -722,7 +722,7 @@ async function handleMessage(env, message) {
     }
     case "edit": {
       const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),title=p[1],due=p[2]==="-"?"":p[2],priority=Number(p[3]);
-      if(!Number.isSafeInteger(id)||id<1||!title||p.length!==4||!(due===""||/^20\d{2}-\d{2}-\d{2}(?:\s+[0-2]\d:[0-5]\d)?$/.test(due))||!Number.isInteger(priority)||priority<0||priority>5){await sendMessage(env,chatId,"صيغة التعديل:\n/edit ID | العنوان | YYYY-MM-DD أو - | الأهمية 0-5");break;}
+      if(!Number.isSafeInteger(id)||id<1||!title||p.length!==4||!(due===""||validTaskDue(due))||!Number.isInteger(priority)||priority<0||priority>5){await sendMessage(env,chatId,"صيغة التعديل:\n/edit ID | العنوان | YYYY-MM-DD أو - | الأهمية 0-5");break;}
       const result=await env.DB.prepare("UPDATE hs_legacy_tasks SET title=?,due_text=?,priority=? WHERE id=? AND user_id=?").bind(title.slice(0,500),due,priority,id,String(userId)).run();
       if(result.meta.changes){await syncTaskCalendar(env,userId,id,title.slice(0,500),due);await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,String(userId)).run();await sendMessage(env,chatId,"✏️ تم تحديث المهمة #"+id+".");}else await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");
       break;
@@ -734,7 +734,7 @@ async function handleMessage(env, message) {
       if(!row){await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");break;}
       let due=target;
       if(/^\d{1,3}$/.test(target)){const base=new Date((row.due_text?row.due_text.slice(0,10):baghdadDateText())+"T12:00:00Z");base.setUTCDate(base.getUTCDate()+Number(target));due=base.toISOString().slice(0,10)+(row.due_text.length>10?" "+row.due_text.slice(11,16):"");}
-      if(!/^20\d{2}-(0[1-9]|1[0-2])-([0-2]\d|3[01])(?:\s+([01]\d|2[0-3]):[0-5]\d)?$/.test(due)){await sendMessage(env,chatId,"التاريخ غير صحيح.");break;}
+      if(!validTaskDue(due){await sendMessage(env,chatId,"التاريخ غير صحيح.");break;}
       await env.DB.prepare("UPDATE hs_legacy_tasks SET due_text=? WHERE id=? AND user_id=?").bind(due,id,String(userId)).run();
       await syncTaskCalendar(env,userId,id,row.title,due);
       await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,String(userId)).run();
