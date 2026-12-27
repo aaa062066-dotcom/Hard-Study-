@@ -330,11 +330,11 @@ async function listLegacyCalendar(env, chatId, userId) {
 function homeKeyboard(){
  return {inline_keyboard:[
   [{text:"📝 قائمة المهام",callback_data:"legacy_home_tasks"},{text:"🧮 الحاسبة",web_app:{url:"https://aaa062066-dotcom.github.io/Hard-Study-/"}}],
-  [{text:"❔ المساعدة",callback_data:"legacy_help"}]
+  [{text:"📄 أدوات PDF",callback_data:"legacy_pdf_menu"},{text:"❔ المساعدة",callback_data:"legacy_help"}]
  ]};
 }
 async function sendHelp(env,chatId){
- await sendMessage(env,chatId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة / التاريخ / الأهمية\n/tasks عرض المهام\n/filter overdue تصفية المهام\n/search كلمة البحث\n/stats إحصائيات المهام\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\n/postpone ID | YYYY-MM-DD أو عدد الأيام\n/reminders ID عرض تذكيرات المهمة\n/remind ID | المدة | صامت إضافة تذكير\n/profile عرض الملف الشخصي\n/setprofile الاسم | الجامعة | القسم | المرحلة\n/notes عرض الملاحظات\n/note العنوان | النص\n/delnote ID حذف ملاحظة\n/calendar عرض التقويم\n/event العنوان | YYYY-MM-DD إضافة حدث\n/delevent ID حذف حدث\n/admin لوحة الإدارة\n/done ID إكمال مهمة\n/delete ID حذف مهمة\n\nالتذكيرات تعمل وفق توقيت بغداد، والموعد دون ساعة يُحسب 09:00 صباحًا.");
+ await sendMessage(env,chatId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة / التاريخ / الأهمية\n/tasks عرض المهام\n/filter overdue تصفية المهام\n/search كلمة البحث\n/stats إحصائيات المهام\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\n/postpone ID | YYYY-MM-DD أو عدد الأيام\n/reminders ID عرض تذكيرات المهمة\n/remind ID | المدة | صامت إضافة تذكير\n/profile عرض الملف الشخصي\n/setprofile الاسم | الجامعة | القسم | المرحلة\n/notes عرض الملاحظات\n/note العنوان | النص\n/delnote ID حذف ملاحظة\n/calendar عرض التقويم\n/event العنوان | YYYY-MM-DD إضافة حدث\n/delevent ID حذف حدث\n/admin لوحة الإدارة\n/pdf أدوات PDF وWord\n/docxpdf تحويل Word إلى PDF\n/done ID إكمال مهمة\n/delete ID حذف مهمة\n\nالتذكيرات تعمل وفق توقيت بغداد، والموعد دون ساعة يُحسب 09:00 صباحًا.");
 }
 const UASE_UPLOAD_API_URL_DEFAULT="https://aaa062066-dotcom-production.up.railway.app";
 function uaseUploadKeyboard(count){
@@ -394,6 +394,66 @@ async function handleUaseUpload(env,message){
  }catch(error){await logLegacyError(env.DB,"uase_upload",error);await sendMessage(env,chatId,"تعذر رفع الملف: "+String(error.message||error).slice(0,500)+"\nيمكنك إعادة إرسال الملف خلال صلاحية الجلسة.",uaseUploadKeyboard(session.file_count));}
  return true;
 }
+function pdfKeyboard(){
+ return {inline_keyboard:[
+  [{text:"📘 Word إلى PDF",callback_data:"legacy_pdf_docx"}],
+  [{text:"📕 PDF إلى Word (الموقع)",url:"https://www.ilovepdf.com/ar/pdf_to_word"}],
+  [{text:"⬅️ الرئيسية",callback_data:"legacy_home"}]
+ ]};
+}
+async function startDocxPdf(env,chatId,userId){
+ await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at) VALUES(?,'docx_pdf',datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET operation='docx_pdf',created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId)).run();
+ await sendMessage(env,chatId,"📘 أرسل ملف Word بصيغة DOCX خلال 10 دقائق لتحويله إلى PDF.\nتعتمد جودة التحويل على خدمة iLoveAPI.",{inline_keyboard:[[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
+}
+async function handlePdfUpload(env,message){
+ if(!message.document||!message.from?.id)return false;
+ const uid=String(message.from.id),chatId=message.chat.id;
+ const session=await env.DB.prepare("SELECT operation,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
+ if(!session)return false;
+ if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة التحويل. أرسل /docxpdf للبدء مجددًا.");return true;}
+ if(session.operation!=="docx_pdf")return false;
+ const file=message.document;
+ if(!String(file.file_name||"").toLowerCase().endsWith(".docx")){await sendMessage(env,chatId,"أرسل ملف DOCX فقط.");return true;}
+ if(Number(file.file_size||0)>20*1024*1024){await sendMessage(env,chatId,"حجم الملف يتجاوز حد تنزيل Telegram البالغ 20 MB.");return true;}
+ if(!env.ILOVEAPI_SECRET_KEY){await sendMessage(env,chatId,"يلزم إضافة سر ILOVEAPI_SECRET_KEY إلى إعدادات Preview Worker قبل تشغيل تحويل Word إلى PDF.");return true;}
+ try{
+  await sendMessage(env,chatId,"⏳ جارٍ تحويل ملف Word إلى PDF...");
+  const info=await telegram(env,"getFile",{file_id:file.file_id});
+  const download=await fetch(TELEGRAM_API+"/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+info.file_path);
+  if(!download.ok)throw new Error("تعذر تنزيل ملف Word من Telegram.");
+  const bytes=await download.arrayBuffer();
+  if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("حجم الملف غير مقبول.");
+  const headers={"X-Api-Key":env.ILOVEAPI_SECRET_KEY};
+  const start=await fetch("https://api.ilovepdf.com/v1/start/officepdf",{headers});
+  if(!start.ok)throw new Error("تعذر بدء مهمة iLoveAPI.");
+  const task=await start.json();
+  if(!task.server||!task.task)throw new Error("لم تُرجع iLoveAPI بيانات المهمة.");
+  const uploadForm=new FormData();
+  uploadForm.append("task",task.task);
+  uploadForm.append("file",new Blob([bytes],{type:file.mime_type||"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}),file.file_name);
+  const upload=await fetch("https://"+task.server+"/v1/upload",{method:"POST",headers,body:uploadForm});
+  if(!upload.ok)throw new Error("رفضت iLoveAPI استلام ملف Word.");
+  const uploaded=await upload.json();
+  if(!uploaded.server_filename)throw new Error("لم يؤكد iLoveAPI استلام الملف.");
+  const process=await fetch("https://"+task.server+"/v1/process",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({task:task.task,tool:"officepdf",files:[{server_filename:uploaded.server_filename,filename:file.file_name}]})});
+  if(!process.ok)throw new Error("فشلت عملية تحويل Word إلى PDF.");
+  const result=await process.json();
+  if(!["TaskSuccess","TaskSuccessWithWarnings"].includes(result.status))throw new Error(result.status_message||"فشلت عملية التحويل.");
+  const output=await fetch("https://"+task.server+"/v1/download/"+task.task,{headers});
+  if(!output.ok)throw new Error("تعذر تنزيل ملف PDF الناتج.");
+  const pdf=await output.arrayBuffer();
+  if(!new Uint8Array(pdf).slice(0,5).every((x,i)=>x===[37,80,68,70,45][i]))throw new Error("صيغة الملف الناتج ليست PDF مباشرًا؛ لم أرسل ملفًا غير متحقق.");
+  const form=new FormData();
+  form.append("chat_id",String(chatId));
+  form.append("document",new Blob([pdf],{type:"application/pdf"}),file.file_name.replace(/\.docx$/i,"")+".pdf");
+  form.append("caption","✅ تم تحويل Word إلى PDF.");
+  const sent=await fetch(TELEGRAM_API+"/bot"+env.TELEGRAM_BOT_TOKEN+"/sendDocument",{method:"POST",body:form});
+  const sentResult=await sent.json();
+  if(!sent.ok||!sentResult.ok)throw new Error("تعذر إرسال ملف PDF إلى Telegram.");
+  await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();
+ }catch(error){await logLegacyError(env.DB,"pdf_docx",error);await sendMessage(env,chatId,"تعذر إكمال التحويل: "+String(error.message||error).slice(0,350)+"\nيمكنك إعادة إرسال الملف أو بدء محاولة جديدة باستخدام /docxpdf.");}
+ return true;
+}
 async function handleMessage(env, message) {
   if (!message?.chat?.id || !message?.from?.id) return;
   const chatId = message.chat.id;
@@ -402,6 +462,7 @@ async function handleMessage(env, message) {
   await rememberUser(env.DB, message.from);
   if(!await checkLegacyAccess(env,chatId,userId))return;
   if(await handleUaseUpload(env,message))return;
+  if(await handlePdfUpload(env,message))return;
 
   const parsed = commandOf(text);
   if (!parsed) {
@@ -474,6 +535,10 @@ async function handleMessage(env, message) {
       }
       break;
     }
+    case "pdf":
+      await sendMessage(env,chatId,"📄 أدوات PDF وWord:",pdfKeyboard());break;
+    case "docxpdf":
+      await startDocxPdf(env,chatId,userId);break;
     case "ping":
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
       break;
@@ -618,6 +683,10 @@ async function handleCallback(env, callback) {
   if(data==="uase_upload_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"أُلغيت جلسة الرفع.");await sendMessage(env,callback.message.chat.id,"تم إلغاء جلسة الرفع.",homeKeyboard());return;}
 
   if(!await checkLegacyAccess(env,callback.message.chat.id,callback.from.id)){await answerCallback(env,callback.id,"غير مسموح.");return;}
+  if(data==="legacy_home"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"هلا بيك في بوت مُساعد المهندس",homeKeyboard());return;}
+  if(data==="legacy_pdf_menu"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"📄 أدوات PDF وWord:",pdfKeyboard());return;}
+  if(data==="legacy_pdf_docx"){await answerCallback(env,callback.id);await startDocxPdf(env,callback.message.chat.id,callback.from.id);return;}
+  if(data==="legacy_pdf_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"تم إلغاء التحويل.");await sendMessage(env,callback.message.chat.id,"أُلغيت جلسة التحويل.",homeKeyboard());return;}
   if(data==="legacy_home_tasks"){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id);return;}
   if(data==="legacy_help"){await answerCallback(env,callback.id);await sendHelp(env,callback.message.chat.id);return;}
 
