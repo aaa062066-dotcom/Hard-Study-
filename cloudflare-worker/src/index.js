@@ -803,6 +803,26 @@ async function handlePdfUpload(env,message){
  if(session&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
  if(!session)return false;
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة التحويل. ابدأ من قائمة PDF مجددًا.");return true;}
+ if(session.operation==="docx_text"){
+  const file=message.document;if(!file)return false;
+  if(!String(file.file_name||"").toLowerCase().endsWith(".docx")){await sendMessage(env,chatId,"أرسل ملف Word بصيغة DOCX.");return true;}
+  if(Number(file.file_size||0)>20*1024*1024){await sendMessage(env,chatId,"حجم الملف يتجاوز 20 MB.");return true;}
+  try{
+   const info=await telegram(env,"getFile",{file_id:file.file_id});
+   const response=await fetch(TELEGRAM_API+"/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+info.file_path);
+   if(!response.ok)throw new Error("تعذر تنزيل ملف Word.");
+   const bytes=await response.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("حجم ملف Word غير مقبول.");
+   const extracted=await extractDocxText(bytes);if(!extracted)throw new Error("لم أجد نصًا قابلًا للاستخراج في المستند.");
+   if(extracted.length<=3500)await sendMessage(env,chatId,"📄 النص المستخرج:\n\n"+extracted);
+   else{
+    const form=new FormData();form.append("chat_id",String(chatId));form.append("document",new Blob([extracted],{type:"text/plain;charset=utf-8"}),"extracted_text.txt");form.append("caption","✅ تم استخراج النص من ملف Word.");
+    const sent=await fetch(TELEGRAM_API+"/bot"+env.TELEGRAM_BOT_TOKEN+"/sendDocument",{method:"POST",body:form});
+    const result=await sent.json();if(!sent.ok||!result.ok)throw new Error("تعذر إرسال النص المستخرج.");
+   }
+   await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();
+  }catch(error){await logLegacyError(env.DB,"docx_text",error);await sendMessage(env,chatId,"تعذر استخراج النص: "+String(error.message||error).slice(0,300));}
+  return true;
+ }
  if(session.operation.startsWith("pdf_")){
   const operation=session.operation.slice(4),details=pdfOperationDetails(operation);
   if(!details)return false;
