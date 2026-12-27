@@ -1326,6 +1326,156 @@ async function handleMessage(env, message) {
   }
 }
 
+async function showLegacyAdminPanel(env,chatId){
+ await sendMessage(env,chatId,"🛡 لوحة إدارة Hard Study\nاختر القسم المطلوب:",{inline_keyboard:[
+  [{text:"📊 حالة النظام",callback_data:"legacy_admin_status"},{text:"🎛 الخصائص",callback_data:"legacy_admin_features"}],
+  [{text:"👥 المستخدمون والصلاحيات",callback_data:"legacy_admin_users"}],
+  [{text:"🖥 الواجهة والرسائل",callback_data:"legacy_admin_ui"},{text:"🕒 إعدادات النظام",callback_data:"legacy_admin_system"}],
+  [{text:"📜 سجل التغييرات والأخطاء",callback_data:"legacy_admin_logs"}],
+  [{text:"⬅️ القائمة الرئيسية",callback_data:"legacy_home"}]
+ ]});
+}
+async function showLegacyAdminFeatures(env,chatId){
+ const items=[["feature_tasks","📝 مدير المهام"],["feature_calculator","🧮 الحاسبة العلمية"],["feature_uase","🎓 منصة UASE"],["feature_pdf","📄 أدوات PDF"]];
+ const rows=[];
+ for(const [key,label] of items){const value=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key=?").bind(key).first();rows.push([{text:(value?.setting_value==="0"?"🔴 ":"🟢 ")+label,callback_data:"legacy_admin_toggle:"+key}]);}
+ rows.push([{text:"⬅️ الإدارة",callback_data:"legacy_admin_home"}]);
+ await sendMessage(env,chatId,"🎛 الخصائص\nاضغط على أي خاصية لتفعيلها أو إيقافها. التغيير فوري.",{inline_keyboard:rows});
+}
+async function showLegacyAdminUsers(env,chatId){
+ await sendMessage(env,chatId,"👥 المستخدمون والصلاحيات\nاختر الإجراء:",{inline_keyboard:[
+  [{text:"➕ إضافة مشرف",callback_data:"legacy_admin_input:add_admin"},{text:"➖ إزالة مشرف",callback_data:"legacy_admin_input:remove_admin"}],
+  [{text:"🚫 حظر مستخدم",callback_data:"legacy_admin_input:block_user"},{text:"✅ رفع الحظر",callback_data:"legacy_admin_input:unblock_user"}],
+  [{text:"📋 قائمة المشرفين",callback_data:"legacy_admin_admins"},{text:"👤 آخر المستخدمين",callback_data:"legacy_admin_users_list"}],
+  [{text:"⬅️ الإدارة",callback_data:"legacy_admin_home"}]
+ ]});
+}
+async function showLegacyAdminUi(env,chatId){
+ await sendMessage(env,chatId,"🖥 الواجهة والرسائل\nاختر النص أو اسم الزر الذي تريد تعديله:",{inline_keyboard:[
+  [{text:"✏️ رسالة الترحيب",callback_data:"legacy_admin_input:setting:welcome_text"}],
+  [{text:"📝 اسم زر المهام",callback_data:"legacy_admin_input:setting:label_tasks"},{text:"🧮 اسم زر الحاسبة",callback_data:"legacy_admin_input:setting:label_calculator"}],
+  [{text:"🎓 اسم زر المنصة",callback_data:"legacy_admin_input:setting:label_uase"},{text:"📄 اسم زر PDF",callback_data:"legacy_admin_input:setting:label_pdf"}],
+  [{text:"⬅️ الإدارة",callback_data:"legacy_admin_home"}]
+ ]});
+}
+async function showLegacyAdminSystem(env,chatId){
+ const tz=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key='timezone'").first();
+ const hour=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key='default_reminder_hour'").first();
+ await sendMessage(env,chatId,"🕒 إعدادات النظام\nالمنطقة الزمنية: "+(tz?.setting_value||"Asia/Baghdad")+"\nساعة التذكير الافتراضية: "+(hour?.setting_value||"9")+":00",{inline_keyboard:[
+  [{text:"🌍 تغيير المنطقة الزمنية",callback_data:"legacy_admin_input:setting:timezone"}],
+  [{text:"⏰ تغيير ساعة التذكير",callback_data:"legacy_admin_input:setting:default_reminder_hour"}],
+  [{text:"⬅️ الإدارة",callback_data:"legacy_admin_home"}]
+ ]});
+}
+async function showLegacyAdminStatus(env,chatId){
+ const [users,blocked,admins,tasks,errors,maintenance]=await Promise.all([
+  env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_users").first(),
+  env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_users WHERE is_blocked=1").first(),
+  env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_admins").first(),
+  env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_tasks").first(),
+  env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_errors").first(),
+  env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key='maintenance_mode'").first()
+ ]);
+ await sendMessage(env,chatId,"📊 حالة النظام\n\n👥 المستخدمون: "+Number(users?.total||0)+"\n🚫 المحظورون: "+Number(blocked?.total||0)+"\n🛡 المشرفون الإضافيون: "+Number(admins?.total||0)+"\n📝 المهام: "+Number(tasks?.total||0)+"\n⚠️ الأخطاء: "+Number(errors?.total||0)+"\n🛠 الصيانة: "+(maintenance?.setting_value==="1"?"مفعّلة":"متوقفة"),{inline_keyboard:[[{text:"🔄 تحديث",callback_data:"legacy_admin_status"},{text:"⬅️ الإدارة",callback_data:"legacy_admin_home"}]]});
+}
+async function showLegacyAdminLogs(env,chatId){
+ const [audit,errors]=await Promise.all([
+  env.DB.prepare("SELECT actor_id,action,details,created_at FROM hs_legacy_audit ORDER BY id DESC LIMIT 8").all(),
+  env.DB.prepare("SELECT source,message,created_at FROM hs_legacy_errors ORDER BY id DESC LIMIT 5").all()
+ ]);
+ const lines=["📜 سجل التغييرات والأخطاء","","آخر التغييرات:"];
+ lines.push(...(audit.results||[]).map(x=>x.created_at+" | "+x.actor_id+" | "+x.action+" | "+String(x.details).slice(0,90)));
+ if(!audit.results?.length)lines.push("لا توجد تغييرات.");
+ lines.push("","آخر الأخطاء:");
+ lines.push(...(errors.results||[]).map(x=>x.created_at+" | "+x.source+" | "+String(x.message).slice(0,130)));
+ if(!errors.results?.length)lines.push("لا توجد أخطاء.");
+ await sendMessage(env,chatId,lines.join("\n").slice(0,3900),{inline_keyboard:[[{text:"⬅️ الإدارة",callback_data:"legacy_admin_home"}]]});
+}
+async function showLegacyAdminLists(env,chatId,kind){
+ if(kind==="admins"){
+  const rows=await env.DB.prepare("SELECT user_id,role,added_by,added_at FROM hs_legacy_admins ORDER BY added_at").all();
+  await sendMessage(env,chatId,"👮‍♂️ المشرفون:\nالمالك الأساسي: "+LEGACY_OWNER_ID+"\n"+((rows.results||[]).map(x=>x.user_id+" | "+x.role+" | أضيف بواسطة "+x.added_by).join("\n")||"لا يوجد مشرفون إضافيون."),{inline_keyboard:[[{text:"⬅️ المستخدمون",callback_data:"legacy_admin_users"}]]});
+ }else{
+  const rows=await env.DB.prepare("SELECT user_id,username,first_name,is_blocked,last_seen FROM hs_legacy_users ORDER BY last_seen DESC LIMIT 15").all();
+  await sendMessage(env,chatId,(rows.results||[]).length?"👥 آخر المستخدمين:\n"+rows.results.map(x=>x.user_id+" | "+(x.first_name||"")+" @"+(x.username||"-")+" | "+(Number(x.is_blocked)?"محظور":"نشط")+" | "+(x.last_seen||"")).join("\n"):"لا يوجد مستخدمون مسجلون.",{inline_keyboard:[[{text:"⬅️ المستخدمون",callback_data:"legacy_admin_users"}]]});
+ }
+}
+async function startLegacyAdminInput(env,chatId,userId,action,key=""){
+ await env.DB.prepare("INSERT INTO hs_legacy_admin_sessions(user_id,action,target_key,created_at,expires_at) VALUES(?,?,?,datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET action=excluded.action,target_key=excluded.target_key,created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId),action,key).run();
+ const prompts={add_admin:"أرسل Telegram ID للمشرف الجديد.",remove_admin:"أرسل Telegram ID للمشرف المراد حذفه.",block_user:"أرسل Telegram ID للمستخدم المراد حظره.",unblock_user:"أرسل Telegram ID للمستخدم المراد رفع الحظر عنه."};
+ await sendMessage(env,chatId,action==="setting"?"أرسل القيمة الجديدة للإعداد "+key+".\nأرسل /cancel لإلغاء العملية.":(prompts[action]+"\nأرسل /cancel لإلغاء العملية."));
+}
+async function handleLegacyAdminCallback(env,callback){
+ const data=callback.data||"",chatId=callback.message.chat.id,userId=callback.from.id;
+ if(!await isLegacyAdmin(env.DB,userId)){await answerCallback(env,callback.id,"لا تملك صلاحية الإدارة.");return;}
+ await answerCallback(env,callback.id);
+ if(data==="legacy_admin_home")return showLegacyAdminPanel(env,chatId);
+ if(data==="legacy_admin_status")return showLegacyAdminStatus(env,chatId);
+ if(data==="legacy_admin_features")return showLegacyAdminFeatures(env,chatId);
+ if(data==="legacy_admin_users")return showLegacyAdminUsers(env,chatId);
+ if(data==="legacy_admin_ui")return showLegacyAdminUi(env,chatId);
+ if(data==="legacy_admin_system")return showLegacyAdminSystem(env,chatId);
+ if(data==="legacy_admin_logs")return showLegacyAdminLogs(env,chatId);
+ if(data==="legacy_admin_admins")return showLegacyAdminLists(env,chatId,"admins");
+ if(data==="legacy_admin_users_list")return showLegacyAdminLists(env,chatId,"users");
+ const toggle=data.match(/^legacy_admin_toggle:(feature_(tasks|calculator|uase|pdf))$/);
+ if(toggle){
+  const current=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key=?").bind(toggle[1]).first();
+  const value=current?.setting_value==="0"?"1":"0";
+  await env.DB.prepare("INSERT INTO hs_legacy_settings(setting_key,setting_value,updated_by,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=datetime('now')").bind(toggle[1],value,String(userId)).run();
+  await logLegacyAudit(env.DB,userId,"toggle_"+toggle[1],value);
+  return showLegacyAdminFeatures(env,chatId);
+ }
+ const input=data.match(/^legacy_admin_input:(add_admin|remove_admin|block_user|unblock_user)$/);
+ if(input)return startLegacyAdminInput(env,chatId,userId,input[1]);
+ const setting=data.match(/^legacy_admin_input:setting:([a-z_]+)$/);
+ if(setting)return startLegacyAdminInput(env,chatId,userId,"setting",setting[1]);
+}
+async function handleLegacyAdminInputMessage(env,message){
+ const uid=String(message.from.id),chatId=message.chat.id,text=String(message.text||"").trim();
+ const session=await env.DB.prepare("SELECT action,target_key,(expires_at<=datetime('now')) expired FROM hs_legacy_admin_sessions WHERE user_id=?").bind(uid).first();
+ if(!session)return false;
+ if(Number(session.expired)||!await isLegacyAdmin(env.DB,uid)){await env.DB.prepare("DELETE FROM hs_legacy_admin_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت جلسة الإدارة أو لم تعد تملك صلاحيتها.");return true;}
+ if(text==="/cancel"){await env.DB.prepare("DELETE FROM hs_legacy_admin_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء العملية الإدارية.");return true;}
+ if(!text||text.length>1000){await sendMessage(env,chatId,"القيمة فارغة أو طويلة جدًا. أرسل قيمة صحيحة أو /cancel.");return true;}
+ let action=session.action,target=text;
+ if(action==="setting"){
+  const key=session.target_key,allowed=new Set(["welcome_text","maintenance_message","feature_tasks","feature_calculator","feature_uase","feature_pdf","label_tasks","label_calculator","label_uase","label_pdf","timezone","default_reminder_hour","max_pdf_mb","ilovepdf_url"]);
+  let value=text;
+  if(!allowed.has(key)){await sendMessage(env,chatId,"هذا الإعداد غير مسموح.");return true;}
+  if(key==="default_reminder_hour"||key==="max_pdf_mb")value=normalizeDigits(value);
+  if(key==="default_reminder_hour"&&(!/^\d{1,2}$/.test(value)||Number(value)>23)){await sendMessage(env,chatId,"أرسل ساعة من 0 إلى 23.");return true;}
+  if(key==="max_pdf_mb"&&(!/^\d{1,2}$/.test(value)||Number(value)<1||Number(value)>19)){await sendMessage(env,chatId,"أرسل حجمًا من 1 إلى 19 MB.");return true;}
+  if(key.startsWith("feature_")&&!["0","1"].includes(value)){await sendMessage(env,chatId,"أرسل 1 للتفعيل أو 0 للإيقاف.");return true;}
+  if(key==="timezone"){try{new Intl.DateTimeFormat("en-US",{timeZone:value}).format(new Date());}catch{await sendMessage(env,chatId,"المنطقة الزمنية غير معروفة. مثال: Asia/Baghdad.");return true;}}
+  if(key==="ilovepdf_url"){try{const url=new URL(value);if(url.protocol!=="https:"||!url.hostname.endsWith("ilovepdf.com"))throw new Error();}catch{await sendMessage(env,chatId,"أرسل رابط iLovePDF صحيحًا يبدأ بـ https://.");return true;}}
+  await env.DB.prepare("INSERT INTO hs_legacy_settings(setting_key,setting_value,updated_by,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=datetime('now')").bind(key,value,String(uid)).run();
+  await logLegacyAudit(env.DB,uid,"setting_"+key,value);
+  await env.DB.prepare("DELETE FROM hs_legacy_admin_sessions WHERE user_id=?").bind(uid).run();
+  await sendMessage(env,chatId,"✅ تم تحديث الإعداد "+key+".");
+  await showLegacyAdminPanel(env,chatId);
+  return true;
+ }
+ if(!/^\d{3,20}$/.test(target)){await sendMessage(env,chatId,"معرّف Telegram غير صالح. أرسل أرقامًا فقط.");return true;}
+ if(target===LEGACY_OWNER_ID&&(action==="remove_admin"||action==="block_user"||action==="unblock_user")){await sendMessage(env,chatId,"لا يمكن تنفيذ هذا الإجراء على المالك الأساسي.");return true;}
+ if(action==="add_admin"){
+  if(target===LEGACY_OWNER_ID){await sendMessage(env,chatId,"المالك الأساسي مشرف أصلًا.");return true;}
+  await env.DB.prepare("INSERT INTO hs_legacy_admins(user_id,role,added_by,added_at) VALUES(?,'admin',?,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET role='admin',added_by=excluded.added_by").bind(target,uid).run();
+ }else if(action==="remove_admin"){
+  await env.DB.prepare("DELETE FROM hs_legacy_admins WHERE user_id=?").bind(target).run();
+ }else if(action==="block_user"){
+  if(await isLegacyAdmin(env.DB,target)){await sendMessage(env,chatId,"لا يمكن حظر حساب مشرف.");return true;}
+  await env.DB.prepare("INSERT INTO hs_legacy_users(user_id,is_blocked,first_seen,last_seen) VALUES(?,1,datetime('now'),datetime('now')) ON CONFLICT(user_id) DO UPDATE SET is_blocked=1").bind(target).run();
+ }else if(action==="unblock_user"){
+  await env.DB.prepare("INSERT INTO hs_legacy_users(user_id,is_blocked,first_seen,last_seen) VALUES(?,0,datetime('now'),datetime('now')) ON CONFLICT(user_id) DO UPDATE SET is_blocked=0").bind(target).run();
+ }
+ await logLegacyAudit(env.DB,uid,action,target);
+ await env.DB.prepare("DELETE FROM hs_legacy_admin_sessions WHERE user_id=?").bind(uid).run();
+ await sendMessage(env,chatId,"✅ تم تنفيذ العملية على المستخدم "+target+".");
+ await showLegacyAdminPanel(env,chatId);
+ return true;
+}
+
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id || callback.message.chat.type !== "private") return;
   const data=callback.data||"";
