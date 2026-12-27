@@ -669,6 +669,38 @@ function createDocxFromText(rawText,options={}){
  const docRels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
  return zipStored([{name:"[Content_Types].xml",content:contentTypes},{name:"_rels/.rels",content:rootRels},{name:"word/document.xml",content:document},{name:"word/styles.xml",content:styles},{name:"word/_rels/document.xml.rels",content:docRels}]);
 }
+async function extractDocxText(buffer){
+ const bytes=new Uint8Array(buffer),view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const read32=(i)=>view.getUint32(i,true),read16=(i)=>view.getUint16(i,true);
+ let eocd=-1;
+ for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--){if(read32(i)===0x06054b50){eocd=i;break;}}
+ if(eocd<0)throw new Error("ملف DOCX لا يحتوي على فهرس ZIP صالح.");
+ const entries=read16(eocd+10),centralOffset=read32(eocd+16),decoder=new TextDecoder();
+ let cursor=centralOffset,target=null;
+ for(let n=0;n<entries;n++){
+  if(read32(cursor)!==0x02014b50)throw new Error("فهرس DOCX تالف.");
+  const method=read16(cursor+10),compressedSize=read32(cursor+20),nameLen=read16(cursor+28),extraLen=read16(cursor+30),commentLen=read16(cursor+32),localOffset=read32(cursor+42);
+  const name=decoder.decode(bytes.slice(cursor+46,cursor+46+nameLen));
+  if(name==="word/document.xml"){target={method,compressedSize,localOffset};break;}
+  cursor+=46+nameLen+extraLen+commentLen;
+ }
+ if(!target)throw new Error("لم أعثر على نص المستند داخل ملف Word.");
+ const local=target.localOffset;
+ if(read32(local)!==0x04034b50)throw new Error("رأس ملف DOCX الداخلي تالف.");
+ const nameLen=read16(local+26),extraLen=read16(local+28),dataStart=local+30+nameLen+extraLen;
+ const compressed=bytes.slice(dataStart,dataStart+target.compressedSize);
+ let xmlBytes;
+ if(target.method===0)xmlBytes=compressed;
+ else if(target.method===8){
+  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  xmlBytes=new Uint8Array(await new Response(stream).arrayBuffer());
+ }else throw new Error("طريقة ضغط DOCX غير مدعومة.");
+ let xml=decoder.decode(xmlBytes);
+ xml=xml.replace(/<w:tab[^>]*\/>/g,"\t").replace(/<w:br[^>]*\/>/g,"\n").replace(/<\/w:p>/g,"\n").replace(/<[^>]+>/g,"");
+ xml=xml.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");
+ xml=xml.replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi,(_,n)=>String.fromCodePoint(parseInt(n,16)));
+ return xml.replace(/\n{3,}/g,"\n\n").trim();
+}
 function pdfKeyboard(){
  return {inline_keyboard:[
   [{text:"📘 Word إلى PDF",callback_data:"legacy_pdf_docx"},{text:"📝 نص إلى Word",callback_data:"legacy_pdf_text_docx"}],
