@@ -368,6 +368,62 @@ async function handleMessage(env, message) {
     case "help":
       await sendHelp(env,chatId);
       break;
+    case "admin": {
+      if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
+      await sendMessage(env,chatId,"🛡 لوحة إدارة Hard Study\n\n/settings عرض الإعدادات\n/setting المفتاح | القيمة تعديل إعداد مسموح\n/maintenance on أو off\n/block USER_ID تقييد مستخدم\n/unblock USER_ID رفع التقييد\n/addadmin USER_ID إضافة مشرف\n/removeadmin USER_ID حذف مشرف\n/audit سجل التغييرات\n/errors سجل الأخطاء");
+      break;
+    }
+    case "settings": {
+      if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
+      const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM hs_legacy_settings ORDER BY setting_key").all();
+      await sendMessage(env,chatId,rows.results.length?("⚙️ إعدادات البوت:\n"+rows.results.map(x=>x.setting_key+" = "+String(x.setting_value).slice(0,180)).join("\n")):"لا توجد إعدادات مستوردة.");break;
+    }
+    case "setting": {
+      if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
+      const p=parsed.argument.split("|").map(x=>x.trim()),key=p[0],value=p.slice(1).join(" | ");
+      const allowed=new Set(["welcome_text","maintenance_message","feature_tasks","feature_calculator","feature_pdf","feature_uase","label_tasks","label_calculator","label_pdf","label_uase"]);
+      if(!allowed.has(key)||!value||value.length>1000||(/^feature_/.test(key)&&!["0","1"].includes(value))){await sendMessage(env,chatId,"مفتاح غير مسموح أو قيمة غير صحيحة. راجع /admin.");break;}
+      await env.DB.prepare("INSERT INTO hs_legacy_settings(setting_key,setting_value,updated_by,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=datetime('now')").bind(key,value,String(userId)).run();
+      await logLegacyAudit(env.DB,userId,"setting:"+key,value);await sendMessage(env,chatId,"✅ تم تحديث الإعداد "+key+".");break;
+    }
+    case "maintenance": {
+      if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
+      const value=parsed.argument.toLowerCase()==="on"?"1":parsed.argument.toLowerCase()==="off"?"0":null;
+      if(value===null){await sendMessage(env,chatId,"استخدم /maintenance on أو /maintenance off");break;}
+      await env.DB.prepare("INSERT INTO hs_legacy_settings(setting_key,setting_value,updated_by,updated_at) VALUES('maintenance_mode',?,?,datetime('now')) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=datetime('now')").bind(value,String(userId)).run();
+      await logLegacyAudit(env.DB,userId,"maintenance",value);await sendMessage(env,chatId,value==="1"?"🛠 تم تفعيل وضع الصيانة.":"✅ تم إيقاف وضع الصيانة.");break;
+    }
+    case "block":
+    case "unblock": {
+      if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
+      const target=parsed.argument.trim();
+      if(!/^\d{3,20}$/.test(target)||target===LEGACY_OWNER_ID){await sendMessage(env,chatId,"معرّف المستخدم غير صالح أو لا يمكن تقييده.");break;}
+      const blocked=parsed.command==="block"?1:0;
+      await env.DB.prepare("INSERT INTO hs_legacy_users(user_id,is_blocked,first_seen,last_seen) VALUES(?,?,datetime('now'),datetime('now')) ON CONFLICT(user_id) DO UPDATE SET is_blocked=excluded.is_blocked").bind(target,blocked).run();
+      await logLegacyAudit(env.DB,userId,parsed.command,target);await sendMessage(env,chatId,blocked?"🚫 تم تقييد المستخدم.":"✅ تم رفع التقييد.");break;
+    }
+    case "addadmin":
+    case "removeadmin": {
+      if(String(userId)!==LEGACY_OWNER_ID){await sendMessage(env,chatId,"إدارة المشرفين متاحة لمالك البوت فقط.");break;}
+      const target=parsed.argument.trim();
+      if(!/^\d{3,20}$/.test(target)||target===LEGACY_OWNER_ID){await sendMessage(env,chatId,"معرّف المستخدم غير صالح.");break;}
+      if(parsed.command==="addadmin"){
+       await env.DB.prepare("INSERT INTO hs_legacy_admins(user_id,role,added_by,added_at) VALUES(?,'admin',?,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET role='admin'").bind(target,String(userId)).run();
+      }else await env.DB.prepare("DELETE FROM hs_legacy_admins WHERE user_id=?").bind(target).run();
+      await logLegacyAudit(env.DB,userId,parsed.command,target);await sendMessage(env,chatId,parsed.command==="addadmin"?"🛡 تمت إضافة المشرف.":"تم حذف المشرف.");break;
+    }
+    case "audit":
+    case "errors": {
+      if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
+      if(parsed.command==="audit"){
+       const rows=await env.DB.prepare("SELECT actor_id,action,details,created_at FROM hs_legacy_audit ORDER BY id DESC LIMIT 15").all();
+       await sendMessage(env,chatId,rows.results.length?"📋 سجل التغييرات:\n"+rows.results.map(x=>x.created_at+" | "+x.actor_id+" | "+x.action+" | "+String(x.details).slice(0,120)).join("\n"):"لا توجد تغييرات مسجلة.");
+      }else{
+       const rows=await env.DB.prepare("SELECT source,message,created_at FROM hs_legacy_errors ORDER BY id DESC LIMIT 10").all();
+       await sendMessage(env,chatId,rows.results.length?"🧯 سجل الأخطاء:\n"+rows.results.map(x=>x.created_at+" | "+x.source+" | "+String(x.message).slice(0,250)).join("\n"):"لا توجد أخطاء مسجلة.");
+      }
+      break;
+    }
     case "ping":
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
       break;
