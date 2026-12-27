@@ -15,7 +15,7 @@ From `cloudflare-worker`, the preview migration command is:
 npm run d1:migrate:preview
 ```
 
-It uses `wrangler.preview.toml` and targets `hard-study-preview-db`. Migrations 0001 through 0006 create the preview schema, short-lived UASE/PDF session tables, and a unique reminder-queue key. No migration is applied automatically by a Git commit.
+It uses `wrangler.preview.toml` and targets `hard-study-preview-db`. Migrations 0001 through 0007 create the preview schema, short-lived UASE/PDF session tables, and a unique reminder-queue key, and guided task interaction sessions. No migration is applied automatically by a Git commit.
 
 ## Preview secrets
 Add secrets in the Preview environment only, using Cloudflare's secret controls:
@@ -38,7 +38,7 @@ npx wrangler deploy --config wrangler.preview.toml
 Only deploy after Preview D1 migrations and Preview secrets are ready. Do not deploy using the production `wrangler.toml` during this phase.
 
 ## Implemented preview paths
-- Task management, filters, multilingual task dates, search, edit, postpone, statistics.
+- Task management, filters, multilingual task dates, search, guided edit/postpone, statistics.
 - Task reminders with Baghdad as the default timezone, a default 09:00 hour, configurable `timezone` and `default_reminder_hour`, silent delivery, retries, and a one-minute scheduled worker.
 - Profile, notes, calendar, basic administration, feature toggles, audit and error logs.
 - Calculator Mini App launch.
