@@ -562,6 +562,31 @@ async function handlePdfUpload(env,message){
  if(session&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
  if(!session)return false;
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة التحويل. أرسل /docxpdf للبدء مجددًا.");return true;}
+ if(session.operation.startsWith("pdf_")){
+  const operation=session.operation.slice(4),details=pdfOperationDetails(operation),file=message.document;
+  if(!details)return false;
+  if(!String(file.file_name||"").toLowerCase().endsWith(".pdf")){await sendMessage(env,chatId,"أرسل ملف PDF لهذه الأداة.");return true;}
+  if(Number(file.file_size||0)>20*1024*1024){await sendMessage(env,chatId,"حجم الملف يتجاوز حد تنزيل Telegram البالغ 20 MB.");return true;}
+  if(!env.ILOVEAPI_SECRET_KEY){await sendMessage(env,chatId,"يلزم إضافة سر ILOVEAPI_SECRET_KEY إلى إعدادات Preview Worker لتشغيل أدوات PDF.");return true;}
+  try{
+   await sendMessage(env,chatId,"⏳ جارٍ تنفيذ: "+details.label+"...");
+   const info=await telegram(env,"getFile",{file_id:file.file_id});
+   const download=await fetch(TELEGRAM_API+"/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+info.file_path);
+   if(!download.ok)throw new Error("تعذر تنزيل ملف PDF من Telegram.");
+   const bytes=await download.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("حجم الملف غير مقبول.");
+   if(!new Uint8Array(bytes).slice(0,5).every((x,i)=>x===[37,80,68,70,45][i]))throw new Error("الملف المرسل ليس PDF صالحًا.");
+   const output=await runILoveApiFile(env,details.tool,file.file_name,bytes,details.options);
+   if(output.byteLength>45*1024*1024)throw new Error("حجم الملف الناتج يتجاوز حد الإرسال 45 MB.");
+   const view=new Uint8Array(output),isPdf=view.length>=5&&[37,80,68,70,45].every((x,i)=>view[i]===x),isZip=view.length>=4&&view[0]===80&&view[1]===75;
+   const extension=isPdf?"pdf":isZip?"zip":"txt",mime=isPdf?"application/pdf":isZip?"application/zip":"text/plain";
+   const base=file.file_name.replace(/\.pdf$/i,"");
+   const form=new FormData();form.append("chat_id",String(chatId));form.append("document",new Blob([output],{type:mime}),base+"_"+operation+"."+extension);form.append("caption","✅ اكتملت العملية: "+details.label);
+   const sent=await fetch(TELEGRAM_API+"/bot"+env.TELEGRAM_BOT_TOKEN+"/sendDocument",{method:"POST",body:form});
+   const result=await sent.json();if(!sent.ok||!result.ok)throw new Error("تعذر إرسال الملف الناتج إلى Telegram.");
+   await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();
+  }catch(error){await logLegacyError(env.DB,"pdf_"+operation,error);await sendMessage(env,chatId,"تعذر إكمال العملية: "+String(error.message||error).slice(0,350)+"\nيمكنك إعادة المحاولة من قائمة أدوات PDF.");}
+  return true;
+ }
  if(session.operation!=="docx_pdf")return false;
  const file=message.document;
  if(!String(file.file_name||"").toLowerCase().endsWith(".docx")){await sendMessage(env,chatId,"أرسل ملف DOCX فقط.");return true;}
