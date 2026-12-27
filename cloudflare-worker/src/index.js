@@ -446,7 +446,14 @@ async function homeKeyboard(env){
 async function sendHelp(env,chatId){
  await sendMessage(env,chatId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة / التاريخ / الأهمية\n/tasks عرض المهام مع أزرار التعديل والتأجيل\n/filter overdue تصفية المهام\n/search كلمة البحث\n/stats إحصائيات المهام\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\n/postpone ID | YYYY-MM-DD أو عدد الأيام\n/cancel إلغاء التعديل أو التأجيل الجاري\n/reminders ID عرض تذكيرات المهمة\n/remind ID | المدة | صامت إضافة تذكير\n/profile عرض الملف الشخصي\n/setprofile الاسم | الجامعة | القسم | المرحلة\n/notes عرض الملاحظات\n/note العنوان | النص\n/delnote ID حذف ملاحظة\n/calendar عرض التقويم\n/event العنوان | YYYY-MM-DD إضافة حدث\n/delevent ID حذف حدث\n/admin لوحة الإدارة\n/pdf أدوات PDF وWord\n/docxpdf تحويل Word إلى PDF\n/finishpdf إنهاء دمج PDF أو تحويل الصور إلى PDF\n/cancelpdf إلغاء جلسة الملفات\n/done ID إكمال مهمة\n/delete ID حذف مهمة\n\nالتذكيرات افتراضيًا بتوقيت بغداد، والموعد دون ساعة يُحسب 09:00 صباحًا. يمكن للمالك تغيير timezone و default_reminder_hour من /setting.");
 }
-const UASE_UPLOAD_API_URL_DEFAULT="https://aaa062066-dotcom-production.up.railway.app";
+function uaseStagingBase(env){
+ const raw=String(env.UASE_UPLOAD_API_URL||"").trim();
+ if(!raw)return null;
+ const url=new URL(raw);
+ if(url.protocol!=="https:")throw new Error("UASE staging URL must use HTTPS.");
+ if(url.hostname==="aaa062066-dotcom-production.up.railway.app")throw new Error("The production UASE endpoint is blocked in this preview branch.");
+ return url.toString().replace(/\/+$/,"");
+}
 function uaseUploadKeyboard(count){
  const rows=[];
  if(Number(count)>0)rows.push([{text:"✅ إنهاء الإضافة",callback_data:"uase_upload_finish"}]);
@@ -454,6 +461,7 @@ function uaseUploadKeyboard(count){
  return {inline_keyboard:rows};
 }
 async function startUaseUpload(env,chatId,userId,token){
+ try{if(!uaseStagingBase(env)){await sendMessage(env,chatId,"رفع UASE معطّل في المعاينة حتى يتم إعداد عنوان خادم اختبار منفصل. لم يتم إنشاء جلسة أو إرسال بيانات إلى الخادم الحي.");return;}}catch(error){await sendMessage(env,chatId,String(error.message||error));return;}
  if(!/^[A-Za-z0-9_-]{20,100}$/.test(token)){await sendMessage(env,chatId,"رابط جلسة الرفع غير صالح. ارجع إلى منصة UASE واضغط «إضافة من تيليجرام» مجددًا.");return;}
  await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(String(userId)).run();
  await env.DB.prepare("INSERT INTO hs_legacy_upload_sessions(user_id,token,file_count,created_at,expires_at) VALUES(?,?,0,datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET token=excluded.token,file_count=0,created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId),token).run();
@@ -465,7 +473,7 @@ async function finishUaseUpload(env,chatId,userId){
  if(!env.UASE_BRIDGE_SECRET){await sendMessage(env,chatId,"إعداد UASE_BRIDGE_SECRET غير موجود في أسرار Worker. بقيت الجلسة محفوظة.");return;}
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة الرفع. ابدأ جلسة جديدة من منصة UASE.");return;}
  const form=new URLSearchParams({token:session.token,admin_id:String(userId)});
- const response=await fetch((env.UASE_UPLOAD_API_URL||UASE_UPLOAD_API_URL_DEFAULT)+"/api/telegram-upload/finish",{method:"POST",headers:{"X-UASE-Bridge-Secret":env.UASE_BRIDGE_SECRET,"content-type":"application/x-www-form-urlencoded"},body:form});
+ const response=await fetch(uaseStagingBase(env)+"/api/telegram-upload/finish",{method:"POST",headers:{"X-UASE-Bridge-Secret":env.UASE_BRIDGE_SECRET,"content-type":"application/x-www-form-urlencoded"},body:form});
  let result={};try{result=await response.json();}catch{}
  if(!response.ok)throw new Error(String(result.detail||"تعذر إنهاء جلسة الرفع."));
  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
@@ -476,6 +484,7 @@ async function handleUaseUpload(env,message){
  const session=await env.DB.prepare("SELECT token,file_count,expires_at,(expires_at<=datetime('now')) expired FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).first();
  if(!await legacyFeatureEnabled(env.DB,"feature_uase")){await sendMessage(env,chatId,"رفع الملفات إلى UASE متوقف مؤقتًا من الإدارة.");return true;}
  if(!session)return false;
+ try{if(!uaseStagingBase(env)){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();await sendMessage(env,chatId,"رفع UASE معطّل في المعاينة لعدم وجود خادم اختبار منفصل. لم يتم إرسال الملف إلى الخادم الحي.");return true;}}catch(error){await sendMessage(env,chatId,String(error.message||error));return true;}
  const media=message.document||message.video||message.animation||(message.photo?.length?message.photo[message.photo.length-1]:null);
  if(!media)return false;
  if(Number(session.expired)){
@@ -496,7 +505,7 @@ async function handleUaseUpload(env,message){
   const form=new FormData();
   form.append("token",session.token);form.append("admin_id",String(userId));
   form.append("file",new Blob([bytes],{type:mime}),filename);
-  const response=await fetch((env.UASE_UPLOAD_API_URL||UASE_UPLOAD_API_URL_DEFAULT)+"/api/telegram-upload/complete",{method:"POST",headers:{"X-UASE-Bridge-Secret":env.UASE_BRIDGE_SECRET},body:form});
+  const response=await fetch(uaseStagingBase(env)+"/api/telegram-upload/complete",{method:"POST",headers:{"X-UASE-Bridge-Secret":env.UASE_BRIDGE_SECRET},body:form});
   let result={};try{result=await response.json();}catch{}
   if(!response.ok)throw new Error(String(result.detail||"رفضت منصة UASE الملف."));
   const update=await env.DB.prepare("UPDATE hs_legacy_upload_sessions SET file_count=file_count+1 WHERE user_id=? AND token=? AND expires_at>datetime('now')").bind(String(userId),session.token).run();
