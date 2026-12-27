@@ -43,3 +43,17 @@ The current `cloudflare-worker/src/index.js` is a prototype, not a port of the l
 ## Current deployment decision
 
 Do not deploy a live webhook or switch Telegram traffic yet. Continue implementation and testing in the isolated preview environment only.
+
+## Implemented in isolated preview branch
+
+- Core task commands now read and write the imported `hs_legacy_tasks` table instead of the prototype `hs_tasks` table: `/add`, `/tasks`, `/done`, and `/delete`.
+- Task creation accepts Arabic or Western digits, a title, an optional date (ISO `YYYY-MM-DD`, `D-M-YYYY`, or `D-M`), and optional priority 0-5. Priority 0 is stored as no importance.
+- Task list actions support completion/reopening and deletion through inline buttons. All reads and mutations are scoped to the Telegram user ID.
+- Adding a dated task also creates its legacy calendar row. Deleting a task cleans its calendar and reminder-setting/queue rows; completing it clears queued custom reminders.
+- These changes are committed only to `cloudflare-legacy-readonly-bridge`. They have not been deployed and do not alter Production D1 or FadeHost.
+
+## Remaining task-manager parity gaps
+
+- Rich native table layout, full category filters, search, statistics, field-by-field edit, and postpone are not yet ported.
+- Reminder delivery remains disabled. Existing reminder rows are preserved; no cron/queue sender has been enabled.
+- No live Telegram or D1 acceptance test has been run from this code change. Syntax/runtime verification and isolated Preview DB testing are still required before considering this slice complete.
