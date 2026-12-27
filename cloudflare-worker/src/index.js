@@ -331,11 +331,13 @@ async function listLegacyCalendar(env, chatId, userId) {
   await sendMessage(env, chatId, lines.join("\n"));
 }
 
-function homeKeyboard(){
- return {inline_keyboard:[
-  [{text:"📝 قائمة المهام",callback_data:"legacy_home_tasks"},{text:"🧮 الحاسبة",web_app:{url:"https://aaa062066-dotcom.github.io/Hard-Study-/"}}],
-  [{text:"📄 أدوات PDF",callback_data:"legacy_pdf_menu"},{text:"❔ المساعدة",callback_data:"legacy_help"}]
- ]};
+async function homeKeyboard(env){
+ const rows=[];
+ if(await legacyFeatureEnabled(env.DB,"feature_tasks"))rows.push([{text:"📝 قائمة المهام",callback_data:"legacy_home_tasks"}]);
+ if(await legacyFeatureEnabled(env.DB,"feature_calculator"))rows.push([{text:"🧮 الحاسبة",web_app:{url:"https://aaa062066-dotcom.github.io/Hard-Study-/"}}]);
+ if(await legacyFeatureEnabled(env.DB,"feature_pdf"))rows.push([{text:"📄 أدوات PDF",callback_data:"legacy_pdf_menu"}]);
+ rows.push([{text:"❔ المساعدة",callback_data:"legacy_help"}]);
+ return {inline_keyboard:rows};
 }
 async function sendHelp(env,chatId){
  await sendMessage(env,chatId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة / التاريخ / الأهمية\n/tasks عرض المهام\n/filter overdue تصفية المهام\n/search كلمة البحث\n/stats إحصائيات المهام\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\n/postpone ID | YYYY-MM-DD أو عدد الأيام\n/reminders ID عرض تذكيرات المهمة\n/remind ID | المدة | صامت إضافة تذكير\n/profile عرض الملف الشخصي\n/setprofile الاسم | الجامعة | القسم | المرحلة\n/notes عرض الملاحظات\n/note العنوان | النص\n/delnote ID حذف ملاحظة\n/calendar عرض التقويم\n/event العنوان | YYYY-MM-DD إضافة حدث\n/delevent ID حذف حدث\n/admin لوحة الإدارة\n/pdf أدوات PDF وWord\n/docxpdf تحويل Word إلى PDF\n/done ID إكمال مهمة\n/delete ID حذف مهمة\n\nالتذكيرات تعمل وفق توقيت بغداد، والموعد دون ساعة يُحسب 09:00 صباحًا.");
@@ -362,7 +364,7 @@ async function finishUaseUpload(env,chatId,userId){
  let result={};try{result=await response.json();}catch{}
  if(!response.ok)throw new Error(String(result.detail||"تعذر إنهاء جلسة الرفع."));
  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
- await sendMessage(env,chatId,"🎉 انتهت جلسة الإضافة بنجاح.\n\n✅ إجمالي الملفات المضافة: "+Number(session.file_count||0)+"\nارجع إلى منصة UASE وحدّث قائمة الملفات.",homeKeyboard());
+ await sendMessage(env,chatId,"🎉 انتهت جلسة الإضافة بنجاح.\n\n✅ إجمالي الملفات المضافة: "+Number(session.file_count||0)+"\nارجع إلى منصة UASE وحدّث قائمة الملفات.",await homeKeyboard(env));
 }
 async function handleUaseUpload(env,message){
  const userId=message.from?.id,chatId=message.chat?.id;if(!userId||!chatId)return false;
@@ -483,7 +485,7 @@ async function handleMessage(env, message) {
     case "start":
     case "menu":
       if(parsed.argument.startsWith("uaseupload_")){if(!await legacyFeatureEnabled(env.DB,"feature_uase")){await sendMessage(env,chatId,"رفع الملفات إلى UASE متوقف مؤقتًا من الإدارة.");break;}await startUaseUpload(env,chatId,userId,parsed.argument.slice("uaseupload_".length));break;}
-      await sendMessage(env,chatId,"هلا بيك في بوت مُساعد المهندس",homeKeyboard());
+      await sendMessage(env,chatId,"هلا بيك في بوت مُساعد المهندس",await homeKeyboard(env));
       break;
     case "help":
       await sendHelp(env,chatId);
@@ -692,10 +694,10 @@ async function handleCallback(env, callback) {
   if((data==="legacy_pdf_menu"||data==="legacy_pdf_docx")&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await answerCallback(env,callback.id,"أدوات PDF متوقفة.");await sendMessage(env,callback.message.chat.id,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return;}
 
   if(data==="uase_upload_finish"){await answerCallback(env,callback.id);try{await finishUaseUpload(env,callback.message.chat.id,callback.from.id);}catch(error){await logLegacyError(env.DB,"uase_upload_finish",error);await sendMessage(env,callback.message.chat.id,"تعذر إنهاء الجلسة: "+String(error.message||error).slice(0,400));}return;}
-  if(data==="uase_upload_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"أُلغيت جلسة الرفع.");await sendMessage(env,callback.message.chat.id,"تم إلغاء جلسة الرفع.",homeKeyboard());return;}
+  if(data==="uase_upload_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"أُلغيت جلسة الرفع.");await sendMessage(env,callback.message.chat.id,"تم إلغاء جلسة الرفع.",await homeKeyboard(env));return;}
 
   if(!await checkLegacyAccess(env,callback.message.chat.id,callback.from.id)){await answerCallback(env,callback.id,"غير مسموح.");return;}
-  if(data==="legacy_home"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"هلا بيك في بوت مُساعد المهندس",homeKeyboard());return;}
+  if(data==="legacy_home"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"هلا بيك في بوت مُساعد المهندس",await homeKeyboard(env));return;}
   if(data==="legacy_pdf_menu"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"📄 أدوات PDF وWord:",pdfKeyboard());return;}
   if(data==="legacy_pdf_docx"){await answerCallback(env,callback.id);await startDocxPdf(env,callback.message.chat.id,callback.from.id);return;}
   if(data==="legacy_pdf_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"تم إلغاء التحويل.");await sendMessage(env,callback.message.chat.id,"أُلغيت جلسة التحويل.",homeKeyboard());return;}
