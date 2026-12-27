@@ -298,6 +298,7 @@ async function startLegacyTaskInteraction(env,chatId,userId,taskId,action){
 }
 async function handleLegacyTaskInteractionMessage(env,message){
  const userId=String(message.from.id),chatId=message.chat.id,text=String(message.text||"").trim();
+ if(!await legacyFeatureEnabled(env.DB,"feature_tasks")){await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();await sendMessage(env,chatId,"مدير المهام متوقف مؤقتًا من الإدارة.");return true;}
  const session=await env.DB.prepare("SELECT task_id,action,step,draft_title,draft_due FROM hs_legacy_task_sessions WHERE user_id=? AND expires_at>datetime('now')").bind(userId).first();
  if(!session){
   await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=? AND expires_at<=datetime('now')").bind(userId).run();
