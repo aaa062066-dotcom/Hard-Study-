@@ -269,13 +269,13 @@ async function listLegacyProfile(env, chatId, userId) {
     return;
   }
   await sendMessage(env, chatId,
-    "👤 الملف الشخصي المستعاد\n\n" +
+    "👤 ملفك الشخصي\n\n" +
     "الاسم: " + (row.full_name || "غير محدد") + "\n" +
     "الجامعة: " + (row.university || "غير محددة") + "\n" +
     "القسم: " + (row.department || "غير محدد") + "\n" +
     "المرحلة: " + (row.stage || "غير محددة") + "\n" +
     "آخر تحديث: " + (row.updated_at || "غير معروف") +
-    "\n\nمعاينة للقراءة فقط.");
+    "\n\nيمكنك تحديثه باستخدام /setprofile.");
 }
 
 async function listLegacyNotes(env, chatId, userId) {
@@ -286,13 +286,13 @@ async function listLegacyNotes(env, chatId, userId) {
     await sendMessage(env, chatId, "لا توجد ملاحظات قديمة لهذا الحساب.");
     return;
   }
-  const lines = ["🗒 الملاحظات المستعادة:"];
+  const lines = ["🗒 ملاحظاتك:"];
   for (const row of result.results) {
     lines.push("\n#" + row.id + " " + (row.title || "ملاحظة") +
       "\n" + String(row.body || "").slice(0, 2500) +
       (row.created_at ? "\n" + row.created_at : ""));
   }
-  lines.push("\nمعاينة للقراءة فقط.");
+  lines.push("\nلإضافة ملاحظة استخدم /note، وللحذف /delnote.");
   await sendMessage(env, chatId, lines.join("\n"));
 }
 
@@ -304,11 +304,11 @@ async function listLegacyCalendar(env, chatId, userId) {
     await sendMessage(env, chatId, "لا توجد أحداث قديمة في التقويم لهذا الحساب.");
     return;
   }
-  const lines = ["📅 أحداث التقويم المستعادة:"];
+  const lines = ["📅 تقويمك:"];
   for (const row of result.results) {
     lines.push("• #" + row.id + " " + row.title + " | " + row.event_date);
   }
-  lines.push("معاينة للقراءة فقط.");
+  lines.push("لإضافة حدث استخدم /event، وللحذف /delevent.");
   await sendMessage(env, chatId, lines.join("\n"));
 }
 
