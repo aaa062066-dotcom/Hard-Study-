@@ -34,8 +34,8 @@ The Worker is now a partial port that uses the namespaced `hs_legacy_*` D1 table
 2. Design D1 repositories and migrations using namespaced tables or a deliberate schema migration. Never point prototype SQL at production D1.
 3. Task commands, multilingual date parsing, task-linked calendar sync, and custom reminder scheduling are implemented in the preview branch; isolated D1 and Telegram acceptance tests remain.
 4. Profile, notes, calendar, basic admin controls, audit/error logs, calculator Mini App launch, and UASE upload bridge have partial preview implementations.
-5. The remaining PDF/Word tools still require compatible API or external processing paths; the legacy Python packages and local filesystem workflow cannot be run directly inside the Worker.
-6. Complete the native Rich Message task UI and compare the guided task flows against the legacy behavior, then test all handlers against isolated Preview D1.
+5. The remaining PDF/Word tools are page rotation/reordering/deletion and configurable watermark/header/footer operations; the legacy Python packages and local filesystem workflow cannot be run directly inside the Worker.
+6. Compare the native Rich Message task UI and guided flows against legacy behavior, then test all handlers against isolated Preview D1.
 7. Run feature-by-feature acceptance checks and compare data counts and representative records.
 8. Only after approval, plan a controlled webhook cutover with a rollback path. Keep FadeHost and its backup intact until the new Worker is proven stable.
 
@@ -65,7 +65,7 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Added a scheduled Worker handler that runs every minute in `wrangler.preview.toml`, creates future queue entries from legacy reminder settings, and delivers due reminders.
 - Queue delivery claims each row conditionally before sending, retries failed deliveries after ten minutes, and marks successful deliveries as sent. Migration `0006_reminder_queue_idempotency.sql` adds a unique queue key, and inserts use `OR IGNORE` to protect against overlapping cron executions. The production Wrangler config was not given a cron trigger.
 - The scheduler defaults to Baghdad wall-clock time and 09:00, and now honors validated `timezone` and `default_reminder_hour` settings. The admin `/setting` command can update these two values.
-- Added 22 automated Node.js tests across both Worker test files for digit normalization, multilingual task parsing, date validation, task filters, reminder offsets, default-hour arithmetic, midnight rollover, and timezone formatting. The Worker test workflow runs `npm test`; the Cloudflare validation workflow applies all migrations 0001-0010 to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run.
+- Added 26 automated Node.js tests across both Worker test files for digit normalization, multilingual task parsing, date validation, task filters, reminder offsets, default-hour arithmetic, midnight rollover, and timezone formatting. The Worker test workflow runs `npm test`; the Cloudflare validation workflow applies all migrations 0001-0010 to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run.
 - This code is committed to the preview branch only. It is not active until the preview Worker is deployed with the preview config and its isolated D1 migrations/schema are verified.
 
 ## Additional preview feature ports
@@ -78,10 +78,10 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Added migration `0004_upload_sessions.sql`; it is not applied to either D1 database by these source changes.
 
 ## PDF/Word preview bridge
-- Added a PDF menu with text-to-Word (pure DOCX generation with selectable fonts/sizes and heading recognition), text-to-PDF via `officepdf`, DOCX-to-PDF, and iLoveAPI actions for compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, PDF-to-Markdown, multi-PDF merge, and multi-image-to-PDF. These use `officepdf`, `compress`, `pdfocr`, `pdfjpg`, `extract`, `split`, `repair`, `pdfa`, `pagenumber`, `pdfmarkdown`, `merge`, and `imagepdf`. Multi-file merge and multi-image-to-PDF sessions store Telegram file IDs in append-only D1 rows, ordered by Telegram message ID so concurrently delivered album updates do not overwrite or reorder one another.
+- Added a PDF menu with text-to-Word (pure DOCX generation with selectable fonts/sizes and heading recognition), text-to-PDF via `officepdf`, DOCX-to-text (including deflate-raw DOCX ZIP extraction), DOCX-to-PDF, and iLoveAPI actions for compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, PDF-to-Markdown, multi-PDF merge, and multi-image-to-PDF. These use `officepdf`, `compress`, `pdfocr`, `pdfjpg`, `extract`, `split`, `repair`, `pdfa`, `pagenumber`, `pdfmarkdown`, `merge`, and `imagepdf`. Multi-file merge and multi-image-to-PDF sessions store Telegram file IDs in append-only D1 rows, ordered by Telegram message ID so concurrently delivered album updates do not overwrite or reorder one another.
 - The user starts conversion with `/docxpdf`, then sends a DOCX file. The Worker downloads it through Telegram, uploads/processes it with iLoveAPI, validates the returned PDF signature, and sends the PDF back through Telegram.
 - Added migrations `0005_pdf_sessions.sql`, `0008_pdf_batch_files.sql`, and `0009_pdf_batch_file_rows.sql` for short-lived conversion state and ordered multi-file session metadata. This is not applied to either D1 database by these source changes.
-- These operations require the `ILOVEAPI_SECRET_KEY` Preview secret and end-to-end acceptance tests. PDF-to-Word remains an external iLovePDF website handoff because the legacy implementation explicitly reports that operation unavailable through iLoveAPI. Editable watermark settings, rotation/reordering/deleting pages, text-to-PDF/Word, DOCX-to-text, and the remaining legacy page-editing tools are still not ported.
+- These operations require the `ILOVEAPI_SECRET_KEY` Preview secret and end-to-end acceptance tests. PDF-to-Word remains an external iLovePDF website handoff because the legacy implementation explicitly reports that operation unavailable through iLoveAPI. Editable watermark settings, rotation/reordering/deleting pages, and the remaining legacy page-editing tools are still not ported.
 
 ## Remaining task-manager parity gaps
 
