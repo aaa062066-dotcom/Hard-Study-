@@ -62,6 +62,15 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - The scheduler uses Baghdad wall-clock time and the legacy default of 09:00 for tasks without an explicit time.
 - This code is committed to the preview branch only. It is not active until the preview Worker is deployed with the preview config and its isolated D1 migrations/schema are verified.
 
+## Additional preview feature ports
+- Added a compact home panel with the exact greeting `هلا بيك في بوت مُساعد المهندس`, a task-list shortcut, and the existing calculator Mini App link.
+- Ported user-scoped profile read/update, notes create/list/delete, and calendar event create/list/delete commands using the imported legacy D1 tables.
+- Restored legacy user tracking in `hs_legacy_users`, blocked-user enforcement, and maintenance-mode enforcement. Worker traffic no longer writes new user records to the prototype `hs_users` table.
+- Added owner/admin commands for settings, maintenance mode, user blocking, admin management, audit history, and error history. Admin mutations are written to the legacy audit table.
+- Added short-lived D1-backed UASE upload sessions, Telegram document/photo/video/animation download, and forwarding to the existing UASE `/api/telegram-upload/complete` and `/finish` endpoints. This requires the `UASE_BRIDGE_SECRET` Preview secret and a live end-to-end test.
+- Added persistent Worker error logging to `hs_legacy_errors` for webhook, reminder scheduler, and UASE upload failures.
+- Added migration `0004_upload_sessions.sql`; it is not applied to either D1 database by these source changes.
+
 ## Remaining task-manager parity gaps
 
 - The current Worker task list is a compact text list, not the legacy native Rich Message table.
