@@ -31,7 +31,7 @@ From this directory, run only:
 npm run d1:migrate:preview
 ```
 
-This uses `wrangler.preview.toml` and targets `hard-study-preview-db`. It applies migrations 0001 through 0010, including short-lived upload/PDF/task session tables, the reminder idempotency index, and batch PDF file-list storage with message-order preservation.
+This uses `wrangler.preview.toml` and targets `hard-study-preview-db`. It applies migrations 0001 through 0011, including short-lived upload/PDF/task session tables, the reminder idempotency index, and batch PDF file-list storage with message-order preservation.
 
 The production command is separate and must not be used during preview:
 
