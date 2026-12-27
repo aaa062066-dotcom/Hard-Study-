@@ -1,0 +1,28 @@
+name: Hard Study Worker Tests
+
+on:
+  push:
+    branches:
+      - cloudflare-legacy-readonly-bridge
+    paths:
+      - "cloudflare-worker/**"
+      - ".github/workflows/worker-tests.yml"
+  pull_request:
+    paths:
+      - "cloudflare-worker/**"
+
+jobs:
+  worker-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare-worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run helper tests
+        run: npm test
