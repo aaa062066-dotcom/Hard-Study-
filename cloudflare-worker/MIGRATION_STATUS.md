@@ -42,7 +42,7 @@ The Worker is now a partial port that uses the namespaced `hs_legacy_*` D1 table
 ## D1 migration command safety
 - Added explicit `d1:migrate:preview` and `d1:migrate:preview:local` scripts that use `wrangler.preview.toml` and target only `hard-study-preview-db`.
 - The production migration command is separately named `d1:migrate:production`; do not run it during this preview phase.
-- Migrations `0004_upload_sessions.sql` and `0005_pdf_sessions.sql` add only short-lived session tables. No migration has been applied by the source commits.
+- Migrations `0004_upload_sessions.sql`, `0005_pdf_sessions.sql`, and `0007_task_interaction_sessions.sql` add short-lived session tables. Migration `0006_reminder_queue_idempotency.sql` adds the unique reminder queue key. No migration has been applied by the source commits.
 
 ## Current deployment decision
 
@@ -54,6 +54,7 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Task creation accepts Arabic or Western digits, an optional date, and optional priority 0-5. Priority 0 means no importance.
 - Task list inline actions support completion/reopening and deletion. Reads and mutations are scoped to the Telegram user ID.
 - Added `/filter` categories: all, open, done, overdue, today, upcoming, no_date, no_priority, and priority:1 through priority:5, plus inline shortcuts for common views and statistics.
+- Added guided inline task edit and postpone flows with per-user 30-minute D1 sessions, `/cancel`, strict date validation, calendar synchronization, and reminder-queue refresh.
 - Added `/search` over task titles, `/stats` summary counts, `/edit ID | title | date-or-dash | priority`, and `/postpone ID | date-or-days`.
 - Task edits and postponements synchronize the linked legacy calendar row. Postponement clears queued reminders so stale queue entries are not delivered.
 - All these changes exist only on `cloudflare-legacy-readonly-bridge`. They have not been deployed and do not alter Production D1 or FadeHost.
@@ -64,7 +65,7 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Added a scheduled Worker handler that runs every minute in `wrangler.preview.toml`, creates future queue entries from legacy reminder settings, and delivers due reminders.
 - Queue delivery claims each row conditionally before sending, retries failed deliveries after ten minutes, and marks successful deliveries as sent. Migration `0006_reminder_queue_idempotency.sql` adds a unique queue key, and inserts use `OR IGNORE` to protect against overlapping cron executions. The production Wrangler config was not given a cron trigger.
 - The scheduler defaults to Baghdad wall-clock time and 09:00, and now honors validated `timezone` and `default_reminder_hour` settings. The admin `/setting` command can update these two values.
-- Added 19 automated Node.js tests across both Worker test files for digit normalization, multilingual task parsing, date validation, task filters, reminder offsets, default-hour arithmetic, midnight rollover, and timezone formatting. The Worker test workflow runs `npm test`; the Cloudflare validation workflow applies all migrations 0001-0006 to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run.
+- Added 19 automated Node.js tests across both Worker test files for digit normalization, multilingual task parsing, date validation, task filters, reminder offsets, default-hour arithmetic, midnight rollover, and timezone formatting. The Worker test workflow runs `npm test`; the Cloudflare validation workflow applies all migrations 0001-0007 to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run.
 - This code is committed to the preview branch only. It is not active until the preview Worker is deployed with the preview config and its isolated D1 migrations/schema are verified.
 
 ## Additional preview feature ports
