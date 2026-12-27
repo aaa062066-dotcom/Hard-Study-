@@ -7,7 +7,7 @@
 - The imported production D1 database is preserved; preview work must use only `hard-study-preview-db`.
 - The Preview Base binding was verified as `DB -> hard-study-preview-db`.
 - Telegram secrets were not imported into Preview Base.
-- The preview Worker must never register a Telegram webhook. The Worker now requires the explicit runtime flag `WEBHOOK_SETUP_ENABLED=true` before its setup endpoint can call Telegram's `setWebhook` API. Keep this flag absent/false in previews.
+- The preview Worker must never register the production bot webhook. Its setup endpoint fails closed unless `WEBHOOK_SETUP_ENABLED=true`; only enable this flag for a separate test bot after its own token and webhook secrets are configured. Production remains untouched.
 
 ## Legacy feature inventory
 
@@ -46,7 +46,7 @@ The Worker is now a partial port that uses the namespaced `hs_legacy_*` D1 table
 
 ## Current deployment decision
 
-Do not deploy a live webhook or switch Telegram traffic yet. Continue implementation and testing in the isolated preview environment only.
+Do not switch production Telegram traffic. A dedicated test bot may be connected to the preview Worker after preview secrets and the isolated D1 schema are ready.
 
 ## Implemented in isolated preview branch
 
