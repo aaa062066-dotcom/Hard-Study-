@@ -36,6 +36,21 @@ async function editMessage(env, chatId, messageId, text, replyMarkup) {
     return sendMessage(env, chatId, text, replyMarkup);
   }
 }
+async function showPanel(env,chatId,userId,text,replyMarkup) {
+  const row=await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
+    .bind(String(userId)).first();
+  if(row?.message_id) {
+    const result=await editMessage(env,chatId,Number(row.message_id),text,replyMarkup);
+    if(result?.message_id) await env.DB.prepare("UPDATE hs_user_panels SET chat_id=?,message_id=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?")
+      .bind(String(chatId),result.message_id,String(userId)).run();
+    return result;
+  }
+  const result=await sendMessage(env,chatId,text,replyMarkup);
+  if(result?.message_id) await env.DB.prepare(`INSERT INTO hs_user_panels(telegram_user_id,chat_id,message_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)
+    ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,message_id=excluded.message_id,updated_at=CURRENT_TIMESTAMP`)
+    .bind(String(userId),String(chatId),result.message_id).run();
+  return result;
+}
 async function answerCallback(env, id, text = "") {
   return telegram(env, "answerCallbackQuery", { callback_query_id: id, ...(text ? { text } : {}) });
 }
@@ -148,7 +163,8 @@ async function ensureTables(db) {
       last_attempt_at TEXT NOT NULL DEFAULT '', attempts INTEGER NOT NULL DEFAULT 0,
       UNIQUE(setting_id,remind_at)
     )`),
-    db.prepare("CREATE INDEX IF NOT EXISTS hs_task_reminder_queue_due ON hs_task_reminder_queue(sent_at,remind_at,last_attempt_at)")
+    db.prepare("CREATE INDEX IF NOT EXISTS hs_task_reminder_queue_due ON hs_task_reminder_queue(sent_at,remind_at,last_attempt_at)"),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_user_panels (telegram_user_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, message_id INTEGER NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`)
   ]);
 }
 async function setState(db,userId,state) {
@@ -215,7 +231,7 @@ async function taskScreen(env,chatId,userId,options={},messageId=null) {
   keyboard.push([{text:"🏠 الرئيسية",callback_data:"nav:home"}]);
   const text=lines.filter((x,i)=>x!==""||i===2).join("\n");
   if(messageId) return editMessage(env,chatId,messageId,text,{inline_keyboard:keyboard});
-  return sendMessage(env,chatId,text,{inline_keyboard:keyboard});
+  return showPanel(env,chatId,userId,text,{inline_keyboard:keyboard});
 }
 async function categoriesMenu(env,chatId,messageId=null) {
   const keyboard=[
@@ -227,7 +243,7 @@ async function categoriesMenu(env,chatId,messageId=null) {
     [{text:"⬅️ المهام",callback_data:"nav:tasks"}]
   ];
   const text="🏷️ تصنيفات المهام\n\nاختر العرض الذي تريد إظهاره.";
-  return messageId?editMessage(env,chatId,messageId,text,{inline_keyboard:keyboard}):sendMessage(env,chatId,text,{inline_keyboard:keyboard});
+  return messageId?editMessage(env,chatId,messageId,text,{inline_keyboard:keyboard}):showPanel(env,chatId,userId,text,{inline_keyboard:keyboard});
 }
 async function statsScreen(env,chatId,userId,messageId=null) {
   const r=await env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN is_done=0 THEN 1 ELSE 0 END) pending,SUM(CASE WHEN is_done=1 THEN 1 ELSE 0 END) done,SUM(CASE WHEN is_done=0 AND due_text<>'' AND substr(due_text,1,10)<date('now','+3 hours') THEN 1 ELSE 0 END) overdue,SUM(CASE WHEN priority=0 THEN 1 ELSE 0 END) no_priority FROM hs_tasks WHERE telegram_user_id=?")
@@ -235,13 +251,13 @@ async function statsScreen(env,chatId,userId,messageId=null) {
   const total=Number(r?.total||0), done=Number(r?.done||0), pending=Number(r?.pending||0);
   const text=`📊 إحصائيات المهام\n\n🗂 الإجمالي: ${total}\n🟢 المكتملة: ${done}\n🟡 غير المكتملة: ${pending}\n🚨 المتأخرة: ${Number(r?.overdue||0)}\n⚪ بلا أهمية: ${Number(r?.no_priority||0)}\n\nنسبة الإنجاز: ${total?((done/total)*100).toFixed(1):"0.0"}%`;
   const markup={inline_keyboard:[[{text:"⬅️ المهام",callback_data:"nav:tasks"},{text:"🏠 الرئيسية",callback_data:"nav:home"}]]};
-  return messageId?editMessage(env,chatId,messageId,text,markup):sendMessage(env,chatId,text,markup);
+  return messageId?editMessage(env,chatId,messageId,text,markup):showPanel(env,chatId,userId,text,markup);
 }
 async function remindersMenu(env,chatId,userId,taskId,messageId=null) {
   const task=await getTask(env.DB,userId,taskId);
   if(!task) {
     const text="لم أجد هذه المهمة.";
-    return messageId?editMessage(env,chatId,messageId,text,{inline_keyboard:homeButton()}):sendMessage(env,chatId,text,{inline_keyboard:homeButton()});
+    return messageId?editMessage(env,chatId,messageId,text,{inline_keyboard:homeButton()}):showPanel(env,chatId,userId,text,{inline_keyboard:homeButton()});
   }
   const r=await env.DB.prepare("SELECT id,offset_minutes,disable_notification FROM hs_task_reminder_settings WHERE task_id=? AND telegram_user_id=? ORDER BY offset_minutes")
     .bind(taskId,String(userId)).all();
@@ -255,19 +271,19 @@ async function remindersMenu(env,chatId,userId,taskId,messageId=null) {
   else keyboard.push([{text:"➕ إضافة تذكير",callback_data:`task:reminder-add:${taskId}`}]);
   keyboard.push([{text:"⬅️ المهام",callback_data:"nav:tasks"}]);
   const text=lines.join("\n");
-  return messageId?editMessage(env,chatId,messageId,text,{inline_keyboard:keyboard}):sendMessage(env,chatId,text,{inline_keyboard:keyboard});
+  return messageId?editMessage(env,chatId,messageId,text,{inline_keyboard:keyboard}):showPanel(env,chatId,userId,text,{inline_keyboard:keyboard});
 }
 async function promptState(env,chatId,userId,state,text,messageId=null) {
   await setState(env.DB,userId,state);
   const markup={inline_keyboard:[[{text:"❌ إلغاء",callback_data:"task:cancel"},{text:"🏠 الرئيسية",callback_data:"nav:home"}]]};
-  return messageId?editMessage(env,chatId,messageId,text,markup):sendMessage(env,chatId,text,markup);
+  return messageId?editMessage(env,chatId,messageId,text,markup):showPanel(env,chatId,userId,text,markup);
 }
 async function finishTaskInput(env,message,state) {
   const chatId=message.chat.id,userId=message.from.id,text=(message.text||"").trim();
   if(state==="awaiting_task_title") {
     const details=parseTaskDetails(text),id=await addTask(env.DB,userId,details);
     await setState(env.DB,userId,"");
-    await sendMessage(env,chatId,`✅ أُضيفت المهمة #${id}\n${details.title}\n📅 ${details.due||"بلا موعد"} · ${priorityLabel(details.priority)}`,
+    await showPanel(env,chatId,userId,`✅ أُضيفت المهمة #${id}\n${details.title}\n📅 ${details.due||"بلا موعد"} · ${priorityLabel(details.priority)}`,
       {inline_keyboard:[[{text:"📝 قائمة المهام",callback_data:"nav:tasks"},{text:"🏠 الرئيسية",callback_data:"nav:home"}]]});
     return true;
   }
@@ -294,7 +310,7 @@ async function finishTaskInput(env,message,state) {
       await env.DB.prepare("UPDATE hs_tasks SET priority=? WHERE id=? AND telegram_user_id=?").bind(p,id,String(userId)).run();
     }
     await setState(env.DB,userId,"");
-    await sendMessage(env,chatId,"✅ تم تعديل المهمة.",{inline_keyboard:[[{text:"📝 عرض المهام",callback_data:"nav:tasks"}]]});
+    await showPanel(env,chatId,userId,"✅ تم تعديل المهمة.",{inline_keyboard:[[{text:"📝 عرض المهام",callback_data:"nav:tasks"}]]});
     return true;
   }
   m=state.match(/^postpone:(\d+)$/);
@@ -309,7 +325,7 @@ async function finishTaskInput(env,message,state) {
     await env.DB.prepare("UPDATE hs_tasks SET due_text=? WHERE id=? AND telegram_user_id=?").bind(due,id,String(userId)).run();
     await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
     await setState(env.DB,userId,"");
-    await sendMessage(env,chatId,`⏭️ تم تأجيل المهمة إلى ${due} بتوقيت بغداد.`,{inline_keyboard:[[{text:"📝 عرض المهام",callback_data:"nav:tasks"}]]});
+    await showPanel(env,chatId,userId,`⏭️ تم تأجيل المهمة إلى ${due} بتوقيت بغداد.`,{inline_keyboard:[[{text:"📝 عرض المهام",callback_data:"nav:tasks"}]]});
     return true;
   }
   m=state.match(/^reminder_add:(\d+)$/);
@@ -319,7 +335,7 @@ async function finishTaskInput(env,message,state) {
     await env.DB.prepare("INSERT INTO hs_task_reminder_settings(task_id,telegram_user_id,offset_minutes,disable_notification) VALUES(?,?,?,?)")
       .bind(id,String(userId),minutes,silent?1:0).run();
     await setState(env.DB,userId,"");
-    await sendMessage(env,chatId,"🔔 تمت إضافة التذكير. سيصل قبل الموعد المحدد.",{inline_keyboard:[[{text:"🔔 تذكيرات المهمة",callback_data:`task:reminders:${id}`},{text:"📝 المهام",callback_data:"nav:tasks"}]]});
+    await showPanel(env,chatId,userId,"🔔 تمت إضافة التذكير. سيصل قبل الموعد المحدد.",{inline_keyboard:[[{text:"🔔 تذكيرات المهمة",callback_data:`task:reminders:${id}`},{text:"📝 المهام",callback_data:"nav:tasks"}]]});
     return true;
   }
   return false;
@@ -333,29 +349,29 @@ async function handleMessage(env,message) {
     const state=await getState(env.DB,userId);
     if(state) {
       try { if(await finishTaskInput(env,message,state)) return; }
-      catch(error) { await sendMessage(env,chatId,`⚠️ ${error.message}\n\nأرسل القيمة مرة أخرى أو /cancel للإلغاء.`); return; }
+      catch(error) { await showPanel(env,chatId,userId,`⚠️ ${error.message}\n\nأرسل القيمة مرة أخرى أو /cancel للإلغاء.`); return; }
     }
-    await sendMessage(env,chatId,homeText(),homeKeyboard());
+    await showPanel(env,chatId,userId,homeText(),homeKeyboard());
     return;
   }
   switch(parsed.command) {
     case "start": case "menu":
       await setState(env.DB,userId,"");
-      await sendMessage(env,chatId,homeText(),homeKeyboard()); break;
+      await showPanel(env,chatId,userId,homeText(),homeKeyboard()); break;
     case "help":
-      await sendMessage(env,chatId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة · إضافة مهمة\n/tasks · قائمة المهام\n/completed · المكتملة\n/done رقم · إكمال\n/restore رقم · استعادة\n/delete رقم · حذف\n/search كلمة · بحث\n/stats · إحصائيات\n/ping · فحص الاتصال\n/cancel · إلغاء الإدخال",{inline_keyboard:homeButton()}); break;
+      await showPanel(env,chatId,userId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة · إضافة مهمة\n/tasks · قائمة المهام\n/completed · المكتملة\n/done رقم · إكمال\n/restore رقم · استعادة\n/delete رقم · حذف\n/search كلمة · بحث\n/stats · إحصائيات\n/ping · فحص الاتصال\n/cancel · إلغاء الإدخال",{inline_keyboard:homeButton()}); break;
     case "ping":
-      await sendMessage(env,chatId,"🟢 Hard Study على Cloudflare يستقبل الرسائل ويعالجها بنجاح."); break;
+      await showPanel(env,chatId,userId,"🟢 Hard Study على Cloudflare يستقبل الرسائل ويعالجها بنجاح."); break;
     case "add":
       if(parsed.argument) {
         try { const details=parseTaskDetails(parsed.argument),id=await addTask(env.DB,userId,details);
           await sendMessage(env,chatId,`✅ أُضيفت المهمة #${id}\n${details.title}\n📅 ${details.due||"بلا موعد"} · ${priorityLabel(details.priority)}`,
             {inline_keyboard:[[{text:"📝 قائمة المهام",callback_data:"nav:tasks"},{text:"🏠 الرئيسية",callback_data:"nav:home"}]]});
-        } catch(e) { await sendMessage(env,chatId,`⚠️ ${e.message}\nمثال: /add فاينل ديناميك الطيران / 2027-01-07 / 5`); }
+        } catch(e) { await showPanel(env,chatId,userId,`⚠️ ${e.message}\nمثال: /add فاينل ديناميك الطيران / 2027-01-07 / 5`); }
       } else await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال:\nفاينل ديناميك الطيران / 2027-01-07 / 5\n\nالتاريخ اختياري، والأهمية من 1 إلى 5. إذا لم تحدد الأهمية فستكون ⚪ بلا أهمية.");
       break;
     case "cancel":
-      await setState(env.DB,userId,""); await sendMessage(env,chatId,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); break;
+      await setState(env.DB,userId,""); await showPanel(env,chatId,userId,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); break;
     case "tasks": await taskScreen(env,chatId,userId,{category:"open"}); break;
     case "completed": await taskScreen(env,chatId,userId,{category:"done"}); break;
     case "search":
@@ -367,16 +383,16 @@ async function handleMessage(env,message) {
       const id=Number.parseInt(parsed.argument,10);
       if(!Number.isSafeInteger(id)||id<1) { await sendMessage(env,chatId,`اكتب رقم المهمة بعد الأمر، مثال: /${parsed.command} 12`); break; }
       const task=await getTask(env.DB,userId,id);
-      if(!task) { await sendMessage(env,chatId,"لم أعثر على مهمة بهذا الرقم ضمن مهامك."); break; }
+      if(!task) { await showPanel(env,chatId,userId,"لم أعثر على مهمة بهذا الرقم ضمن مهامك."); break; }
       if(parsed.command==="delete") {
         await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
         await env.DB.prepare("DELETE FROM hs_task_reminder_settings WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
         await env.DB.prepare("DELETE FROM hs_tasks WHERE id=? AND telegram_user_id=?").bind(id,String(userId)).run();
       } else await env.DB.prepare("UPDATE hs_tasks SET is_done=? WHERE id=? AND telegram_user_id=?").bind(parsed.command==="done"?1:0,id,String(userId)).run();
-      await sendMessage(env,chatId,parsed.command==="delete"?"🗑️ تم حذف المهمة.":parsed.command==="done"?"✅ تم إكمال المهمة.":"↩️ تمت إعادة المهمة إلى غير المكتملة.",{inline_keyboard:[[{text:"📝 قائمة المهام",callback_data:"nav:tasks"}]]});
+      await showPanel(env,chatId,userId,parsed.command==="delete"?"🗑️ تم حذف المهمة.":parsed.command==="done"?"✅ تم إكمال المهمة.":"↩️ تمت إعادة المهمة إلى غير المكتملة.",{inline_keyboard:[[{text:"📝 قائمة المهام",callback_data:"nav:tasks"}]]});
       break;
     }
-    default: await sendMessage(env,chatId,"الأمر غير معروف. أرسل /help أو استخدم القائمة الرئيسية.",homeKeyboard());
+    default: await showPanel(env,chatId,userId,"الأمر غير معروف. أرسل /help أو استخدم القائمة الرئيسية.",homeKeyboard());
   }
 }
 async function handleCallback(env,callback) {
