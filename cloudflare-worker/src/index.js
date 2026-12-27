@@ -900,13 +900,14 @@ async function finishPdfBatch(env,message){
  return true;
 }
 
-async function handleTextDocxSession(env,message){
+async function handleTextDocumentSession(env,message){
  const uid=String(message.from.id),chatId=message.chat.id,text=String(message.text||"").trim();
  const session=await env.DB.prepare("SELECT operation,files_json,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
- if(!session||session.operation!=="text_docx")return false;
- if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت جلسة تحويل النص إلى Word. ابدأ من أدوات PDF مجددًا.");return true;}
+ if(!session||!["text_docx","text_pdf"].includes(session.operation))return false;
+ const toPdf=session.operation==="text_pdf",format=toPdf?"PDF":"Word";
+ if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت جلسة تحويل النص إلى "+format+". ابدأ من أدوات PDF مجددًا.");return true;}
  if(!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
- if(text==="/cancelpdf"||text==="/cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء تحويل النص إلى Word.");return true;}
+ if(text==="/cancelpdf"||text==="/cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء تحويل النص إلى "+format+".");return true;}
  if(/^\/font\b/i.test(text)){
   const parts=text.replace(/^\/font\s+/i,"").trim().split(/\s+/),size=Number(normalizeDigits(parts.pop()||""));
   const font=parts.join(" "),allowed=["Arial","Calibri","Times New Roman","Tahoma"];
@@ -918,14 +919,23 @@ async function handleTextDocxSession(env,message){
  if(!text||text.length>20000){await sendMessage(env,chatId,"أرسل نصًا من 1 إلى 20000 حرف.");return true;}
  let options={font:"Arial",size:12};try{const saved=JSON.parse(session.files_json||"{}");if(saved&&typeof saved==="object"&&!Array.isArray(saved))options={...options,...saved};}catch{}
  try{
-  const bytes=createDocxFromText(text,options);
-  const form=new FormData();form.append("chat_id",String(chatId));form.append("document",new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}),"text_document.docx");form.append("caption","✅ تم إنشاء ملف Word. الخط: "+options.font+"، الحجم: "+options.size+".");
+  const docx=createDocxFromText(text,options);
+  let output=docx,mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",filename="text_document.docx";
+  if(toPdf){
+   if(!env.ILOVEAPI_SECRET_KEY){await sendMessage(env,chatId,"تحويل النص إلى PDF يحتاج سر ILOVEAPI_SECRET_KEY في إعدادات Preview.");return true;}
+   output=await runILoveApiFiles(env,"officepdf",[{name:"text_document.docx",mime,bytes:docx}],{});
+   const head=new Uint8Array(output);if(head.length<5||![37,80,68,70,45].every((x,i)=>head[i]===x))throw new Error("لم يُرجع iLoveAPI ملف PDF صالحًا.");
+   mime="application/pdf";filename="text_document.pdf";
+  }
+  if(output.byteLength>45*1024*1024)throw new Error("حجم الملف الناتج يتجاوز 45 MB.");
+  const form=new FormData();form.append("chat_id",String(chatId));form.append("document",new Blob([output],{type:mime}),filename);form.append("caption","✅ تم إنشاء "+format+". الخط: "+options.font+"، الحجم: "+options.size+".");
   const response=await fetch(TELEGRAM_API+"/bot"+env.TELEGRAM_BOT_TOKEN+"/sendDocument",{method:"POST",body:form});
-  const result=await response.json();if(!response.ok||!result.ok)throw new Error("تعذر إرسال ملف Word إلى Telegram.");
+  const result=await response.json();if(!response.ok||!result.ok)throw new Error("تعذر إرسال الملف الناتج إلى Telegram.");
   await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();
- }catch(error){await logLegacyError(env.DB,"text_docx",error);await sendMessage(env,chatId,"تعذر إنشاء ملف Word: "+String(error.message||error).slice(0,300));}
+ }catch(error){await logLegacyError(env.DB,session.operation,error);await sendMessage(env,chatId,"تعذر إنشاء الملف: "+String(error.message||error).slice(0,300));}
  return true;
 }
+
 
 async function handleMessage(env, message) {
   if (!message?.chat?.id || !message?.from?.id || message.chat.type !== "private") return;
@@ -938,7 +948,7 @@ async function handleMessage(env, message) {
   if(await handleUaseUpload(env,message))return;
   if(await handlePdfUpload(env,message))return;
   if(await finishPdfBatch(env,message))return;
-  if(await handleTextDocxSession(env,message))return;
+  if(await handleTextDocumentSession(env,message))return;
   if(await handleLegacyTaskInteractionMessage(env,message))return;
 
   const parsed = commandOf(text);
