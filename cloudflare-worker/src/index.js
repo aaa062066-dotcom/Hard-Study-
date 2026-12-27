@@ -349,10 +349,10 @@ async function startUaseUpload(env,chatId,userId,token){
  await sendMessage(env,chatId,"📎 بدأت جلسة إضافة الملفات إلى منصة UASE.\n\nأرسل المستندات أو الصور أو الفيديوهات واحدًا تلو الآخر. بعد الانتهاء اضغط «إنهاء الإضافة».\nصلاحية الجلسة 10 دقائق.",uaseUploadKeyboard(0));
 }
 async function finishUaseUpload(env,chatId,userId){
- const session=await env.DB.prepare("SELECT token,file_count,expires_at FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).first();
+ const session=await env.DB.prepare("SELECT token,file_count,expires_at,(expires_at<=datetime('now')) expired FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).first();
  if(!session){await sendMessage(env,chatId,"لا توجد جلسة رفع نشطة.");return;}
  if(!env.UASE_BRIDGE_SECRET){await sendMessage(env,chatId,"إعداد UASE_BRIDGE_SECRET غير موجود في أسرار Worker. بقيت الجلسة محفوظة.");return;}
- if(session.expires_at<=baghdadWallNow()){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة الرفع. ابدأ جلسة جديدة من منصة UASE.");return;}
+ if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة الرفع. ابدأ جلسة جديدة من منصة UASE.");return;}
  const form=new URLSearchParams({token:session.token,admin_id:String(userId)});
  const response=await fetch((env.UASE_UPLOAD_API_URL||UASE_UPLOAD_API_URL_DEFAULT)+"/api/telegram-upload/finish",{method:"POST",headers:{"X-UASE-Bridge-Secret":env.UASE_BRIDGE_SECRET,"content-type":"application/x-www-form-urlencoded"},body:form});
  let result={};try{result=await response.json();}catch{}
