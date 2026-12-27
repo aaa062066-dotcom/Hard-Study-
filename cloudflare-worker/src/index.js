@@ -613,7 +613,7 @@ async function handlePdfUpload(env,message){
    if(size>20*1024*1024){await sendMessage(env,chatId,"حجم الملف يتجاوز 20 MB.");return true;}
    const count=await env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).first();
    if(Number(count?.total||0)>=10){await sendMessage(env,chatId,"وصلت إلى الحد الأقصى وهو 10 ملفات في الجلسة. أرسل /finishpdf للمتابعة.");return true;}
-   await env.DB.prepare("INSERT INTO hs_legacy_pdf_batch_files(user_id,file_id,file_name,mime_type,file_size,created_at) VALUES(?,?,?,?,?,datetime('now'))").bind(uid,fileId,fileName,mime,size).run();
+   await env.DB.prepare("INSERT INTO hs_legacy_pdf_batch_files(user_id,file_id,file_name,mime_type,file_size,message_id,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(uid,fileId,fileName,mime,size,Number(message.message_id||0)).run();
    await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(uid).run();
    await sendMessage(env,chatId,"✅ تمت إضافة الملف ("+(Number(count?.total||0)+1)+"). أرسل المزيد أو اكتب /finishpdf عند الانتهاء.");
    return true;
@@ -695,7 +695,7 @@ async function finishPdfBatch(env,message){
  if(parsed.command==="cancelpdf"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء جلسة ملفات PDF.");return true;}
  if(!["pdf_merge","pdf_imagespdf"].includes(session.operation))return false;
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة الملفات. ابدأ من قائمة PDF مجددًا.");return true;}
- const listed=await env.DB.prepare("SELECT file_id,file_name,mime_type,file_size FROM hs_legacy_pdf_batch_files WHERE user_id=? ORDER BY id").bind(uid).all();
+ const listed=await env.DB.prepare("SELECT file_id,file_name,mime_type,file_size FROM hs_legacy_pdf_batch_files WHERE user_id=? ORDER BY message_id,id").bind(uid).all();
  const entries=listed.results||[];
  const minimum=session.operation==="pdf_merge"?2:1;
  if(entries.length<minimum){await sendMessage(env,chatId,session.operation==="pdf_merge"?"أضف ملفي PDF على الأقل قبل الدمج.":"أرسل صورة واحدة على الأقل قبل التحويل.");return true;}
