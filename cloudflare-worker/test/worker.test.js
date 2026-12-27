@@ -78,6 +78,10 @@ test("maps supported PDF actions to documented iLoveAPI tools", () => {
   assert.equal(pdfOperationDetails("pdfa").tool, "pdfa");
   assert.equal(pdfOperationDetails("pagenum").tool, "pagenumber");
   assert.equal(pdfOperationDetails("markdown").tool, "pdfmarkdown");
+  assert.equal(pdfOperationDetails("merge").tool, "merge");
+  assert.equal(pdfOperationDetails("merge").batch, true);
+  assert.equal(pdfOperationDetails("imagespdf").tool, "imagepdf");
+  assert.equal(pdfOperationDetails("imagespdf").options.merge_after, true);
   assert.equal(pdfOperationDetails("unknown"), null);
 });
 
