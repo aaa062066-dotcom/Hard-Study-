@@ -404,11 +404,11 @@ async function handleMessage(env, message) {
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
   const data=callback.data||"";
-  const reminderMenu=data.match(/^legacy_reminders:(\\d+)$/);
+  const reminderMenu=data.match(/^legacy_reminders:(\d+)$/);
   if(reminderMenu){await answerCallback(env,callback.id);await showLegacyReminders(env,callback.message.chat.id,callback.from.id,Number(reminderMenu[1]));return;}
-  const reminderAdd=data.match(/^legacy_reminder_add:(\\d+)$/);
-  if(reminderAdd){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"لإضافة تذكير أرسل:\\n/remind "+reminderAdd[1]+" | 15 دقيقة | صامت\\nاحذف كلمة (صامت) إذا أردت إشعارًا عاديًا.\nتدعم المدد حتى سنة كاملة.");return;}
-  const reminderDelete=data.match(/^legacy_reminder_del:(\\d+):(\\d+)$/);
+  const reminderAdd=data.match(/^legacy_reminder_add:(\d+)$/);
+  if(reminderAdd){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"لإضافة تذكير أرسل:\n/remind "+reminderAdd[1]+" | 15 دقيقة | صامت\nاحذف كلمة (صامت) إذا أردت إشعارًا عاديًا.\nتدعم المدد حتى سنة كاملة.");return;}
+  const reminderDelete=data.match(/^legacy_reminder_del:(\d+):(\d+)$/);
   if(reminderDelete){
    const taskId=Number(reminderDelete[1]),settingId=Number(reminderDelete[2]);
    const result=await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_settings WHERE id=? AND task_id=? AND user_id=?").bind(settingId,taskId,String(callback.from.id)).run();
