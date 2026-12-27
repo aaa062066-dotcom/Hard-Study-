@@ -15,6 +15,7 @@ import {
   extractDocxText,
   validateLegacyAdminSetting,
   parseWatermarkInput,
+  uaseStagingBase,
 } from "../src/index.js";
 
 test("normalizes Arabic and Persian digits", () => {
@@ -244,6 +245,19 @@ test("validates admin settings, timezones, PDF limits and iLovePDF URLs", () => 
   assert.deepEqual(validateLegacyAdminSetting("timezone", "Asia/Baghdad"), { ok: true, value: "Asia/Baghdad" });
   assert.equal(validateLegacyAdminSetting("ilovepdf_url", "https://evililovepdf.com/path").ok, false);
   assert.equal(validateLegacyAdminSetting("ilovepdf_url", "https://www.ilovepdf.com/ar/pdf_to_word").ok, true);
+});
+
+test("UASE preview bridge requires HTTPS staging and blocks the known production host", () => {
+  assert.equal(uaseStagingBase({}), null);
+  assert.equal(uaseStagingBase({ UASE_UPLOAD_API_URL: "https://uase-staging.example.test/" }), "https://uase-staging.example.test");
+  assert.throws(
+    () => uaseStagingBase({ UASE_UPLOAD_API_URL: "http://uase-staging.example.test" }),
+    /must use HTTPS/,
+  );
+  assert.throws(
+    () => uaseStagingBase({ UASE_UPLOAD_API_URL: "https://aaa062066-dotcom-production.up.railway.app" }),
+    /production UASE endpoint is blocked/,
+  );
 });
 
 test("parses safe, configurable PDF watermark settings", () => {
