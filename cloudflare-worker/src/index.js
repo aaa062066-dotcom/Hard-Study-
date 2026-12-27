@@ -217,6 +217,15 @@ export default {
     if (request.method === "GET" && url.pathname === "/") {
       return json({ service: "Hard Study Telegram Worker", status: "online", webhook: "POST /telegram/webhook", version: "restored-main-menu-v1" });
     }
+    if (request.method === "GET" && url.pathname === "/health/db") {
+      try {
+        await env.DB.prepare("SELECT 1 AS ok").first();
+        return json({ service: "Hard Study", status: "online", database: "connected" });
+      } catch (error) {
+        console.error("Database health check failed:", error?.message || "Unknown error");
+        return json({ service: "Hard Study", status: "degraded", database: "unavailable" }, 503);
+      }
+    }
     if (url.pathname === "/setup-webhook" && request.method === "GET") {
       return new Response(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hard Study setup</title><main style="font:16px system-ui;max-width:420px;margin:12vh auto;padding:20px"><h2>إعداد اتصال Hard Study</h2><p>أدخل رمز الإعداد الذي أضفته في Cloudflare Secrets.</p><input id="key" type="password" autocomplete="off" placeholder="رمز الإعداد" style="box-sizing:border-box;width:100%;padding:12px"><button id="go" style="margin-top:12px;padding:12px;width:100%">تسجيل Webhook</button><pre id="out" style="white-space:pre-wrap"></pre><script>document.getElementById('go').onclick=async()=>{const out=document.getElementById('out');out.textContent='جارٍ التسجيل...';try{const r=await fetch('/setup-webhook',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:document.getElementById('key').value})});out.textContent=JSON.stringify(await r.json(),null,2)}catch(e){out.textContent='تعذر الاتصال: '+e.message}}</script></main>`, { headers: { "content-type": "text/html; charset=utf-8" } });
     }
