@@ -56,6 +56,10 @@ jobs:
         working-directory: cloudflare-worker
         run: npm install --ignore-scripts --no-audit --no-fund
 
-      - name: Validate Wrangler bundle without deploying
+      - name: Validate production-config bundle without deploying
         working-directory: cloudflare-worker
-        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/hard-study-worker-dry-run"
+        run: npx wrangler deploy --dry-run --config wrangler.toml --outdir "$RUNNER_TEMP/hard-study-worker-production-dry-run"
+
+      - name: Validate isolated preview-config bundle without deploying
+        working-directory: cloudflare-worker
+        run: npx wrangler deploy --dry-run --config wrangler.preview.toml --outdir "$RUNNER_TEMP/hard-study-worker-preview-dry-run"
