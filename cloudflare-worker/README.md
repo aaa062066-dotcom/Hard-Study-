@@ -21,7 +21,7 @@ The Worker currently contains preview ports for:
 - UASE upload flow with an explicit staging-only URL guard; uploads fail closed until a separate staging endpoint is configured.
 - DOCX-to-PDF, PDF compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, PDF-to-Markdown, multi-PDF merge, and multi-image-to-PDF through iLoveAPI; PDF-to-Word remains an external iLovePDF handoff.
 
-This is not yet full feature parity. The task UI still lacks the old native Rich Message table. Remaining PDF tools include text-to-PDF/Word, DOCX-to-text, page rotation/reordering/deletion, and configurable watermark/header/footer operations. Live end-to-end acceptance tests have not been completed.
+This is not yet full feature parity. The task UI now uses Telegram's native Rich Message table with per-row actions and an editable single-panel workflow. Remaining PDF tools include text-to-PDF/Word, DOCX-to-text, page rotation/reordering/deletion, and configurable watermark/header/footer operations. Live end-to-end acceptance tests have not been completed.
 
 ## Preview D1 migrations
 
@@ -31,7 +31,7 @@ From this directory, run only:
 npm run d1:migrate:preview
 ```
 
-This uses `wrangler.preview.toml` and targets `hard-study-preview-db`. It applies migrations 0001 through 0009, including short-lived upload/PDF/task session tables, the reminder idempotency index, and batch PDF file-list storage with message-order preservation.
+This uses `wrangler.preview.toml` and targets `hard-study-preview-db`. It applies migrations 0001 through 0010, including short-lived upload/PDF/task session tables, the reminder idempotency index, and batch PDF file-list storage with message-order preservation.
 
 The production command is separate and must not be used during preview:
 
