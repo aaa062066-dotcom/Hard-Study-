@@ -50,7 +50,7 @@ Use a dedicated Telegram test bot, never the live FadeHost bot token. Configure 
 
 Keep `WEBHOOK_SETUP_ENABLED` absent/false. The webhook setup endpoint is disabled unless that flag is explicitly set to `true`; do not enable it for the live bot.
 
-Detailed steps and the preview deployment command are in [PREVIEW_SETUP.md](PREVIEW_SETUP.md). Do not deploy until the isolated D1 migrations and test-bot secrets are verified.
+The isolated deployment command is `npm run deploy:preview` (uses `wrangler.preview.toml` and the `hard-study-preview-db` binding). Do not use `npm run deploy` during this phase because it uses the production config. Detailed steps are in [PREVIEW_SETUP.md](PREVIEW_SETUP.md).
 
 ## Tests
 
