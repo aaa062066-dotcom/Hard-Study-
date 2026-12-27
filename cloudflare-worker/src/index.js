@@ -561,6 +561,27 @@ async function startDocxPdf(env,chatId,userId){
  await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at) VALUES(?,'docx_pdf',datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET operation='docx_pdf',created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId)).run();
  await sendMessage(env,chatId,"📘 أرسل ملف Word بصيغة DOCX خلال 10 دقائق لتحويله إلى PDF.\nتعتمد جودة التحويل على خدمة iLoveAPI.",{inline_keyboard:[[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
 }
+async function runILoveApiFiles(env,tool,files,options={}){
+ const headers={"X-Api-Key":env.ILOVEAPI_SECRET_KEY};
+ const start=await fetch("https://api.ilovepdf.com/v1/start/"+tool,{headers});
+ if(!start.ok)throw new Error("تعذر بدء مهمة iLoveAPI ("+tool+").");
+ const task=await start.json();if(!task.server||!task.task)throw new Error("لم تُرجع iLoveAPI بيانات المهمة.");
+ const serverFiles=[];
+ for(const file of files){
+  const form=new FormData();form.append("task",task.task);form.append("file",new Blob([file.bytes],{type:file.mime}),file.name);
+  const upload=await fetch("https://"+task.server+"/v1/upload",{method:"POST",headers,body:form});
+  if(!upload.ok)throw new Error("تعذر رفع أحد الملفات إلى iLoveAPI.");
+  const result=await upload.json();if(!result.server_filename)throw new Error("لم يؤكد iLoveAPI استلام أحد الملفات.");
+  serverFiles.push({server_filename:result.server_filename,filename:file.name});
+ }
+ const process=await fetch("https://"+task.server+"/v1/process",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({task:task.task,tool,files:serverFiles,...options})});
+ if(!process.ok)throw new Error("فشلت عملية "+tool+" لدى iLoveAPI.");
+ const result=await process.json();if(!["TaskSuccess","TaskSuccessWithWarnings"].includes(result.status))throw new Error(result.status_message||"فشلت معالجة الملفات.");
+ const output=await fetch("https://"+task.server+"/v1/download/"+task.task,{headers});
+ if(!output.ok)throw new Error("تعذر تنزيل الملف الناتج من iLoveAPI.");
+ const bytes=await output.arrayBuffer();if(!bytes.byteLength)throw new Error("أعاد iLoveAPI ملفًا فارغًا.");
+ return bytes;
+}
 async function handlePdfUpload(env,message){
  if(!message.document||!message.from?.id)return false;
  const uid=String(message.from.id),chatId=message.chat.id;
