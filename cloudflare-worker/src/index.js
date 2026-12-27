@@ -229,7 +229,6 @@ async function handleMessage(env, message) {
         await env.DB.prepare("DELETE FROM hs_legacy_calendar WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
         await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
         await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_settings WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
-        await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_settings WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
         await env.DB.prepare("DELETE FROM hs_legacy_task_reminders WHERE task_id = ? AND user_id = ?").bind(id, String(userId)).run();
       }
       if (result.meta.changes && parsed.command === "done") {
