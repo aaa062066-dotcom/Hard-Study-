@@ -49,7 +49,7 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Core task commands use the imported `hs_legacy_tasks` table rather than the prototype `hs_tasks` table: `/add`, `/tasks`, `/done`, and `/delete`.
 - Task creation accepts Arabic or Western digits, an optional date, and optional priority 0-5. Priority 0 means no importance.
 - Task list inline actions support completion/reopening and deletion. Reads and mutations are scoped to the Telegram user ID.
-- Added `/filter` categories: all, open, done, overdue, today, upcoming, no_date, no_priority, and priority:1 through priority:5.
+- Added `/filter` categories: all, open, done, overdue, today, upcoming, no_date, no_priority, and priority:1 through priority:5, plus inline shortcuts for common views and statistics.
 - Added `/search` over task titles, `/stats` summary counts, `/edit ID | title | date-or-dash | priority`, and `/postpone ID | date-or-days`.
 - Task edits and postponements synchronize the linked legacy calendar row. Postponement clears queued reminders so stale queue entries are not delivered.
 - All these changes exist only on `cloudflare-legacy-readonly-bridge`. They have not been deployed and do not alter Production D1 or FadeHost.
