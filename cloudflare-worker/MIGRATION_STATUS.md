@@ -34,8 +34,8 @@ The Worker is now a partial port that uses the namespaced `hs_legacy_*` D1 table
 2. Design D1 repositories and migrations using namespaced tables or a deliberate schema migration. Never point prototype SQL at production D1.
 3. Task commands, multilingual date parsing, task-linked calendar sync, and custom reminder scheduling are implemented in the preview branch; isolated D1 and Telegram acceptance tests remain.
 4. Profile, notes, calendar, basic admin controls, audit/error logs, calculator Mini App launch, and UASE upload bridge have partial preview implementations.
-5. PDF/Word processing still requires a compatible external processing backend; the legacy Python packages and local filesystem workflow cannot be run directly inside the Worker.
-6. Complete native Rich Message task UI and guided editing flows, then test all handlers against isolated Preview D1.
+5. The remaining PDF/Word tools still require compatible API or external processing paths; the legacy Python packages and local filesystem workflow cannot be run directly inside the Worker.
+6. Complete the native Rich Message task UI and compare the guided task flows against the legacy behavior, then test all handlers against isolated Preview D1.
 7. Run feature-by-feature acceptance checks and compare data counts and representative records.
 8. Only after approval, plan a controlled webhook cutover with a rollback path. Keep FadeHost and its backup intact until the new Worker is proven stable.
 
@@ -73,7 +73,7 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Ported user-scoped profile read/update, notes create/list/delete, and calendar event create/list/delete commands using the imported legacy D1 tables.
 - Restored legacy user tracking in `hs_legacy_users`, blocked-user enforcement, and maintenance-mode enforcement. Worker traffic no longer writes new user records to the prototype `hs_users` table.
 - Added owner/admin commands for settings, maintenance mode, user blocking, admin management, audit history, and error history. Admin mutations are written to the legacy audit table.
-- Added short-lived D1-backed UASE upload sessions, Telegram document/photo/video/animation download, and forwarding to the existing UASE `/api/telegram-upload/complete` and `/finish` endpoints. This requires the `UASE_BRIDGE_SECRET` Preview secret and a live end-to-end test.
+- Added short-lived D1-backed UASE upload sessions and Telegram document/photo/video/animation handling. The preview branch now requires a separate staging `UASE_UPLOAD_API_URL` and staging `UASE_BRIDGE_SECRET`; the known production Railway endpoint is explicitly blocked, and missing staging configuration fails closed without sending files.
 - Added persistent Worker error logging to `hs_legacy_errors` for webhook, reminder scheduler, and UASE upload failures.
 - Added migration `0004_upload_sessions.sql`; it is not applied to either D1 database by these source changes.
 
@@ -86,7 +86,7 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 ## Remaining task-manager parity gaps
 
 - The current Worker task list is a compact text list, not the legacy native Rich Message table.
-- The task interface still lacks the old guided button-driven edit/postpone flows; the new command-based equivalents are available for preview.
+- Guided inline edit/postpone flows are now implemented with short-lived per-user D1 sessions; the remaining task UI gap is the legacy native Rich Message table.
 - The task parser now supports Arabic and English month names, Iraqi month names, numeric dates, verbal day/month forms, Arabic digits, time, and priority labels. It still needs broader edge-case comparison against the Python parser.
 - Reminder scheduling and delivery code is implemented for preview, but it remains inactive until the isolated preview Worker is deployed with the preview Wrangler config and tested end-to-end.
 - The Worker JavaScript has passed repeated syntax compilation checks. Eight reminder parser/time tests and eight multilingual task-parser tests passed in earlier isolated helper checks. All 19 automated Worker Node.js tests passed in GitHub Actions after correcting a default-hour parameter regression and updating the existing helper harness for named exports. The latest Full Code Audit, Python syntax check, and Cloudflare migration/dry-run validation also passed. Live Preview D1 and Telegram acceptance tests remain outstanding. No end-to-end Preview D1 or live Telegram test has been performed, so this slice is not production-ready.
