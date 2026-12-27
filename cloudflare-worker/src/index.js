@@ -876,7 +876,22 @@ async function handlePdfUpload(env,message){
    if(!download.ok)throw new Error("تعذر تنزيل ملف PDF من Telegram.");
    const bytes=await download.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("حجم الملف غير مقبول.");
    if(!new Uint8Array(bytes).slice(0,5).every((x,i)=>x===[37,80,68,70,45][i]))throw new Error("الملف المرسل ليس PDF صالحًا.");
-   const output=await runILoveApiFile(env,details.tool,file.file_name,bytes,details.options);
+   let sessionOptions={};try{const saved=JSON.parse(session.files_json||"{}");if(saved&&typeof saved==="object"&&!Array.isArray(saved))sessionOptions=saved;}catch{}
+   const fileInput={name:file.file_name,mime:"application/pdf",bytes};
+   const options={...details.options};
+   if(operation==="rotate"){
+    if(![90,180,270].includes(Number(sessionOptions.rotate))){await sendMessage(env,chatId,"اختر زاوية التدوير أولًا.");return true;}
+    fileInput.rotate=Number(sessionOptions.rotate);
+   }
+   if(operation==="watermark"){
+    if(!String(sessionOptions.text||"").trim()){await sendMessage(env,chatId,"أرسل نص العلامة المائية أولًا.");return true;}
+    options.text=String(sessionOptions.text).slice(0,80);
+   }
+   if(operation==="remove"){
+    if(!String(sessionOptions.remove_pages||"").trim()){await sendMessage(env,chatId,"أرسل الصفحات المطلوب حذفها أولًا.");return true;}
+    options.remove_pages=sessionOptions.remove_pages;
+   }
+   const output=await runILoveApiFiles(env,details.tool,[fileInput],options);
    if(output.byteLength>45*1024*1024)throw new Error("حجم الملف الناتج يتجاوز حد الإرسال 45 MB.");
    const view=new Uint8Array(output),isPdf=view.length>=5&&[37,80,68,70,45].every((x,i)=>view[i]===x),isZip=view.length>=4&&view[0]===80&&view[1]===75;
    const extension=isPdf?"pdf":isZip?"zip":operation==="markdown"?"md":"txt",mime=isPdf?"application/pdf":isZip?"application/zip":operation==="markdown"?"text/markdown":"text/plain";
