@@ -14,7 +14,7 @@ This is the isolated Cloudflare port of the Hard Study Telegram assistant. It is
 ## Preview implementation
 
 The Worker currently contains preview ports for:
-- Task creation, parsing, filters, search, statistics, edit, completion, deletion, and postponement.
+- Task creation, parsing, filters, search, statistics, guided inline edit/postpone, completion, and deletion.
 - Reminder settings, Baghdad-default scheduling, configurable timezone/default hour, silent delivery, retry queue, and duplicate prevention.
 - User profiles, notes, calendar events, basic administration, feature toggles, blocked users, audit/error logs.
 - Calculator Mini App launch.
@@ -58,7 +58,7 @@ Detailed steps and the preview deployment command are in [PREVIEW_SETUP.md](PREV
 npm test
 ```
 
-The Node test suite covers task parsing, dates, filters, reminder offsets, default reminder hour, midnight rollover, and timezone formatting. GitHub Actions also validates JavaScript syntax, applies every migration to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run without deploying.
+The Node test suite covers task parsing, dates, filters, reminder offsets, guided-task helper behavior, default reminder hour, midnight rollover, and timezone formatting. GitHub Actions also validates JavaScript syntax, applies every migration to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run without deploying.
 
 ## Current deployment decision
 
