@@ -324,6 +324,15 @@ async function listLegacyCalendar(env, chatId, userId) {
   await sendMessage(env, chatId, lines.join("\n"));
 }
 
+function homeKeyboard(){
+ return {inline_keyboard:[
+  [{text:"📝 قائمة المهام",callback_data:"legacy_home_tasks"},{text:"🧮 الحاسبة",web_app:{url:"https://aaa062066-dotcom.github.io/Hard-Study-/"}}],
+  [{text:"❔ المساعدة",callback_data:"legacy_help"}]
+ ]};
+}
+async function sendHelp(env,chatId){
+ await sendMessage(env,chatId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة / التاريخ / الأهمية\n/tasks عرض المهام\n/filter overdue تصفية المهام\n/search كلمة البحث\n/stats إحصائيات المهام\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\n/postpone ID | YYYY-MM-DD أو عدد الأيام\n/reminders ID عرض تذكيرات المهمة\n/remind ID | المدة | صامت إضافة تذكير\n/done ID إكمال مهمة\n/delete ID حذف مهمة\n\nالتذكيرات تعمل وفق توقيت بغداد، والموعد دون ساعة يُحسب 09:00 صباحًا.");
+}
 async function handleMessage(env, message) {
   if (!message?.chat?.id || !message?.from?.id) return;
   const chatId = message.chat.id;
@@ -339,12 +348,11 @@ async function handleMessage(env, message) {
 
   switch (parsed.command) {
     case "start":
-      await sendMessage(env, chatId,
-        "هلا بيك في بوت مُساعد المهندس ✈️\n\nهذه نسخة الاختبار الجديدة من Hard Study.\nاستخدم /help لعرض الوظائف المتاحة في هذه المرحلة.");
+    case "menu":
+      await sendMessage(env,chatId,"هلا بيك في بوت مُساعد المهندس",homeKeyboard());
       break;
     case "help":
-      await sendMessage(env, chatId,
-        "🛠 أوامر Hard Study\\n\\n/add عنوان المهمة / التاريخ / الأهمية  إضافة مهمة\\nمثال: /add مراجعة السيطرة / 2027-01-07 / 5\\n/tasks عرض المهام\\n/filter overdue تصفية المهام (all/open/done/overdue/today/upcoming/no_date/no_priority/priority:1..5)\\n/search كلمة البحث\\n/stats إحصائيات المهام\\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\\n/postpone ID | YYYY-MM-DD أو عدد الأيام\\n/reminders ID عرض تذكيرات المهمة\\n/remind ID | المدة | صامت إضافة تذكير حتى سنة\\n/done رقم المهمة  إكمال مهمة\\n/delete رقم المهمة  حذف مهمة\\n/legacy_profile معاينة الملف الشخصي القديم\\n/legacy_notes معاينة الملاحظات القديمة\\n/legacy_calendar معاينة التقويم القديم\\n/ping فحص الاتصال\\n\\nالتذكيرات وبقية الوظائف ما زالت قيد النقل.");
+      await sendHelp(env,chatId);
       break;
     case "ping":
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
@@ -452,6 +460,9 @@ async function handleMessage(env, message) {
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
   const data=callback.data||"";
+  if(data==="legacy_home_tasks"){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id);return;}
+  if(data==="legacy_help"){await answerCallback(env,callback.id);await sendHelp(env,callback.message.chat.id);return;}
+
   const reminderMenu=data.match(/^legacy_reminders:(\d+)$/);
   if(reminderMenu){await answerCallback(env,callback.id);await showLegacyReminders(env,callback.message.chat.id,callback.from.id,Number(reminderMenu[1]));return;}
   const reminderAdd=data.match(/^legacy_reminder_add:(\d+)$/);
