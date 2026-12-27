@@ -291,17 +291,31 @@ function zonedWallNow(timeZone="Asia/Baghdad",date=new Date()){
  const v=Object.fromEntries(p.filter(x=>x.type!=="literal").map(x=>[x.type,x.value]));
  return v.year+"-"+v.month+"-"+v.day+" "+v.hour+":"+v.minute+":"+v.second;
 }
-function reminderWallTime(dueText,offsetMinutes,defaultHour=9){
+function zonedWallEpoch(year,month,day,hour,minute,timeZone){
+ const target=Date.UTC(year,month-1,day,hour,minute,0),format=new Intl.DateTimeFormat("en-GB",{timeZone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+ let guess=target;
+ for(let i=0;i<5;i++){
+  const p=Object.fromEntries(format.formatToParts(new Date(guess)).filter(x=>x.type!=="literal").map(x=>[x.type,Number(x.value)]));
+  const represented=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);
+  guess+=target-represented;
+ }
+ const check=Object.fromEntries(format.formatToParts(new Date(guess)).filter(x=>x.type!=="literal").map(x=>[x.type,Number(x.value)]));
+ if(check.year!==year||check.month!==month||check.day!==day||check.hour!==hour||check.minute!==minute)return null;
+ return guess;
+}
+function reminderWallTime(dueText,offsetMinutes,defaultHour=9,timeZone="Asia/Baghdad"){
  const raw=String(dueText||"").trim(),m=raw.match(/^(20\d{2})-(\d{2})-(\d{2})(?:\s+([01]\d|2[0-3]):([0-5]\d))?$/);
  if(!m)return null;
  const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),h=m[4]===undefined?Number(defaultHour):Number(m[4]),mi=Number(m[5]||0);
- if(!Number.isInteger(h)||h<0||h>23)return null;
+ if(!Number.isInteger(h)||h<0||h>23||!Number.isSafeInteger(Number(offsetMinutes))||Number(offsetMinutes)<0)return null;
  const check=new Date(Date.UTC(y,mo-1,d));
  if(check.getUTCFullYear()!==y||check.getUTCMonth()!==mo-1||check.getUTCDate()!==d)return null;
- const date=new Date(Date.UTC(y,mo-1,d,h,mi)-Number(offsetMinutes)*60000);
- if(date.getUTCFullYear()<2000)return null;
- return date.toISOString().slice(0,19).replace("T"," ");
+ let dueEpoch;
+ try{dueEpoch=zonedWallEpoch(y,mo,d,h,mi,timeZone);}catch{return null;}
+ if(dueEpoch===null||dueEpoch<Date.UTC(2000,0,1))return null;
+ return zonedWallNow(timeZone,new Date(dueEpoch-Number(offsetMinutes)*60000));
 }
+
 async function showLegacyReminders(env,chatId,userId,taskId){
  const task=await env.DB.prepare("SELECT id,title,due_text,is_done FROM hs_legacy_tasks WHERE id=? AND user_id=?").bind(taskId,String(userId)).first();
  if(!task){await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");return;}
@@ -329,7 +343,7 @@ async function syncLegacyReminderQueue(env,config){
  const rows=await env.DB.prepare("SELECT s.id setting_id,s.task_id,s.user_id,s.offset_minutes,t.due_text FROM hs_legacy_task_reminder_settings s JOIN hs_legacy_tasks t ON t.id=s.task_id WHERE t.is_done=0 AND t.due_text<>'' ORDER BY s.id").all();
  let added=0;
  for(const r of rows.results){
-  const remindAt=reminderWallTime(r.due_text,r.offset_minutes,config.defaultHour);
+  const remindAt=reminderWallTime(r.due_text,r.offset_minutes,config.defaultHour,config.timeZone);
   if(!remindAt){
    await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE setting_id=? AND user_id=? AND sent_at=''").bind(r.setting_id,r.user_id).run();
    continue;
