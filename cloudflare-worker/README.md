@@ -58,7 +58,7 @@ Detailed steps and the preview deployment command are in [PREVIEW_SETUP.md](PREV
 npm test
 ```
 
-The Node test suite covers task parsing, dates, filters, reminder offsets, PDF tool mapping, multi-file upload sequencing, Rich Message table structure, DOCX generation/extraction, default reminder hour, midnight rollover, and timezone formatting. The current suite passes 28/28 tests. GitHub Actions also validates JavaScript syntax, applies every migration to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run without deploying.
+The Node test suite covers task parsing, dates, filters, reminder offsets, PDF tool mapping, multi-file upload sequencing, Rich Message table structure, DOCX generation/extraction, default reminder hour, midnight rollover, and timezone formatting. The current suite passes 29/29 tests. GitHub Actions also validates JavaScript syntax, applies every migration to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run without deploying.
 
 ## Current deployment decision
 
