@@ -9,8 +9,10 @@
     "deploy": "wrangler deploy",
     "d1:create": "wrangler d1 create hard-study-db",
     "d1:migrate:local": "wrangler d1 migrations apply hard-study-db --local",
-    "d1:migrate:remote": "wrangler d1 migrations apply hard-study-db --remote",
-    "test": "node --test"
+    "test": "node --test",
+    "d1:migrate:preview": "wrangler d1 migrations apply hard-study-preview-db --remote --config wrangler.preview.toml",
+    "d1:migrate:preview:local": "wrangler d1 migrations apply hard-study-preview-db --local --config wrangler.preview.toml",
+    "d1:migrate:production": "wrangler d1 migrations apply hard-study-db --remote --config wrangler.toml"
   },
   "devDependencies": {
     "wrangler": "^4.135.0"
