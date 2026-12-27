@@ -182,11 +182,11 @@ async function listLegacyTasks(env,chatId,userId,filter="all",search=""){
  const binds=[String(userId)];if(["overdue","today","upcoming"].includes(filter))binds.push(baghdadDateText());if(filter.startsWith("priority:"))binds.push(Number(filter.split(":")[1]));
  let sql="SELECT id,title,due_text,priority,is_done FROM hs_legacy_tasks WHERE user_id=?"+clause;
  if(search){sql+=" AND instr(lower(title),lower(?))>0";binds.push(search.slice(0,100));}
- sql+=" ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 30";
+ sql+=" ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 12";
  const r=await env.DB.prepare(sql).bind(...binds).all();if(!r.results.length){await sendMessage(env,chatId,"📝 لا توجد مهام تطابق هذا العرض.");return;}
  const labels={all:"الكل",open:"غير مكتملة",done:"مكتملة",overdue:"متأخرة",today:"اليوم",upcoming:"القادمة",no_date:"بلا موعد",no_priority:"بلا أهمية"};
  const lines=["📝 قائمة المهام: "+(labels[filter]||("الأهمية "+filter.split(":")[1]))+(search?" | البحث: "+search:"")],keyboard=[];
- for(const t of r.results){const done=Number(t.is_done),p=Number(t.priority)>0?"⭐".repeat(Math.min(5,Number(t.priority))):"⚪";lines.push((done?"✅":"⏳")+" #"+t.id+" "+t.title+" | "+p+(t.due_text?" | "+t.due_text:" | بلا موعد"));keyboard.push([{text:done?"↩️ إعادة #"+t.id:"✅ إكمال #"+t.id,callback_data:"legacy_toggle:"+t.id},{text:"🗑️ حذف #"+t.id,callback_data:"legacy_delete:"+t.id}]);
+ for(const t of r.results){const done=Number(t.is_done),p=Number(t.priority)>0?"⭐".repeat(Math.min(5,Number(t.priority))):"⚪";lines.push((done?"✅":"⏳")+" #"+t.id+" "+String(t.title).slice(0,100)+" | "+p+(t.due_text?" | "+t.due_text:" | بلا موعد"));keyboard.push([{text:done?"↩️ إعادة #"+t.id:"✅ إكمال #"+t.id,callback_data:"legacy_toggle:"+t.id},{text:"🗑️ حذف #"+t.id,callback_data:"legacy_delete:"+t.id}]);
  keyboard.push([{text:"✏️ تعديل #"+t.id,callback_data:"legacy_task_edit:"+t.id},{text:"⏭️ تأجيل #"+t.id,callback_data:"legacy_task_postpone:"+t.id}]);
  keyboard.push([{text:"🔔 تذكيرات #"+t.id,callback_data:"legacy_reminders:"+t.id}]);}
  keyboard.push([{text:"⏳ غير مكتملة",callback_data:"legacy_filter:open"},{text:"📅 اليوم",callback_data:"legacy_filter:today"}]);
@@ -249,7 +249,7 @@ async function reminderRuntimeConfig(env){
 }
 async function syncLegacyReminderQueue(env,config){
  const now=zonedWallNow(config.timeZone);
- const rows=await env.DB.prepare("SELECT s.id setting_id,s.task_id,s.user_id,s.offset_minutes,t.due_text FROM hs_legacy_task_reminder_settings s JOIN hs_legacy_tasks t ON t.id=s.task_id WHERE t.is_done=0 AND t.due_text<>'' LIMIT 500").all();
+ const rows=await env.DB.prepare("SELECT s.id setting_id,s.task_id,s.user_id,s.offset_minutes,t.due_text FROM hs_legacy_task_reminder_settings s JOIN hs_legacy_tasks t ON t.id=s.task_id WHERE t.is_done=0 AND t.due_text<>'' ORDER BY s.id").all();
  let added=0;
  for(const r of rows.results){
   const remindAt=reminderWallTime(r.due_text,r.offset_minutes,config.defaultHour);
