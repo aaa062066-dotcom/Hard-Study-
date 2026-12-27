@@ -100,6 +100,12 @@ function parseLegacyTaskInput(raw) {
   const title=value.replace(/[\s/|،]+$/g,"").replace(/^[\s/|،]+/g,"").replace(/\s+/g," ").trim();if(!title)throw new Error("لم أستطع تحديد عنوان المهمة.");return {title:title.slice(0,500),due,priority};
 }
 function baghdadDateText(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Baghdad",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
+function validTaskDue(value){
+ const m=String(value||"").match(/^(20\\d{2})-(\\d{2})-(\\d{2})(?:\\s+([01]\\d|2[0-3]):[0-5]\\d)?$/);
+ if(!m)return false;
+ const d=new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])));
+ return d.getUTCFullYear()===Number(m[1])&&d.getUTCMonth()===Number(m[2])-1&&d.getUTCDate()===Number(m[3]);
+}
 function taskFilterSql(filter){
  const map={all:"",open:" AND is_done=0",done:" AND is_done=1",overdue:" AND is_done=0 AND due_text<>'' AND substr(due_text,1,10) < ?",today:" AND is_done=0 AND substr(due_text,1,10) = ?",upcoming:" AND is_done=0 AND due_text<>'' AND substr(due_text,1,10) > ?",no_date:" AND is_done=0 AND due_text=''",no_priority:" AND priority=0"};
  if(map[filter]!==undefined)return map[filter];return /^priority:[1-5]$/.test(filter)?" AND priority=?":null;
