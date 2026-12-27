@@ -687,9 +687,10 @@ async function finishPdfBatch(env,message){
  if(!parsed||!["finishpdf","cancelpdf"].includes(parsed.command))return false;
  const uid=String(message.from.id),chatId=message.chat.id;
  const session=await env.DB.prepare("SELECT operation,files_json,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
- if(!session||!["pdf_merge","pdf_imagespdf"].includes(session.operation))return false;
+ if(!session)return false;
  if(!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
  if(parsed.command==="cancelpdf"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء جلسة ملفات PDF.");return true;}
+ if(!["pdf_merge","pdf_imagespdf"].includes(session.operation))return false;
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة الملفات. ابدأ من قائمة PDF مجددًا.");return true;}
  let entries=[];try{entries=JSON.parse(session.files_json||"[]");}catch{entries=[];}
  const minimum=session.operation==="pdf_merge"?2:1;
