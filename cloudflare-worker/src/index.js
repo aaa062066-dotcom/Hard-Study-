@@ -704,12 +704,12 @@ async function handleMessage(env, message) {
       await taskStats(env,chatId,userId);
       break;
     case "reminders": {
-      const id=Number(parsed.argument);
+      const id=Number(normalizeDigits(parsed.argument));
       if(!Number.isSafeInteger(id)||id<1){await sendMessage(env,chatId,"الاستخدام: /reminders رقم_المهمة");break;}
       await showLegacyReminders(env,chatId,userId,id);break;
     }
     case "remind": {
-      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),duration=p[1]||"";
+      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(normalizeDigits(p[0])),duration=p[1]||"";
       const silent=p.slice(2).join(" ").includes("صامت")||p.slice(2).join(" ").toLowerCase().includes("silent")||/صامت|silent/i.test(p[1]||"");
       if(!Number.isSafeInteger(id)||id<1||!duration){await sendMessage(env,chatId,"الصيغة: /remind ID | 15 دقيقة | صامت\nالمدد المدعومة: دقائق، ساعات، أيام، أسابيع، أشهر، سنوات.");break;}
       const offset=parseReminderOffset(duration);
@@ -724,7 +724,7 @@ async function handleMessage(env, message) {
       await showLegacyReminders(env,chatId,userId,id);break;
     }
     case "edit": {
-      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),title=p[1],due=p[2]==="-"?"":normalizeDigits(p[2]),priority=Number(normalizeDigits(p[3]));
+      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(normalizeDigits(p[0])),title=p[1],due=p[2]==="-"?"":normalizeDigits(p[2]),priority=Number(normalizeDigits(p[3]));
       if(!Number.isSafeInteger(id)||id<1||!title||p.length!==4||!(due===""||validTaskDue(due))||!Number.isInteger(priority)||priority<0||priority>5){await sendMessage(env,chatId,"صيغة التعديل:\n/edit ID | العنوان | YYYY-MM-DD أو - | الأهمية 0-5");break;}
       const result=await env.DB.prepare("UPDATE hs_legacy_tasks SET title=?,due_text=?,priority=? WHERE id=? AND user_id=?").bind(title.slice(0,500),due,priority,id,String(userId)).run();
       if(result.meta.changes){await syncTaskCalendar(env,userId,id,title.slice(0,500),due);await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,String(userId)).run();await sendMessage(env,chatId,"✏️ تم تحديث المهمة #"+id+".");}else await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");
@@ -762,7 +762,7 @@ async function handleMessage(env, message) {
       await sendMessage(env,chatId,"🗒️ حُفظت الملاحظة.");break;
     }
     case "delnote": {
-      const id=Number(parsed.argument);if(!Number.isSafeInteger(id)||id<1){await sendMessage(env,chatId,"استخدم /delnote رقم_الملاحظة");break;}
+      const id=Number(normalizeDigits(parsed.argument));if(!Number.isSafeInteger(id)||id<1){await sendMessage(env,chatId,"استخدم /delnote رقم_الملاحظة");break;}
       const r=await env.DB.prepare("DELETE FROM hs_legacy_notes WHERE id=? AND user_id=?").bind(id,String(userId)).run();
       await sendMessage(env,chatId,r.meta.changes?"🗑️ حُذفت الملاحظة.":"لم أعثر على الملاحظة.");break;
     }
@@ -776,7 +776,7 @@ async function handleMessage(env, message) {
       await sendMessage(env,chatId,"📅 أُضيف الحدث إلى تقويمك.");break;
     }
     case "delevent": {
-      const id=Number(parsed.argument);if(!Number.isSafeInteger(id)||id<1){await sendMessage(env,chatId,"استخدم /delevent رقم_الحدث");break;}
+      const id=Number(normalizeDigits(parsed.argument));if(!Number.isSafeInteger(id)||id<1){await sendMessage(env,chatId,"استخدم /delevent رقم_الحدث");break;}
       const r=await env.DB.prepare("DELETE FROM hs_legacy_calendar WHERE id=? AND user_id=? AND task_id IS NULL").bind(id,String(userId)).run();
       await sendMessage(env,chatId,r.meta.changes?"🗑️ حُذف الحدث.":"لم أعثر على الحدث.");break;
     }
@@ -788,7 +788,7 @@ async function handleMessage(env, message) {
       break;
     case "done":
     case "delete": {
-      const id = Number.parseInt(parsed.argument, 10);
+      const id = Number.parseInt(normalizeDigits(parsed.argument), 10);
       if (!Number.isSafeInteger(id) || id < 1) {
         await sendMessage(env, chatId, `اكتب رقم المهمة بعد الأمر، مثال: /${parsed.command} 12`);
         break;
