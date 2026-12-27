@@ -1704,4 +1704,4 @@ export default {
   },
 };
 
-export { normalizeDigits, parseLegacyTaskInput, validTaskDue, taskFilterSql, parseReminderOffset, zonedWallNow, reminderWallTime, pdfOperationDetails, runILoveApiFiles, buildTaskRichMessage, createDocxFromText, extractDocxText };
+export { normalizeDigits, parseLegacyTaskInput, validTaskDue, taskFilterSql, parseReminderOffset, zonedWallNow, reminderWallTime, pdfOperationDetails, runILoveApiFiles, buildTaskRichMessage, createDocxFromText, extractDocxText, validateLegacyAdminSetting };
