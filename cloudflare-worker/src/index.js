@@ -621,6 +621,54 @@ async function handleUaseUpload(env,message){
  }catch(error){await logLegacyError(env.DB,"uase_upload",error);await sendMessage(env,chatId,"تعذر رفع الملف: "+String(error.message||error).slice(0,500)+"\nيمكنك إعادة إرسال الملف خلال صلاحية الجلسة.",uaseUploadKeyboard(session.file_count));}
  return true;
 }
+function xmlEscape(value){
+ return String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+}
+function crc32(bytes){
+ let crc=0xffffffff;
+ for(const byte of bytes){crc^=byte;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+ return (crc^0xffffffff)>>>0;
+}
+function zipStored(files){
+ const encoder=new TextEncoder(),local=[],central=[];let offset=0,centralSize=0;
+ for(const file of files){
+  const name=encoder.encode(file.name),data=encoder.encode(file.content),crc=crc32(data);
+  const header=new Uint8Array(30+name.length),hv=new DataView(header.buffer);
+  hv.setUint32(0,0x04034b50,true);hv.setUint16(4,20,true);hv.setUint16(6,0,true);hv.setUint16(8,0,true);
+  hv.setUint16(10,0,true);hv.setUint16(12,0x21,true);hv.setUint32(14,crc,true);
+  hv.setUint32(18,data.length,true);hv.setUint32(22,data.length,true);hv.setUint16(26,name.length,true);hv.setUint16(28,0,true);header.set(name,30);
+  local.push(header,data);
+  const c=new Uint8Array(46+name.length),cv=new DataView(c.buffer);
+  cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0,true);cv.setUint16(10,0,true);
+  cv.setUint16(12,0,true);cv.setUint16(14,0x21,true);cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);
+  cv.setUint16(28,name.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);cv.setUint32(38,0,true);cv.setUint32(42,offset,true);c.set(name,46);
+  central.push(c);centralSize+=c.length;offset+=header.length+data.length;
+ }
+ const end=new Uint8Array(22),ev=new DataView(end.buffer);
+ ev.setUint32(0,0x06054b50,true);ev.setUint16(4,0,true);ev.setUint16(6,0,true);ev.setUint16(8,files.length,true);ev.setUint16(10,files.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);ev.setUint16(20,0,true);
+ const parts=[...local,...central,end],length=parts.reduce((n,x)=>n+x.length,0),out=new Uint8Array(length);let pos=0;
+ for(const part of parts){out.set(part,pos);pos+=part.length;}
+ return out;
+}
+function createDocxFromText(rawText,options={}){
+ let font=options.font||"Arial",size=Number(options.size||12);
+ const allowed=["Arial","Calibri","Times New Roman","Tahoma"];
+ if(!allowed.includes(font))font="Arial";
+ if(!Number.isInteger(size)||size<8||size>36)size=12;
+ const lines=String(rawText).replace(/\r\n?/g,"\n").split("\n").slice(0,500);
+ const paragraphs=lines.map(line=>{
+  const m=line.match(/^(#{1,3})\s+(.+)$/),text=m?m[2]:line,level=m?m[1].length:0;
+  const isHeading=level>0||(!m&&text.trim().length>0&&text.trim().length<=60&&/[：:]$/.test(text.trim()));
+  const style=level?'<w:pStyle w:val="Heading'+level+'"/>':(isHeading?'<w:pStyle w:val="Heading2"/>':"");
+  return '<w:p><w:pPr>'+style+'<w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="'+font+'" w:hAnsi="'+font+'" w:cs="'+font+'"/><w:rtl/><w:lang w:val="ar-IQ" w:bidi="ar-IQ"/></w:rPr><w:t xml:space="preserve">'+xmlEscape(text)+'</w:t></w:r></w:p>';
+ }).join("");
+ const document='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+paragraphs+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>';
+ const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="'+font+'" w:hAnsi="'+font+'" w:cs="'+font+'"/><w:sz w:val="'+(size*2)+'"/><w:szCs w:val="'+(size*2)+'"/><w:lang w:val="ar-IQ" w:bidi="ar-IQ"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'+[1,2,3].map(n=>'<w:style w:type="paragraph" w:styleId="Heading'+n+'"><w:name w:val="heading '+n+'"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="'+((size+n*2)*2)+'"/><w:szCs w:val="'+((size+n*2)*2)+'"/></w:rPr></w:style>').join("")+'</w:styles>';
+ const contentTypes='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>';
+ const rootRels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+ const docRels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+ return zipStored([{name:"[Content_Types].xml",content:contentTypes},{name:"_rels/.rels",content:rootRels},{name:"word/document.xml",content:document},{name:"word/styles.xml",content:styles},{name:"word/_rels/document.xml.rels",content:docRels}]);
+}
 function pdfKeyboard(){
  return {inline_keyboard:[
   [{text:"📘 Word إلى PDF",callback_data:"legacy_pdf_docx"},{text:"📕 PDF إلى Word (الموقع)",url:"https://www.ilovepdf.com/ar/pdf_to_word"}],
