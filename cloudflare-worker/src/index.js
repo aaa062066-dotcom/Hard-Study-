@@ -934,6 +934,7 @@ async function handleMessage(env, message) {
   if(await handleUaseUpload(env,message))return;
   if(await handlePdfUpload(env,message))return;
   if(await finishPdfBatch(env,message))return;
+  if(await handleTextDocxSession(env,message))return;
   if(await handleLegacyTaskInteractionMessage(env,message))return;
 
   const parsed = commandOf(text);
@@ -1178,7 +1179,7 @@ async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id || callback.message.chat.type !== "private") return;
   const data=callback.data||"";
   if((data.startsWith("legacy_filter:")||data==="legacy_stats"||data.startsWith("legacy_reminders:")||data.startsWith("legacy_reminder_")||data.startsWith("legacy_task_")||/^legacy_(toggle|delete):/.test(data)||data==="legacy_home_tasks")&&!await legacyFeatureEnabled(env.DB,"feature_tasks")){await answerCallback(env,callback.id,"مدير المهام متوقف.");await sendMessage(env,callback.message.chat.id,"مدير المهام متوقف مؤقتًا من الإدارة.");return;}
-  if((data==="legacy_pdf_menu"||data==="legacy_pdf_docx"||data.startsWith("legacy_pdf_op_"))&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await answerCallback(env,callback.id,"أدوات PDF متوقفة.");await sendMessage(env,callback.message.chat.id,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return;}
+  if((data==="legacy_pdf_menu"||data==="legacy_pdf_docx"||data==="legacy_pdf_text_docx"||data.startsWith("legacy_pdf_op_"))&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await answerCallback(env,callback.id,"أدوات PDF متوقفة.");await sendMessage(env,callback.message.chat.id,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return;}
   if(data.startsWith("uase_upload_")&&!await legacyFeatureEnabled(env.DB,"feature_uase")){await answerCallback(env,callback.id,"رفع UASE متوقف.");await sendMessage(env,callback.message.chat.id,"رفع الملفات إلى UASE متوقف مؤقتًا من الإدارة.");return;}
 
   if(!await checkLegacyAccess(env,callback.message.chat.id,callback.from.id)){await answerCallback(env,callback.id,"غير مسموح.");return;}
@@ -1187,6 +1188,7 @@ async function handleCallback(env, callback) {
   if(data==="legacy_home"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"هلا بيك في بوت مُساعد المهندس",await homeKeyboard(env));return;}
   if(data==="legacy_pdf_menu"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"📄 أدوات PDF وWord:",pdfKeyboard());return;}
   if(data==="legacy_pdf_docx"){await answerCallback(env,callback.id);await startDocxPdf(env,callback.message.chat.id,callback.from.id);return;}
+  if(data==="legacy_pdf_text_docx"){await answerCallback(env,callback.id);await startTextDocx(env,callback.message.chat.id,callback.from.id);return;}
   const pdfOperation=data.match(/^legacy_pdf_op_(compress|ocr|images|text|split|repair|pdfa|pagenum|markdown|merge|imagespdf)$/);
   if(pdfOperation){await answerCallback(env,callback.id);await startPdfOperation(env,callback.message.chat.id,callback.from.id,pdfOperation[1]);return;}
   if(data==="legacy_pdf_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"تم إلغاء التحويل.");await sendMessage(env,callback.message.chat.id,"أُلغيت جلسة التحويل.",await homeKeyboard(env));return;}
