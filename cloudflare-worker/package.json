@@ -12,7 +12,9 @@
     "test": "node --test",
     "d1:migrate:preview": "wrangler d1 migrations apply hard-study-preview-db --remote --config wrangler.preview.toml",
     "d1:migrate:preview:local": "wrangler d1 migrations apply hard-study-preview-db --local --config wrangler.preview.toml",
-    "d1:migrate:production": "wrangler d1 migrations apply hard-study-db --remote --config wrangler.toml"
+    "d1:migrate:production": "wrangler d1 migrations apply hard-study-db --remote --config wrangler.toml",
+    "dev:preview": "wrangler dev --config wrangler.preview.toml",
+    "deploy:preview": "wrangler deploy --config wrangler.preview.toml"
   },
   "devDependencies": {
     "wrangler": "^4.135.0"
