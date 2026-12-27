@@ -1,0 +1,16 @@
+name = "hard-study-bot-legacy-preview"
+account_id = "0c78d8bc03c9e6dce725d3f618040526"
+main = "src/index.js"
+compatibility_date = "2026-12-25"
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hard-study-preview-db"
+database_id = "52293e9b-eaf7-4059-ba81-b75a81b01e91"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["* * * * *"]
