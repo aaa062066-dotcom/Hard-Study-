@@ -213,7 +213,7 @@ function zonedWallNow(timeZone="Asia/Baghdad",date=new Date()){
  const v=Object.fromEntries(p.filter(x=>x.type!=="literal").map(x=>[x.type,x.value]));
  return v.year+"-"+v.month+"-"+v.day+" "+v.hour+":"+v.minute+":"+v.second;
 }
-function reminderWallTime(dueText,offsetMinutes){
+function reminderWallTime(dueText,offsetMinutes,defaultHour=9){
  const raw=String(dueText||"").trim(),m=raw.match(/^(20\d{2})-(\d{2})-(\d{2})(?:\s+([01]\d|2[0-3]):([0-5]\d))?$/);
  if(!m)return null;
  const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),h=m[4]===undefined?Number(defaultHour):Number(m[4]),mi=Number(m[5]||0);
