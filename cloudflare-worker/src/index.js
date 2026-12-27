@@ -148,7 +148,25 @@ function parseDurationMinutes(raw) {
   return Number(m[1] || 1) * factors[m[2].toLowerCase()];
 }
 async function ensureTables(db) {
+  // All schema creation is additive. Existing Production rows and tables are never dropped or rebuilt.
+  // Keeping the base schema self-healing also lets isolated Cloudflare Preview databases start empty.
   await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_users (
+      telegram_user_id TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT '', first_name TEXT NOT NULL DEFAULT '',
+      first_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, telegram_user_id TEXT NOT NULL, title TEXT NOT NULL,
+      due_text TEXT NOT NULL DEFAULT '', priority INTEGER NOT NULL DEFAULT 3 CHECK(priority BETWEEN 0 AND 5),
+      is_done INTEGER NOT NULL DEFAULT 0 CHECK(is_done IN (0,1)), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(telegram_user_id) REFERENCES hs_users(telegram_user_id)
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_processed_updates (
+      update_id INTEGER PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('processing','processed','failed')),
+      started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, processed_at TEXT
+    )`),
+    db.prepare("CREATE INDEX IF NOT EXISTS hs_tasks_user_status ON hs_tasks(telegram_user_id,is_done,id DESC)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS hs_processed_updates_status_started ON hs_processed_updates(status,started_at)"),
     db.prepare(`CREATE TABLE IF NOT EXISTS hs_user_states (
       telegram_user_id TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
@@ -164,7 +182,10 @@ async function ensureTables(db) {
       UNIQUE(setting_id,remind_at)
     )`),
     db.prepare("CREATE INDEX IF NOT EXISTS hs_task_reminder_queue_due ON hs_task_reminder_queue(sent_at,remind_at,last_attempt_at)"),
-    db.prepare(`CREATE TABLE IF NOT EXISTS hs_user_panels (telegram_user_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, message_id INTEGER NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`)
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_user_panels (
+      telegram_user_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, message_id INTEGER NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`)
   ]);
 }
 async function setState(db,userId,state) {
@@ -501,8 +522,18 @@ export default {
     if(request.method==="GET"&&url.pathname==="/calculator") return Response.redirect(new URL("/calculator/",request.url),301);
     if(request.method==="GET"&&url.pathname.startsWith("/calculator/")) return env.ASSETS.fetch(request);
     if(request.method==="GET"&&url.pathname==="/health/db") {
-      try { await env.DB.prepare("SELECT 1 AS ok").first(); return json({service:"Hard Study",status:"online",database:"connected"}); }
-      catch(error) { console.error("Database health check failed:",error?.message||"Unknown error"); return json({service:"Hard Study",status:"degraded",database:"unavailable"},503); }
+      try {
+        await ensureTables(env.DB);
+        const schema=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('hs_users','hs_tasks','hs_processed_updates','hs_user_states','hs_task_reminder_settings','hs_task_reminder_queue','hs_user_panels')").all();
+        const present=new Set((schema.results||[]).map(row=>row.name));
+        const required=['hs_users','hs_tasks','hs_processed_updates','hs_user_states','hs_task_reminder_settings','hs_task_reminder_queue','hs_user_panels'];
+        const missing=required.filter(name=>!present.has(name));
+        if(missing.length) return json({service:"Hard Study",status:"degraded",database:"connected",schema:"incomplete",missing_tables:missing},503);
+        return json({service:"Hard Study",status:"online",database:"connected",schema:"ready"});
+      } catch(error) {
+        console.error("Database health check failed:",error?.message||"Unknown error");
+        return json({service:"Hard Study",status:"degraded",database:"unavailable"},503);
+      }
     }
     if(url.pathname==="/setup-webhook"&&request.method==="GET") {
       return new Response(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hard Study setup</title><main style="font:16px system-ui;max-width:420px;margin:12vh auto;padding:20px"><h2>إعداد اتصال Hard Study</h2><p>أدخل رمز الإعداد الذي أضفته في Cloudflare Secrets.</p><input id="key" type="password" autocomplete="off" placeholder="رمز الإعداد" style="box-sizing:border-box;width:100%;padding:12px"><button id="go" style="margin-top:12px;padding:12px;width:100%">تسجيل Webhook</button><pre id="out" style="white-space:pre-wrap"></pre><script>document.getElementById('go').onclick=async()=>{const out=document.getElementById('out');out.textContent='جارٍ التسجيل...';try{const r=await fetch('/setup-webhook',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:document.getElementById('key').value})});out.textContent=JSON.stringify(await r.json(),null,2)}catch(e){out.textContent='تعذر الاتصال: '+e.message}}</script></main>`,{headers:{"content-type":"text/html; charset=utf-8"}});
