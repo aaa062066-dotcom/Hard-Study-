@@ -35,7 +35,7 @@ The dedicated config is `wrangler.preview.toml`. It points to the preview D1 dat
 npx wrangler deploy --config wrangler.preview.toml
 ```
 
-Only deploy after Preview D1 migrations and Preview secrets are ready. Do not deploy using the production `wrangler.toml` during this phase.
+Only deploy after Preview D1 migrations and Preview secrets are ready. From the cloudflare-worker directory, run `npm run d1:migrate:preview` to apply migrations to hard-study-preview-db, then `npm run deploy:preview` to deploy hard-study-bot-legacy-preview with wrangler.preview.toml. Never use `npm run deploy` during this phase because it uses the production wrangler.toml. The preview deploy does not change the production Worker.
 
 ## Implemented preview paths
 - Task management with a native RTL Rich Message table, per-row actions, inline guided add/edit/postpone, filters, search, statistics, and one editable panel that moves below each new user message.
