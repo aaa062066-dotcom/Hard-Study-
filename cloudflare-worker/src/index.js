@@ -187,6 +187,7 @@ async function listLegacyTasks(env,chatId,userId,filter="all",search=""){
  const labels={all:"الكل",open:"غير مكتملة",done:"مكتملة",overdue:"متأخرة",today:"اليوم",upcoming:"القادمة",no_date:"بلا موعد",no_priority:"بلا أهمية"};
  const lines=["📝 قائمة المهام: "+(labels[filter]||("الأهمية "+filter.split(":")[1]))+(search?" | البحث: "+search:"")],keyboard=[];
  for(const t of r.results){const done=Number(t.is_done),p=Number(t.priority)>0?"⭐".repeat(Math.min(5,Number(t.priority))):"⚪";lines.push((done?"✅":"⏳")+" #"+t.id+" "+t.title+" | "+p+(t.due_text?" | "+t.due_text:" | بلا موعد"));keyboard.push([{text:done?"↩️ إعادة #"+t.id:"✅ إكمال #"+t.id,callback_data:"legacy_toggle:"+t.id},{text:"🗑️ حذف #"+t.id,callback_data:"legacy_delete:"+t.id}]);
+ keyboard.push([{text:"✏️ تعديل #"+t.id,callback_data:"legacy_task_edit:"+t.id},{text:"⏭️ تأجيل #"+t.id,callback_data:"legacy_task_postpone:"+t.id}]);
  keyboard.push([{text:"🔔 تذكيرات #"+t.id,callback_data:"legacy_reminders:"+t.id}]);}
  keyboard.push([{text:"⏳ غير مكتملة",callback_data:"legacy_filter:open"},{text:"📅 اليوم",callback_data:"legacy_filter:today"}]);
  keyboard.push([{text:"🔴 المتأخرة",callback_data:"legacy_filter:overdue"},{text:"📆 القادمة",callback_data:"legacy_filter:upcoming"}]);
@@ -285,6 +286,82 @@ async function processLegacyReminders(env){
  const added=await syncLegacyReminderQueue(env,config);
  const sent=await deliverLegacyReminders(env,config);
  return {added,sent};
+}
+
+async function startLegacyTaskInteraction(env,chatId,userId,taskId,action){
+ const task=await env.DB.prepare("SELECT id,title,due_text,priority FROM hs_legacy_tasks WHERE id=? AND user_id=?").bind(taskId,String(userId)).first();
+ if(!task){await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");return;}
+ const step=action==="edit"?"title":"due";
+ await env.DB.prepare("INSERT INTO hs_legacy_task_sessions(user_id,task_id,action,step,draft_title,draft_due,created_at,expires_at) VALUES(?,?,?,?,?,?,datetime('now'),datetime('now','+30 minutes')) ON CONFLICT(user_id) DO UPDATE SET task_id=excluded.task_id,action=excluded.action,step=excluded.step,draft_title=excluded.draft_title,draft_due=excluded.draft_due,created_at=datetime('now'),expires_at=datetime('now','+30 minutes')").bind(String(userId),taskId,action,step,task.title,task.due_text||"").run();
+ if(action==="edit")await sendMessage(env,chatId,"✏️ تعديل المهمة #"+taskId+"\n\nالعنوان الحالي: "+task.title+"\nأرسل العنوان الجديد:");
+ else await sendMessage(env,chatId,"⏭️ تأجيل المهمة #"+taskId+"\n\nموعدها الحالي: "+(task.due_text||"بلا موعد")+"\nأرسل التاريخ الجديد YYYY-MM-DD أو عدد الأيام:");
+}
+async function handleLegacyTaskInteractionMessage(env,message){
+ const userId=String(message.from.id),chatId=message.chat.id,text=String(message.text||"").trim();
+ const session=await env.DB.prepare("SELECT task_id,action,step,draft_title,draft_due FROM hs_legacy_task_sessions WHERE user_id=? AND expires_at>datetime('now')").bind(userId).first();
+ if(!session){
+  await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=? AND expires_at<=datetime('now')").bind(userId).run();
+  return false;
+ }
+ const command=commandOf(text);
+ if(command?.command==="cancel"){
+  await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();
+  await sendMessage(env,chatId,"تم إلغاء العملية.");
+  return true;
+ }
+ if(command)return false;
+ const id=Number(session.task_id);
+ if(session.action==="edit"){
+  if(session.step==="title"){
+   if(!text||text.length>160){await sendMessage(env,chatId,"العنوان مطلوب وبحد أقصى 160 حرفًا. أعد إرساله أو استخدم /cancel.");return true;}
+   await env.DB.prepare("UPDATE hs_legacy_task_sessions SET draft_title=?,step='due',expires_at=datetime('now','+30 minutes') WHERE user_id=?").bind(text,userId).run();
+   await sendMessage(env,chatId,"📅 أرسل الموعد الجديد بصيغة YYYY-MM-DD أو أرسل - لإزالة الموعد.");
+   return true;
+  }
+  if(session.step==="due"){
+   const due=text==="-"?"":normalizeDigits(text);
+   if(due&&!validTaskDue(due)){await sendMessage(env,chatId,"التاريخ غير صحيح. استخدم YYYY-MM-DD أو YYYY-MM-DD HH:MM أو -.");return true;}
+   await env.DB.prepare("UPDATE hs_legacy_task_sessions SET draft_due=?,step='priority',expires_at=datetime('now','+30 minutes') WHERE user_id=?").bind(due,userId).run();
+   await sendMessage(env,chatId,"⭐ أرسل الأهمية من 0 إلى 5. استخدم 0 إذا لم ترد تحديد أهمية.");
+   return true;
+  }
+  if(session.step==="priority"){
+   const normalized=normalizeDigits(text),priority=Number(normalized);
+   if(!/^[0-5]$/.test(normalized)){await sendMessage(env,chatId,"أرسل رقمًا من 0 إلى 5.");return true;}
+   const result=await env.DB.prepare("UPDATE hs_legacy_tasks SET title=?,due_text=?,priority=? WHERE id=? AND user_id=?").bind(session.draft_title,session.draft_due,priority,id,userId).run();
+   if(result.meta.changes){
+    await syncTaskCalendar(env,userId,id,session.draft_title,session.draft_due);
+    await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,userId).run();
+   }
+   await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();
+   await sendMessage(env,chatId,result.meta.changes?"✅ تم تحديث المهمة #"+id+".":"لم أعثر على المهمة ضمن مهامك.");
+   return true;
+  }
+ }
+ if(session.action==="postpone"&&session.step==="due"){
+  let due=normalizeDigits(text);
+  if(/^\d{1,4}$/.test(due)){
+   const days=Number(due);
+   if(days<1||days>3650){await sendMessage(env,chatId,"أرسل عدد أيام من 1 إلى 3650 أو تاريخًا بصيغة YYYY-MM-DD.");return true;}
+   const row=await env.DB.prepare("SELECT title,due_text FROM hs_legacy_tasks WHERE id=? AND user_id=?").bind(id,userId).first();
+   if(!row){await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();await sendMessage(env,chatId,"لم أعثر على المهمة.");return true;}
+   const base=new Date((row.due_text?row.due_text.slice(0,10):baghdadDateText())+"T12:00:00Z");
+   base.setUTCDate(base.getUTCDate()+days);
+   due=base.toISOString().slice(0,10)+(row.due_text.length>10?" "+row.due_text.slice(11,16):"");
+  }
+  if(!validTaskDue(due)){await sendMessage(env,chatId,"التاريخ غير صحيح. أرسل YYYY-MM-DD أو YYYY-MM-DD HH:MM أو عدد أيام من 1 إلى 3650.");return true;}
+  const row=await env.DB.prepare("SELECT title FROM hs_legacy_tasks WHERE id=? AND user_id=?").bind(id,userId).first();
+  const result=await env.DB.prepare("UPDATE hs_legacy_tasks SET due_text=? WHERE id=? AND user_id=?").bind(due,id,userId).run();
+  if(result.meta.changes){
+   await syncTaskCalendar(env,userId,id,row?.title||"",due);
+   await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,userId).run();
+  }
+  await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();
+  await sendMessage(env,chatId,result.meta.changes?"⏭️ تم تأجيل المهمة #"+id+" إلى "+due+".":"لم أعثر على المهمة ضمن مهامك.");
+  return true;
+ }
+ await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();
+ return false;
 }
 
 async function taskStats(env,chatId,userId){
@@ -493,6 +570,7 @@ async function handleMessage(env, message) {
   if(!await checkLegacyAccess(env,chatId,userId))return;
   if(await handleUaseUpload(env,message))return;
   if(await handlePdfUpload(env,message))return;
+  if(await handleLegacyTaskInteractionMessage(env,message))return;
 
   const parsed = commandOf(text);
   if(parsed){
@@ -735,7 +813,7 @@ async function handleMessage(env, message) {
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id || callback.message.chat.type !== "private") return;
   const data=callback.data||"";
-  if((data.startsWith("legacy_filter:")||data==="legacy_stats"||data.startsWith("legacy_reminders:")||data.startsWith("legacy_reminder_")||/^legacy_(toggle|delete):/.test(data)||data==="legacy_home_tasks")&&!await legacyFeatureEnabled(env.DB,"feature_tasks")){await answerCallback(env,callback.id,"مدير المهام متوقف.");await sendMessage(env,callback.message.chat.id,"مدير المهام متوقف مؤقتًا من الإدارة.");return;}
+  if((data.startsWith("legacy_filter:")||data==="legacy_stats"||data.startsWith("legacy_reminders:")||data.startsWith("legacy_reminder_")||data.startsWith("legacy_task_")||/^legacy_(toggle|delete):/.test(data)||data==="legacy_home_tasks")&&!await legacyFeatureEnabled(env.DB,"feature_tasks")){await answerCallback(env,callback.id,"مدير المهام متوقف.");await sendMessage(env,callback.message.chat.id,"مدير المهام متوقف مؤقتًا من الإدارة.");return;}
   if((data==="legacy_pdf_menu"||data==="legacy_pdf_docx")&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await answerCallback(env,callback.id,"أدوات PDF متوقفة.");await sendMessage(env,callback.message.chat.id,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return;}
   if(data.startsWith("uase_upload_")&&!await legacyFeatureEnabled(env.DB,"feature_uase")){await answerCallback(env,callback.id,"رفع UASE متوقف.");await sendMessage(env,callback.message.chat.id,"رفع الملفات إلى UASE متوقف مؤقتًا من الإدارة.");return;}
 
@@ -749,6 +827,10 @@ async function handleCallback(env, callback) {
   if(data==="legacy_home_tasks"){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id);return;}
   if(data==="legacy_help"){await answerCallback(env,callback.id);await sendHelp(env,callback.message.chat.id);return;}
 
+  const taskEdit=data.match(/^legacy_task_edit:(\d+)$/);
+  if(taskEdit){await answerCallback(env,callback.id);await startLegacyTaskInteraction(env,callback.message.chat.id,callback.from.id,Number(taskEdit[1]),"edit");return;}
+  const taskPostpone=data.match(/^legacy_task_postpone:(\d+)$/);
+  if(taskPostpone){await answerCallback(env,callback.id);await startLegacyTaskInteraction(env,callback.message.chat.id,callback.from.id,Number(taskPostpone[1]),"postpone");return;}
   const reminderMenu=data.match(/^legacy_reminders:(\d+)$/);
   if(reminderMenu){await answerCallback(env,callback.id);await showLegacyReminders(env,callback.message.chat.id,callback.from.id,Number(reminderMenu[1]));return;}
   const reminderAdd=data.match(/^legacy_reminder_add:(\d+)$/);
