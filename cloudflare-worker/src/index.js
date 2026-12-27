@@ -589,7 +589,7 @@ async function handlePdfUpload(env,message){
  if(!message.from?.id)return false;
  const uid=String(message.from.id),chatId=message.chat.id;
  const session=await env.DB.prepare("SELECT operation,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
- if(session&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
+ if(session&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
  if(!session)return false;
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة التحويل. أرسل /docxpdf للبدء مجددًا.");return true;}
  if(session.operation.startsWith("pdf_")){
