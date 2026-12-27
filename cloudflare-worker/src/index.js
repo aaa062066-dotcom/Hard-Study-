@@ -111,14 +111,14 @@ function parseLegacyTaskInput(raw){
  let due="",span=null,parsed=null;
  const monthNames=Object.keys(LEGACY_MONTHS).sort((x,y)=>y.length-x.length).map(x=>x.replace(/[.*+?^$(){}|[\]\\]/g,"\\$&"));
  const alt=monthNames.join("|");
- let m=value.match(new RegExp("(?<![\\\\p{L}\\\\p{N}_])(?:(\\\\d{1,2})\\\\s*(?:من\\\\s+)?("+alt+")|("+alt+")\\\\s*(\\\\d{1,2})?)(?:\\\\s+(\\\\d{4}))?(?![\\\\p{L}\\\\p{N}_])","iu"));
+ let m=value.match(new RegExp("(?<![\\p{L}\\p{N}_])(?:(\\d{1,2})\\s*(?:من\\s+)?("+alt+")|("+alt+")\\s*(\\d{1,2})?)(?:\\s+(\\d{4}))?(?![\\p{L}\\p{N}_])","iu"));
  if(m){
   const day=Number(m[1]||m[4]||1),name=m[2]||m[3],month=LEGACY_MONTHS[name.toLowerCase()];
   parsed=nextLegacyDate(day,month,m[5]);span=[m.index,m.index+m[0].length];
  }else{
   let ord=value;
   const words={"الأول":"1","الاول":"1","الواحد":"1","واحد":"1","الثاني":"2","الثانية":"2","الثالث":"3","الثالثة":"3","الرابع":"4","الخامس":"5"};
-  for(const [word,digit] of Object.entries(words))ord=ord.replace(new RegExp("((?:اليوم|يوم|الشهر|شهر)\\\\s*(?:رقم\\\\s*)?)"+word+"(?=\\\\s|$)","g"),"$1"+digit);
+  for(const [word,digit] of Object.entries(words))ord=ord.replace(new RegExp("((?:اليوم|يوم|الشهر|شهر)\\s*(?:رقم\\s*)?)"+word+"(?=\\s|$)","g"),"$1"+digit);
   const verbal=ord.match(/(?:(?:اليوم|يوم)\s*(?:رقم\s*)?(\d{1,2})\s*(?:الشهر|شهر)\s*(?:رقم\s*)?(\d{1,2})|(?:الشهر|شهر)\s*(?:رقم\s*)?(\d{1,2}))(?:\s*(?:لسنة|سنة)\s*(\d{4}))?/);
   const numeric=value.match(/(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)|(?<!\d)(\d{1,2})[-/](\d{1,2})(?:[-/](\d{4}))?(?!\d)/);
   if(verbal){
@@ -138,7 +138,7 @@ function parseLegacyTaskInput(raw){
  const timeMatch=parsed?value.match(/(?:الساعة\s*)?([01]?\d|2[0-3]):([0-5]\d)/):null;
  if(timeMatch){due=parsed+" "+String(timeMatch[1]).padStart(2,"0")+":"+timeMatch[2];value=value.replace(timeMatch[0]," ");}
  else if(parsed)due=parsed;
- let priorityMatch=value.match(/(?:الأهمية|اهمية|priority)\s*[:=]?\s*([1-5])|⭐{1,5}/i);
+ let priorityMatch=value.match(/(?:الأهمية|أهمية|اهمية|priority)\s*[:=]?\s*([1-5])|⭐{1,5}/i);
  if(!priorityMatch&&parsed)priorityMatch=value.match(/(?:[/|،,;]\s*|\s+)([1-5])\s*$/);
  let priority=0;
  if(priorityMatch){const token=priorityMatch[0];priority=token.includes("⭐")?token.length:Number((token.match(/[1-5]/)||["0"])[0]);value=value.slice(0,priorityMatch.index)+" "+value.slice(priorityMatch.index+token.length);}
