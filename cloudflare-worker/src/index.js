@@ -63,6 +63,10 @@ async function logLegacyError(db,source,error){
 async function logLegacyAudit(db,actorId,action,details=""){
  await db.prepare("INSERT INTO hs_legacy_audit(actor_id,action,details,created_at) VALUES(?,?,?,datetime('now'))").bind(String(actorId),action,String(details).slice(0,1000)).run();
 }
+async function legacyFeatureEnabled(db,key){
+ const row=await db.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key=?").bind(key).first();
+ return row?.setting_value!=="0";
+}
 async function checkLegacyAccess(env,chatId,userId){
  const admin=await isLegacyAdmin(env.DB,userId);
  if(admin)return true;
@@ -465,6 +469,11 @@ async function handleMessage(env, message) {
   if(await handlePdfUpload(env,message))return;
 
   const parsed = commandOf(text);
+  if(parsed){
+   const taskCommands=new Set(["add","tasks","legacy_tasks","filter","search","stats","edit","postpone","done","delete","remind","reminders"]);
+   if(taskCommands.has(parsed.command)&&!await legacyFeatureEnabled(env.DB,"feature_tasks")){await sendMessage(env,chatId,"مدير المهام متوقف مؤقتًا من الإدارة.");return;}
+   if(["pdf","docxpdf"].includes(parsed.command)&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return;}
+  }
   if (!parsed) {
     await sendMessage(env, chatId, "وصلتني رسالتك. استخدم /help لمعرفة الأوامر المتاحة حالياً.");
     return;
@@ -473,7 +482,7 @@ async function handleMessage(env, message) {
   switch (parsed.command) {
     case "start":
     case "menu":
-      if(parsed.argument.startsWith("uaseupload_")){await startUaseUpload(env,chatId,userId,parsed.argument.slice("uaseupload_".length));break;}
+      if(parsed.argument.startsWith("uaseupload_")){if(!await legacyFeatureEnabled(env.DB,"feature_uase")){await sendMessage(env,chatId,"رفع الملفات إلى UASE متوقف مؤقتًا من الإدارة.");break;}await startUaseUpload(env,chatId,userId,parsed.argument.slice("uaseupload_".length));break;}
       await sendMessage(env,chatId,"هلا بيك في بوت مُساعد المهندس",homeKeyboard());
       break;
     case "help":
@@ -679,6 +688,9 @@ async function handleMessage(env, message) {
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
   const data=callback.data||"";
+  if((data.startsWith("legacy_filter:")||data==="legacy_stats"||data.startsWith("legacy_reminders:")||data.startsWith("legacy_reminder_")||/^legacy_(toggle|delete):/.test(data)||data==="legacy_home_tasks")&&!await legacyFeatureEnabled(env.DB,"feature_tasks")){await answerCallback(env,callback.id,"مدير المهام متوقف.");await sendMessage(env,callback.message.chat.id,"مدير المهام متوقف مؤقتًا من الإدارة.");return;}
+  if((data==="legacy_pdf_menu"||data==="legacy_pdf_docx")&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await answerCallback(env,callback.id,"أدوات PDF متوقفة.");await sendMessage(env,callback.message.chat.id,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return;}
+
   if(data==="uase_upload_finish"){await answerCallback(env,callback.id);try{await finishUaseUpload(env,callback.message.chat.id,callback.from.id);}catch(error){await logLegacyError(env.DB,"uase_upload_finish",error);await sendMessage(env,callback.message.chat.id,"تعذر إنهاء الجلسة: "+String(error.message||error).slice(0,400));}return;}
   if(data==="uase_upload_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"أُلغيت جلسة الرفع.");await sendMessage(env,callback.message.chat.id,"تم إلغاء جلسة الرفع.",homeKeyboard());return;}
 
