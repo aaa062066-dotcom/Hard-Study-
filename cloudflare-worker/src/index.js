@@ -1086,6 +1086,7 @@ async function handleMessage(env, message) {
   if(await finishPdfBatch(env,message))return;
   if(await handlePdfOptionTextSession(env,message))return;
   if(await handleTextDocumentSession(env,message))return;
+  if(await handleLegacyAdminInputMessage(env,message))return;
   if(await handleLegacyTaskInteractionMessage(env,message))return;
 
   const parsed = commandOf(text);
@@ -1110,7 +1111,7 @@ async function handleMessage(env, message) {
       break;
     case "admin": {
       if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
-      await sendMessage(env,chatId,"🛡 لوحة إدارة Hard Study\n\n/status حالة النظام\n/users آخر المستخدمين\n/admins قائمة المشرفين\n/settings عرض الإعدادات\n/setting المفتاح | القيمة تعديل إعداد مسموح\n/maintenance on أو off\n/block USER_ID تقييد مستخدم\n/unblock USER_ID رفع التقييد\n/addadmin USER_ID إضافة مشرف\n/removeadmin USER_ID حذف مشرف\n/audit سجل التغييرات\n/errors سجل الأخطاء");
+      await showLegacyAdminPanel(env,chatId);
       break;
     }
     case "status": {
@@ -1141,7 +1142,7 @@ async function handleMessage(env, message) {
     case "setting": {
       if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
       const p=parsed.argument.split("|").map(x=>x.trim()),key=p[0],value=p.slice(1).join(" | ");
-      const allowed=new Set(["welcome_text","maintenance_message","feature_tasks","feature_calculator","feature_pdf","feature_uase","label_tasks","label_calculator","label_pdf","label_uase","timezone","default_reminder_hour"]);
+      const allowed=new Set(["welcome_text","maintenance_message","feature_tasks","feature_calculator","feature_pdf","feature_uase","label_tasks","label_calculator","label_pdf","label_uase","timezone","default_reminder_hour","max_pdf_mb","ilovepdf_url"]);
       if(!allowed.has(key)||!value||value.length>1000||(/^feature_/.test(key)&&!["0","1"].includes(value))||(key==="default_reminder_hour"&&(!/^\\d{1,2}$/.test(value)||Number(value)>23))||(key==="timezone"&&!(()=>{try{new Intl.DateTimeFormat("en-US",{timeZone:value}).format(new Date());return true;}catch{return false;}})())){await sendMessage(env,chatId,"مفتاح غير مسموح أو قيمة غير صحيحة. راجع /admin.");break;}
       await env.DB.prepare("INSERT INTO hs_legacy_settings(setting_key,setting_value,updated_by,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=datetime('now')").bind(key,value,String(userId)).run();
       await logLegacyAudit(env.DB,userId,"setting:"+key,value);await sendMessage(env,chatId,"✅ تم تحديث الإعداد "+key+".");break;
@@ -1484,6 +1485,7 @@ async function handleCallback(env, callback) {
   if(data.startsWith("uase_upload_")&&!await legacyFeatureEnabled(env.DB,"feature_uase")){await answerCallback(env,callback.id,"رفع UASE متوقف.");await sendMessage(env,callback.message.chat.id,"رفع الملفات إلى UASE متوقف مؤقتًا من الإدارة.");return;}
 
   if(!await checkLegacyAccess(env,callback.message.chat.id,callback.from.id)){await answerCallback(env,callback.id,"غير مسموح.");return;}
+  if(data.startsWith("legacy_admin_")){await handleLegacyAdminCallback(env,callback);return;}
   if(data==="uase_upload_finish"){await answerCallback(env,callback.id);try{await finishUaseUpload(env,callback.message.chat.id,callback.from.id);}catch(error){await logLegacyError(env.DB,"uase_upload_finish",error);await sendMessage(env,callback.message.chat.id,"تعذر إنهاء الجلسة: "+String(error.message||error).slice(0,400));}return;}
   if(data==="uase_upload_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"أُلغيت جلسة الرفع.");await sendMessage(env,callback.message.chat.id,"تم إلغاء جلسة الرفع.",await homeKeyboard(env));return;}
   if(data==="legacy_home"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"هلا بيك في بوت مُساعد المهندس",await homeKeyboard(env));return;}
