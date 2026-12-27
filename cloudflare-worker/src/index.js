@@ -1151,7 +1151,7 @@ async function handleMessage(env, message) {
       if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
       const p=parsed.argument.split("|").map(x=>x.trim()),key=p[0];let value=p.slice(1).join(" | ");
       const allowed=new Set(["welcome_text","maintenance_message","feature_tasks","feature_calculator","feature_pdf","feature_uase","label_tasks","label_calculator","label_pdf","label_uase","timezone","default_reminder_hour","max_pdf_mb","ilovepdf_url"]);
-      if(key==="default_reminder_hour"||key==="max_pdf_mb")value=normalizeDigits(value);if(!allowed.has(key)||!value||value.length>1000||(/^feature_/.test(key)&&!["0","1"].includes(value))||(key==="default_reminder_hour"&&(!/^\\d{1,2}$/.test(value)||Number(value)>23))||(key==="max_pdf_mb"&&(!/^\\d{1,2}$/.test(value)||Number(value)<1||Number(value)>19))||(key==="timezone"&&!(()=>{try{new Intl.DateTimeFormat("en-US",{timeZone:value}).format(new Date());return true;}catch{return false;}})())||(key==="ilovepdf_url"&&!(()=>{try{const url=new URL(value);return url.protocol==="https:"&&url.hostname.endsWith("ilovepdf.com");}catch{return false;}})())){await sendMessage(env,chatId,"مفتاح غير مسموح أو قيمة غير صحيحة. راجع /admin.");break;}
+      if(key==="default_reminder_hour"||key==="max_pdf_mb"||key.startsWith("feature_"))value=normalizeDigits(value);if(!allowed.has(key)||!value||value.length>1000||(/^feature_/.test(key)&&!["0","1"].includes(value))||(key==="default_reminder_hour"&&(!/^\\d{1,2}$/.test(value)||Number(value)>23))||(key==="max_pdf_mb"&&(!/^\\d{1,2}$/.test(value)||Number(value)<1||Number(value)>19))||(key==="timezone"&&!(()=>{try{new Intl.DateTimeFormat("en-US",{timeZone:value}).format(new Date());return true;}catch{return false;}})())||(key==="ilovepdf_url"&&!(()=>{try{const url=new URL(value);return url.protocol==="https:"&&url.hostname.endsWith("ilovepdf.com");}catch{return false;}})())){await sendMessage(env,chatId,"مفتاح غير مسموح أو قيمة غير صحيحة. راجع /admin.");break;}
       await env.DB.prepare("INSERT INTO hs_legacy_settings(setting_key,setting_value,updated_by,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=datetime('now')").bind(key,value,String(userId)).run();
       await logLegacyAudit(env.DB,userId,"setting:"+key,value);await sendMessage(env,chatId,"✅ تم تحديث الإعداد "+key+".");break;
     }
@@ -1460,7 +1460,7 @@ async function handleLegacyAdminInputMessage(env,message){
  if(Number(session.expired)||!await isLegacyAdmin(env.DB,uid)){await env.DB.prepare("DELETE FROM hs_legacy_admin_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت جلسة الإدارة أو لم تعد تملك صلاحيتها.");return true;}
  if(text==="/cancel"){await env.DB.prepare("DELETE FROM hs_legacy_admin_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء العملية الإدارية.");return true;}
  if(!text||text.length>1000){await sendMessage(env,chatId,"القيمة فارغة أو طويلة جدًا. أرسل قيمة صحيحة أو /cancel.");return true;}
- let action=session.action,target=text;
+ let action=session.action,target=normalizeDigits(text);
  if(action==="setting"){
   const key=session.target_key,allowed=new Set(["welcome_text","maintenance_message","feature_tasks","feature_calculator","feature_uase","feature_pdf","label_tasks","label_calculator","label_uase","label_pdf","timezone","default_reminder_hour","max_pdf_mb","ilovepdf_url"]);
   let value=text;
