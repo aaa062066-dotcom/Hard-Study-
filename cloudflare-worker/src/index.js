@@ -581,7 +581,7 @@ async function handlePdfUpload(env,message){
    const output=await runILoveApiFile(env,details.tool,file.file_name,bytes,details.options);
    if(output.byteLength>45*1024*1024)throw new Error("حجم الملف الناتج يتجاوز حد الإرسال 45 MB.");
    const view=new Uint8Array(output),isPdf=view.length>=5&&[37,80,68,70,45].every((x,i)=>view[i]===x),isZip=view.length>=4&&view[0]===80&&view[1]===75;
-   const extension=isPdf?"pdf":isZip?"zip":"txt",mime=isPdf?"application/pdf":isZip?"application/zip":"text/plain";
+   const extension=isPdf?"pdf":isZip?"zip":operation==="markdown"?"md":"txt",mime=isPdf?"application/pdf":isZip?"application/zip":operation==="markdown"?"text/markdown":"text/plain";
    const base=file.file_name.replace(/\.pdf$/i,"");
    const form=new FormData();form.append("chat_id",String(chatId));form.append("document",new Blob([output],{type:mime}),base+"_"+operation+"."+extension);form.append("caption","✅ اكتملت العملية: "+details.label);
    const sent=await fetch(TELEGRAM_API+"/bot"+env.TELEGRAM_BOT_TOKEN+"/sendDocument",{method:"POST",body:form});
