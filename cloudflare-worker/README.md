@@ -19,9 +19,9 @@ The Worker currently contains preview ports for:
 - User profiles, notes, calendar events, basic administration, feature toggles, blocked users, audit/error logs.
 - Calculator Mini App launch.
 - UASE upload sessions and Telegram file forwarding to the UASE bridge.
-- DOCX-to-PDF, PDF compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, and PDF-to-Markdown conversion through iLoveAPI; PDF-to-Word remains an external iLovePDF handoff.
+- DOCX-to-PDF, PDF compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, PDF-to-Markdown, multi-PDF merge, and multi-image-to-PDF through iLoveAPI; PDF-to-Word remains an external iLovePDF handoff.
 
-This is not yet full feature parity. The task UI still lacks the old native Rich Message table and guided edit/postpone flows. PDF/OCR operations beyond the current DOCX-to-PDF path still require compatible processing services. Live end-to-end acceptance tests have not been completed.
+This is not yet full feature parity. The task UI still lacks the old native Rich Message table. Remaining PDF tools include text-to-PDF/Word, DOCX-to-text, page rotation/reordering/deletion, and configurable watermark/header/footer operations. Live end-to-end acceptance tests have not been completed.
 
 ## Preview D1 migrations
 
@@ -31,7 +31,7 @@ From this directory, run only:
 npm run d1:migrate:preview
 ```
 
-This uses `wrangler.preview.toml` and targets `hard-study-preview-db`. It applies migrations 0001 through 0006, including short-lived upload/PDF session tables and the reminder idempotency index.
+This uses `wrangler.preview.toml` and targets `hard-study-preview-db`. It applies migrations 0001 through 0008, including short-lived upload/PDF/task session tables, the reminder idempotency index, and batch PDF file-list storage.
 
 The production command is separate and must not be used during preview:
 
@@ -44,7 +44,7 @@ npm run d1:migrate:production
 Use a dedicated Telegram test bot, never the live FadeHost bot token. Configure secrets in the Preview environment only:
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_WEBHOOK_SECRET`
-- `ILOVEAPI_SECRET_KEY` for DOCX-to-PDF testing
+- `ILOVEAPI_SECRET_KEY` for all iLoveAPI PDF tools
 - `UASE_BRIDGE_SECRET` only when a staging UASE backend is approved
 - `UASE_UPLOAD_API_URL` only if a staging endpoint is available
 
@@ -58,7 +58,7 @@ Detailed steps and the preview deployment command are in [PREVIEW_SETUP.md](PREV
 npm test
 ```
 
-The Node test suite covers task parsing, dates, filters, reminder offsets, guided-task helper behavior, default reminder hour, midnight rollover, and timezone formatting. GitHub Actions also validates JavaScript syntax, applies every migration to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run without deploying.
+The Node test suite covers task parsing, dates, filters, reminder offsets, PDF tool mapping, default reminder hour, midnight rollover, and timezone formatting. GitHub Actions also validates JavaScript syntax, applies every migration to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run without deploying.
 
 ## Current deployment decision
 
