@@ -927,8 +927,8 @@ async function handleMessage(env, message) {
       try { task=parseLegacyTaskInput(parsed.argument); }
       catch(error) { await sendMessage(env,chatId,error.message || "صيغة المهمة غير واضحة."); break; }
       const ins=await env.DB.prepare("INSERT INTO hs_legacy_tasks (user_id,title,due_text,priority,is_done,created_at) VALUES (?,?,?,?,0,datetime('now'))").bind(String(userId),task.title,task.due,task.priority).run();
-      if(task.due) await env.DB.prepare("INSERT INTO hs_legacy_calendar (user_id,task_id,title,event_date,created_at) VALUES (?,?,?,?,datetime('now'))").bind(String(userId),ins.meta.last_row_id,task.title,task.due).run();
-      await sendMessage(env,chatId,"✅ أُضيفت المهمة. رقمها: #"+ins.meta.last_row_id+"\nاستخدم /tasks لعرض القائمة.");break;
+      if(task.due) await syncTaskCalendar(env,userId,ins.meta.last_row_id,task.title,task.due);
+      await listLegacyTasks(env,chatId,userId,"all","", "✅ أُضيفت المهمة الجديدة #"+ins.meta.last_row_id+".");break;
     }
     case "tasks": await listLegacyTasks(env,chatId,userId); break;
     case "legacy_tasks":
