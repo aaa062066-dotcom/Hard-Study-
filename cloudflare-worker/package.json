@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "preview": "wrangler preview",
     "deploy": "wrangler deploy",
     "d1:create": "wrangler d1 create hard-study-db",
     "d1:migrate:local": "wrangler d1 migrations apply hard-study-db --local",
     "d1:migrate:remote": "wrangler d1 migrations apply hard-study-db --remote"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.135.0"
   }
 }
