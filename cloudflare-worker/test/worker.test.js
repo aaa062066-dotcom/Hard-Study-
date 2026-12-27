@@ -90,6 +90,9 @@ test("maps supported PDF actions to documented iLoveAPI tools", () => {
   assert.equal(pdfOperationDetails("imagespdf").options.merge_after, true);
   assert.equal(pdfOperationDetails("rotate").tool, "rotate");
   assert.equal(pdfOperationDetails("watermark").tool, "watermark");
+  assert.equal(pdfOperationDetails("header").tool, "watermark");
+  assert.equal(pdfOperationDetails("header").options.vertical_position, "top");
+  assert.equal(pdfOperationDetails("footer").options.vertical_position, "bottom");
   assert.equal(pdfOperationDetails("watermark").options.layer, "below");
   assert.equal(pdfOperationDetails("remove").tool, "split");
   assert.equal(pdfOperationDetails("remove").options.split_mode, "remove_pages");
