@@ -705,7 +705,7 @@ function pdfKeyboard(){
  return {inline_keyboard:[
   [{text:"📘 Word إلى PDF",callback_data:"legacy_pdf_docx"},{text:"📝 نص إلى Word",callback_data:"legacy_pdf_text_docx"}],
   [{text:"📄 نص إلى PDF",callback_data:"legacy_pdf_text_pdf"}],
-  [{text:"📕 PDF إلى Word (الموقع)",url:"https://www.ilovepdf.com/ar/pdf_to_word"}],
+  [{text:"📕 PDF إلى Word (الموقع)",url:"https://www.ilovepdf.com/ar/pdf_to_word"},{text:"📄 Word إلى نص",callback_data:"legacy_pdf_docx_text"}],
   [{text:"🗜️ ضغط PDF",callback_data:"legacy_pdf_op_compress"},{text:"🔍 OCR للـ PDF",callback_data:"legacy_pdf_op_ocr"}],
   [{text:"🖼️ PDF إلى صور",callback_data:"legacy_pdf_op_images"},{text:"📄 PDF إلى نص",callback_data:"legacy_pdf_op_text"}],
   [{text:"🖼️ صور متعددة إلى PDF",callback_data:"legacy_pdf_op_imagespdf"},{text:"📚 دمج ملفات PDF",callback_data:"legacy_pdf_op_merge"}],
@@ -763,6 +763,12 @@ async function startTextDocument(env,chatId,userId,operation){
 }
 async function startTextDocx(env,chatId,userId){return startTextDocument(env,chatId,userId,"text_docx");}
 async function startTextPdf(env,chatId,userId){return startTextDocument(env,chatId,userId,"text_pdf");}
+async function startDocxText(env,chatId,userId){
+ await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
+ await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(String(userId)).run();
+ await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at,files_json) VALUES(?,'docx_text',datetime('now'),datetime('now','+10 minutes'),'{}') ON CONFLICT(user_id) DO UPDATE SET operation='docx_text',created_at=datetime('now'),expires_at=datetime('now','+10 minutes'),files_json='{}'").bind(String(userId)).run();
+ await sendMessage(env,chatId,"📄 أرسل ملف Word بصيغة DOCX لاستخراج النص منه. الجلسة صالحة 10 دقائق.");
+}
 async function startDocxPdf(env,chatId,userId){
  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
  await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(String(userId)).run();
