@@ -521,7 +521,7 @@ function pdfOperationDetails(operation){
   ocr:{tool:"pdfocr",label:"OCR وتحويل PDF ممسوح إلى قابل للبحث",extension:"pdf",mime:"application/pdf",options:{}},
   images:{tool:"pdfjpg",label:"تحويل صفحات PDF إلى صور JPG",extension:"zip",mime:"application/zip",options:{pdfjpg_mode:"pages"}},
   text:{tool:"extract",label:"استخراج النص من PDF",extension:"txt",mime:"text/plain",options:{}},
-  split:{tool:"split",label:"تقسيم PDF إلى صفحات منفصلة",extension:"zip",mime:"application/zip",options:{}},
+  split:{tool:"split",label:"تقسيم PDF إلى صفحات منفصلة",extension:"zip",mime:"application/zip",options:{fixed_range:1}},
   repair:{tool:"repair",label:"إصلاح ملف PDF",extension:"pdf",mime:"application/pdf",options:{}},
   pdfa:{tool:"pdfa",label:"تحويل PDF إلى PDF/A",extension:"pdf",mime:"application/pdf",options:{}}
  };
