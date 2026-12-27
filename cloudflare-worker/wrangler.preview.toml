@@ -10,3 +10,6 @@ binding = "DB"
 database_name = "hard-study-preview-db"
 database_id = "52293e9b-eaf7-4059-ba81-b75a81b01e91"
 migrations_dir = "migrations"
+
+[triggers]
+crons = ["* * * * *"]
