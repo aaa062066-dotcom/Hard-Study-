@@ -362,11 +362,11 @@ async function finishUaseUpload(env,chatId,userId){
 }
 async function handleUaseUpload(env,message){
  const userId=message.from?.id,chatId=message.chat?.id;if(!userId||!chatId)return false;
- const session=await env.DB.prepare("SELECT token,file_count,expires_at FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).first();
+ const session=await env.DB.prepare("SELECT token,file_count,expires_at,(expires_at<=datetime('now')) expired FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).first();
  if(!session)return false;
  const media=message.document||message.video||message.animation||(message.photo?.length?message.photo[message.photo.length-1]:null);
  if(!media)return false;
- if(session.expires_at<=baghdadWallNow()){
+ if(Number(session.expired)){
   await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
   await sendMessage(env,chatId,"انتهت صلاحية جلسة الرفع. ابدأ جلسة جديدة من منصة UASE.");return true;
  }
