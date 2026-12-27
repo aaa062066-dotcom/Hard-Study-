@@ -355,6 +355,7 @@ function uaseUploadKeyboard(count){
 }
 async function startUaseUpload(env,chatId,userId,token){
  if(!/^[A-Za-z0-9_-]{20,100}$/.test(token)){await sendMessage(env,chatId,"رابط جلسة الرفع غير صالح. ارجع إلى منصة UASE واضغط «إضافة من تيليجرام» مجددًا.");return;}
+ await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(String(userId)).run();
  await env.DB.prepare("INSERT INTO hs_legacy_upload_sessions(user_id,token,file_count,created_at,expires_at) VALUES(?,?,0,datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET token=excluded.token,file_count=0,created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId),token).run();
  await sendMessage(env,chatId,"📎 بدأت جلسة إضافة الملفات إلى منصة UASE.\n\nأرسل المستندات أو الصور أو الفيديوهات واحدًا تلو الآخر. بعد الانتهاء اضغط «إنهاء الإضافة».\nصلاحية الجلسة 10 دقائق.",uaseUploadKeyboard(0));
 }
@@ -413,6 +414,7 @@ function pdfKeyboard(){
  ]};
 }
 async function startDocxPdf(env,chatId,userId){
+ await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
  await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at) VALUES(?,'docx_pdf',datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET operation='docx_pdf',created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId)).run();
  await sendMessage(env,chatId,"📘 أرسل ملف Word بصيغة DOCX خلال 10 دقائق لتحويله إلى PDF.\nتعتمد جودة التحويل على خدمة iLoveAPI.",{inline_keyboard:[[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
 }
@@ -420,6 +422,7 @@ async function handlePdfUpload(env,message){
  if(!message.document||!message.from?.id)return false;
  const uid=String(message.from.id),chatId=message.chat.id;
  const session=await env.DB.prepare("SELECT operation,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
+ if(session&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
  if(!session)return false;
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة التحويل. أرسل /docxpdf للبدء مجددًا.");return true;}
  if(session.operation!=="docx_pdf")return false;
@@ -545,6 +548,7 @@ async function handleMessage(env, message) {
       if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
       const target=parsed.argument.trim();
       if(!/^\d{3,20}$/.test(target)||target===LEGACY_OWNER_ID){await sendMessage(env,chatId,"معرّف المستخدم غير صالح أو لا يمكن تقييده.");break;}
+      if(parsed.command==="block"&&await isLegacyAdmin(env.DB,target)){await sendMessage(env,chatId,"لا يمكن تقييد حساب مشرف.");break;}
       const blocked=parsed.command==="block"?1:0;
       await env.DB.prepare("INSERT INTO hs_legacy_users(user_id,is_blocked,first_seen,last_seen) VALUES(?,?,datetime('now'),datetime('now')) ON CONFLICT(user_id) DO UPDATE SET is_blocked=excluded.is_blocked").bind(target,blocked).run();
       await logLegacyAudit(env.DB,userId,parsed.command,target);await sendMessage(env,chatId,blocked?"🚫 تم تقييد المستخدم.":"✅ تم رفع التقييد.");break;
