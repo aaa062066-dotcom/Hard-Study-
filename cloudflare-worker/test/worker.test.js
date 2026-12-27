@@ -10,6 +10,7 @@ import {
   reminderWallTime,
   pdfOperationDetails,
   runILoveApiFiles,
+  buildTaskRichMessage,
 } from "../src/index.js";
 
 test("normalizes Arabic and Persian digits", () => {
@@ -130,4 +131,36 @@ test("uploads every batch file and processes them in order with iLoveAPI", async
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("builds a native RTL Rich Message table with row action buttons", () => {
+  const rich = buildTaskRichMessage(
+    [
+      { id: 7, title: "مراجعة السيطرة", due_text: "2027-01-07 09:00", priority: 5, is_done: 0 },
+      { id: 8, title: "قراءة المحاضرة", due_text: "", priority: 0, is_done: 1 },
+    ],
+    { filterLabel: "الكل", total: 2, pending: 1, today: "2027-01-01" },
+  );
+  assert.equal(rich.is_rtl, true);
+  const table = rich.blocks.find((block) => block.type === "table");
+  assert.equal(table.is_bordered, true);
+  assert.equal(table.is_striped, true);
+  assert.equal(table.is_compact, true);
+  assert.equal(table.cells.length, 3);
+  assert.equal(table.cells[0][0].is_header, true);
+  const actions = table.cells[1][3].text;
+  assert.deepEqual(actions.map((item) => item.button.callback_data), [
+    "legacy_toggle:7",
+    "legacy_task_edit:7",
+    "legacy_task_postpone:7",
+    "legacy_reminders:7",
+    "legacy_delete:7",
+  ]);
+});
+
+test("renders an empty rich task table with a four-column message", () => {
+  const rich = buildTaskRichMessage([], { filterLabel: "المتأخرة", total: 0, pending: 0 });
+  const table = rich.blocks.find((block) => block.type === "table");
+  assert.equal(table.cells.length, 2);
+  assert.equal(table.cells[1][0].colspan, 4);
 });
