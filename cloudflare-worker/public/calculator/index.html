@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#adadad">
+<title>Casio fx-991ES PLUS | مساعد المهندس</title>
+
+<style>
+:root{color-scheme:light;--case:#f5f5f3;--edge:#17234b;--ink:#17191e;--blue:#172d75;--key:#fbfbfa;--shadow:#aeb3bb;--orange:#d85b22}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:linear-gradient(145deg,#e8edf3,#cbd2dc);font-family:Arial,system-ui,sans-serif;color:var(--ink);padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom);display:flex;justify-content:center;align-items:flex-start}
+.app{width:min(100%,440px);padding:14px 0 20px}
+.calculator{position:relative;background:linear-gradient(110deg,#18234c 0 3%,#f7f7f5 4% 96%,#17234b 97%);border:2px solid #17234b;border-radius:36px 36px 44px 44px;padding:18px 17px 22px;box-shadow:0 16px 35px #18233b40,inset 0 0 0 2px #fff9}
+.brandline{display:flex;justify-content:space-between;align-items:flex-start;padding:0 8px 10px;color:#17191e}
+.brand{font-size:20px;font-weight:900;letter-spacing:1px}.model{font-size:10px;font-style:italic;font-weight:700;color:#3d4655;margin-top:3px}.model b{display:block;color:#49736f;font-size:9px;letter-spacing:.4px}
+.solar{height:37px;width:39%;border:3px solid #b6b9bd;border-radius:5px;background:repeating-linear-gradient(90deg,#37343b 0 24%,#6a6267 25% 26%,#37343b 27% 49%);box-shadow:inset 0 1px 5px #0008}
+.screen{height:118px;background:#d8e1d0;border:5px solid #929b91;border-radius:9px;box-shadow:inset 0 0 9px #5b655a88,0 2px 4px #0002;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;color:#263d73;font-family:"Courier New",monospace;overflow:hidden}
+.screenmeta{display:flex;justify-content:space-between;font-size:10px;font-weight:bold;min-height:13px}
+.expression{font-size:clamp(18px,5vw,23px);direction:ltr;text-align:left;white-space:nowrap;overflow-x:auto;min-height:29px;scrollbar-width:none;position:relative}.caret{display:inline-block;color:#111;font-weight:900;animation:caretBlink 1s steps(2,start) infinite}@keyframes caretBlink{to{visibility:hidden}}
+.result{font-size:clamp(21px,6vw,28px);direction:ltr;text-align:right;white-space:nowrap;overflow-x:auto;min-height:31px;font-weight:bold;scrollbar-width:none}
+#historyToggle{border:1px solid #7f897d;border-radius:5px;background:#c4d0bd;color:#263d30;font-size:9px;font-weight:900;padding:2px 7px;min-height:19px}
+.history-panel{margin:8px 0 4px;padding:9px;background:#dedede;border:1px solid #777;border-radius:10px;max-height:190px;overflow:auto;color:#222}
+.history-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:7px}
+.history-head button{border:0;border-radius:6px;padding:5px 8px;background:#555;color:#fff;font-size:10px}
+.history-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;border-top:1px solid #aaa;background:transparent;padding:8px 3px;color:#222;text-align:left;direction:ltr;font-family:monospace}
+.history-item span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.history-item strong{white-space:nowrap;color:#1e376c}
+.toprow{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0 7px;align-items:center}
+.topkey{height:39px;border:1px solid #aeb2b8;border-radius:45% 45% 40% 40%;background:linear-gradient(#fff,#d9dce1);box-shadow:0 3px 0 #a7aab0;color:#1a2140;font-weight:bold;font-size:12px;position:relative}
+.topkey small{position:absolute;top:-13px;left:50%;transform:translateX(-50%);font-size:8px;color:#4e4a3e;white-space:nowrap}
+.navrow{display:grid;grid-template-columns:1fr 1.15fr 1fr;align-items:center;gap:8px;margin:2px 0 8px}
+.roundkey{height:47px;border-radius:50%;background:linear-gradient(#8790b6,#525d91);border:2px solid #555d82;color:white;font-size:10px;font-weight:bold;box-shadow:0 3px 0 #aeb1ba}
+.navpad{height:73px;width:73px;justify-self:center;border-radius:50%;background:radial-gradient(circle,#7e88b0,#59638e);border:3px solid #424d78;box-shadow:0 3px 0 #aeb1ba;display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr 1fr;gap:1px;padding:5px}
+.navpad button{border:0;background:transparent;color:#f5f5fa;font-size:13px;font-weight:bold;padding:0}
+.navpad .center{font-size:8px;color:#d9dced}
+.function-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:7px 0}
+.keywrap{min-width:0;position:relative;padding-top:10px}
+.shiftlabel{position:absolute;top:0;left:3px;right:3px;text-align:center;font-size:8px;line-height:10px;color:#5d573e;white-space:nowrap;overflow:hidden}
+.key{width:100%;height:39px;border:1px solid #aeb2b8;border-radius:17px;background:linear-gradient(180deg,#fff 0%,#f7f7f5 52%,#d9dce0 100%);box-shadow:0 3px 0 #a9adb3;color:#10131a;font-size:clamp(11px,3vw,14px);font-weight:700;padding:0 2px;touch-action:manipulation}
+.key:active,.topkey:active{transform:translateY(2px);box-shadow:0 1px 0 #9da2aa}
+.key.fn{font-size:12px}.key.orange{background:linear-gradient(#f78a43,#c94e1c);color:#fff;border-color:#a64b25}.key.dark{background:linear-gradient(#3b3d43,#191b20);color:#fff;border-color:#15171b}.key.op{font-size:19px}.key.equal{font-size:21px}
+.keypad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:7px}
+.numeric .keywrap{padding-top:9px}
+.numeric .key{height:48px;border-radius:15px;font-size:21px}
+.numeric .shiftlabel{font-size:8px}
+.status{min-height:16px;text-align:center;color:#565d6b;font-size:10px;padding-top:9px}
+@media(max-width:360px){.calculator{padding:14px 12px 18px;border-radius:29px}.keypad{gap:5px}.function-row{gap:5px}.key{height:36px}.numeric .key{height:44px}.toprow{gap:5px}.screen{height:108px}}
+
+body{background:linear-gradient(145deg,#bebebe,rgb(173,173,173) 48%,#919191)}
+.calculator{background:linear-gradient(145deg,#c8c8c8 0%,rgb(173,173,173) 42%,#999 100%);border-color:#626262;box-shadow:0 16px 35px #3335,inset 0 0 0 2px #eee8}
+.toprow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-items:center;direction:ltr;margin:14px 0 12px}
+.topkey{height:42px;border-radius:45%;font-size:clamp(9px,2.7vw,12px);padding:0 2px}
+.topkey.shiftkey{background:rgb(212,152,78);border-color:#b77c38;color:#39230d}
+.topkey.alphakey{background:rgb(201,75,98);border-color:#a9364d;color:white}
+.navpad{position:relative;justify-self:center;width:72px;height:72px;border-radius:50%;background:radial-gradient(circle,#777,#4c4c4c 78%);border:3px solid #353535;box-shadow:0 3px 0 #777;display:block;padding:0;direction:ltr}
+.navpad button{position:absolute;width:23px;height:21px;border:0;background:transparent;color:#fff;font-size:19px;font-weight:900;padding:0;line-height:21px;display:flex;align-items:center;justify-content:center;z-index:1}
+.navpad .up{top:3px;left:50%;transform:translateX(-50%)}.navpad .down{bottom:3px;left:50%;transform:translateX(-50%)}
+.navpad .left{left:3px;top:50%;transform:translateY(-50%)}.navpad .right{right:3px;top:50%;transform:translateY(-50%)}
+.navpad .center{width:32px;height:20px;left:50%;top:50%;transform:translate(-50%,-50%);font-size:9px;color:#fff;white-space:nowrap;z-index:2}
+.toprow>.topkey{height:36px;font-size:10px;padding:0 1px}
+.function-row,.keypad{direction:ltr;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.function-row{margin:8px 0}.keywrap{padding-top:11px}.shiftlabel{color:#d4984e;font-size:8px}
+.shiftfn{color:#d4984e}.alphafn{color:#c94b62}
+.key{border-radius:13px}.key.dark{background:linear-gradient(#555,#292929);border-color:#202020;color:#fff}
+.key.orange{background:rgb(212,152,78);border-color:#b77c38;color:#2c1c0b}
+.keypad{grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:9px}
+.numeric .key{height:47px;font-size:clamp(16px,4.8vw,21px)}.numeric .keywrap{padding-top:10px}
+@media(max-width:360px){.toprow{gap:4px}.topkey{height:38px;font-size:9px}.navpad{width:64px;height:64px}.function-row{gap:4px}.numeric .key{height:43px}}
+
+/* Subtle black outline for the secondary SHIFT legends; preserve their original fill colors. */
+ .shiftlabel, .shiftlabel * { -webkit-text-stroke: 0.35px #000; }
+.key{height:46px;min-height:46px;touch-action:manipulation}
+.numeric .key{height:54px;min-height:54px}
+.toprow>.topkey{height:44px;min-height:44px}
+.navpad{width:76px;height:76px}
+.history-item{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px 2px}
+.history-details{display:flex;justify-content:space-between;gap:8px;direction:ltr;min-width:0}
+.history-details span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.history-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.history-actions button{border:1px solid #888;border-radius:6px;background:#f1f1f1;color:#202020;min-height:30px;font-size:10px;font-weight:700}
+.history-panel{max-height:260px}
+</style>
+</head>
+<body>
+<main class="app">
+<div class="calculator">
+<div class="brandline"><div><div class="brand">CASIO</div><div class="model">fx-991ES PLUS <b>NATURAL-V.P.A.M.</b></div></div><div class="solar" aria-label="Solar panel"></div></div>
+<section class="screen">
+<div class="screenmeta"><span id="screenMode">D</span><span id="screenStatus">MATH</span><button id="historyToggle" type="button" aria-expanded="false">HIST</button></div>
+<div id="expression" class="expression">0</div><div id="result" class="result">0</div>
+</section>
+<div id="historyPanel" class="history-panel" hidden><div class="history-head"><strong>سجل العمليات</strong><button type="button" id="historyClear">مسح السجل</button></div><div id="historyList"></div></div>
+<div class="toprow">
+<button class="topkey shiftkey" data-action="shift">SHIFT</button>
+<button class="topkey alphakey" data-action="alpha">ALPHA</button>
+<div class="navpad" aria-label="REPLY navigation">
+<button class="up" data-action="cursorUp" aria-label="Up">▲</button><button class="left" data-action="cursorLeft" aria-label="Left">◀</button><button class="center" data-action="cursorOk">Reply</button><button class="right" data-action="cursorRight" aria-label="Right">▶</button><button class="down" data-action="cursorDown" aria-label="Down">▼</button>
+</div>
+<button class="topkey" data-action="mode">MODE</button><button class="topkey" data-action="on">ON</button>
+</div>
+<div class="function-row">
+<div class="keywrap"><span class="shiftlabel">x!</span><button class="key dark" data-value="^(-1)" data-shift="!">x⁻¹</button></div>
+<div class="keywrap"><span class="shiftlabel">POWER</span><button class="key dark" data-value="^">^</button></div>
+<div class="keywrap"><button class="key dark" data-value="^2">x²</button></div>
+<div class="keywrap"><button class="key dark" data-value="^3">x³</button></div>
+<div class="keywrap"><span class="shiftlabel">10ˣ</span><button class="key dark" data-value="log(" data-shift="10^(">log</button></div>
+<div class="keywrap"><span class="shiftlabel"><span class="shiftfn">eˣ</span> <span class="alphafn">e</span></span><button class="key dark" data-value="ln(" data-shift="exp(" data-alpha="e">ln</button></div>
+</div>
+<div class="function-row">
+<div class="keywrap"><button class="key fn" data-value="sqrt(">√</button></div>
+<div class="keywrap"><button class="key fn" data-value="pi">π</button></div>
+<div class="keywrap"><button class="key fn" data-value="cbrt(">∛</button></div>
+<div class="keywrap"><button class="key fn" data-value="abs(">abs</button></div>
+<div class="keywrap"><button class="key fn" data-value="root(">ⁿ√</button></div>
+<div class="keywrap"><button class="key fn" data-value="rand">Ran#</button></div>
+</div>
+<div class="function-row">
+<div class="keywrap"><span class="shiftlabel">sin⁻¹</span><button class="key dark" data-value="sin(" data-shift="asin(">sin</button></div>
+<div class="keywrap"><span class="shiftlabel">cos⁻¹</span><button class="key dark" data-value="cos(" data-shift="acos(">cos</button></div>
+<div class="keywrap"><span class="shiftlabel">tan⁻¹</span><button class="key dark" data-value="tan(" data-shift="atan(">tan</button></div>
+<div class="keywrap"><button class="key dark" data-value="(">(</button></div>
+<div class="keywrap"><button class="key dark" data-value=")">)</button></div>
+<div class="keywrap"><button class="key dark" data-value=",">,</button></div>
+</div>
+<div class="keypad numeric">
+<div class="keywrap"><button class="key" data-value="7">7</button></div><div class="keywrap"><button class="key" data-value="8">8</button></div><div class="keywrap"><button class="key" data-value="9">9</button></div><div class="keywrap"><span class="shiftlabel">INS</span><button class="key orange" data-action="delete">DEL</button></div><div class="keywrap"><span class="shiftlabel">OFF</span><button class="key orange" data-action="clear">AC</button></div>
+<div class="keywrap"><button class="key" data-value="4">4</button></div><div class="keywrap"><button class="key" data-value="5">5</button></div><div class="keywrap"><button class="key" data-value="6">6</button></div><div class="keywrap"><span class="shiftlabel">×</span><button class="key op" data-value="×">×</button></div><div class="keywrap"><span class="shiftlabel">÷</span><button class="key op" data-value="÷">÷</button></div>
+<div class="keywrap"><button class="key" data-value="1">1</button></div><div class="keywrap"><button class="key" data-value="2">2</button></div><div class="keywrap"><button class="key" data-value="3">3</button></div><div class="keywrap"><span class="shiftlabel">+</span><button class="key op" data-value="+">+</button></div><div class="keywrap"><span class="shiftlabel">−</span><button class="key op" data-value="-">−</button></div>
+<div class="keywrap"><span class="shiftlabel">Rnd</span><button class="key" data-value="0">0</button></div><div class="keywrap"><span class="shiftlabel">Ran#</span><button class="key" data-value=".">.</button></div><div class="keywrap"><span class="shiftlabel">a b/c</span><button class="key" data-value="/">a b/c</button></div><div class="keywrap"><span class="shiftlabel">Ans</span><button class="key" data-action="ans">Ans</button></div><div class="keywrap"><span class="shiftlabel">=</span><button class="key equal" data-action="equals">=</button></div>
+</div>
+<div id="status" class="status">جاهزة للحساب · DEG</div>
+</div>
+</main>
+<script src="./telegram-web-app.js"></script>
+<script>
+(()=>{
+function initTelegramWebApp(){
+ const tg=window.Telegram&&window.Telegram.WebApp;
+ if(tg){try{tg.ready();tg.expand()}catch(e){}}
+ }
+ initTelegramWebApp();
+ const $=id=>document.getElementById(id),exprEl=$("expression"),resultEl=$("result"),statusEl=$("status");
+let expression="",cursorPosition=0,insertMode=false,lastResult="0",angleMode="DEG",memory=0,shift=false,alpha=false,ans=0,powered=true;
+const HISTORY_KEY="hardStudyCalculatorHistoryV1";let history=[];
+try{const saved=JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]");if(Array.isArray(saved))history=saved.filter(x=>x&&typeof x.expression==="string"&&typeof x.result==="string").slice(0,30)}catch(e){}
+function saveHistory(){try{localStorage.setItem(HISTORY_KEY,JSON.stringify(history.slice(0,30)))}catch(e){}}
+function drawHistory(){const list=$("historyList");if(!list)return;list.replaceChildren();if(!history.length){const p=document.createElement("div");p.textContent="لا توجد عمليات محفوظة بعد";p.style.cssText="text-align:center;font-size:11px;padding:10px;color:#555";list.append(p);return}history.forEach((item,index)=>{const row=document.createElement("div");row.className="history-item";const details=document.createElement("div");details.className="history-details";const ex=document.createElement("span");ex.textContent=item.expression;const out=document.createElement("strong");out.textContent="= "+item.result;details.append(ex,out);const actions=document.createElement("div");actions.className="history-actions";[["expression","الصيغة"],["result","الناتج"],["copy","نسخ"],["delete","حذف"]].forEach(([action,label])=>{const b=document.createElement("button");b.type="button";b.dataset.historyIndex=String(index);b.dataset.historyAction=action;b.textContent=label;actions.append(b)});row.append(details,actions);list.append(row)})}
+const clean=s=>s.replaceAll("×","*").replaceAll("÷","/").replaceAll("−","-");
+function tokenize(src){
+ let s=clean(src).replace(/π/g,"pi").replace(/√\(/g,"sqrt(").replace(/Ans/g,"ans").trim();
+ if(!s)throw Error("أدخل عملية أولاً");
+ let t=[],re=/\s*(?:(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?|([a-zA-Z]+)|([+\-*/^!(),%]))/gy,p=0;
+ while(p<s.length){re.lastIndex=p;let m=re.exec(s);if(!m)throw Error("تحقق من صيغة العملية");p=re.lastIndex;
+ if(m[1]!==undefined)t.push({type:"num",value:Number(m[1]+(m[2]||""))});
+ else if(m[3])t.push({type:"id",value:m[3].toLowerCase()});else t.push({type:m[4],value:m[4]});}
+ // Complete only unmatched opening parentheses at the end of an otherwise valid expression.
+ let balance=0;for(const x of t){if(x.type==="(")balance++;if(x.type===")"){balance--;if(balance<0)throw Error("يوجد قوس إغلاق زائد");}}
+ if(balance>0){const last=t[t.length-1];if(last&&(["+","-","*","/","^",",","("].includes(last.type)))throw Error("العملية غير مكتملة");while(balance-->0)t.push({type:")",value:")"});}
+ return t;
+}
+function evaluate(src,variables={}){
+ const t=tokenize(src);let i=0;const peek=()=>t[i],take=()=>t[i++],expect=x=>{if(!peek()||peek().type!==x)throw Error("صيغة غير مكتملة");take()};
+ const rad=x=>angleMode==="DEG"?x*Math.PI/180:x,deg=x=>angleMode==="DEG"?x*180/Math.PI:x;
+ const fn={sin:x=>Math.sin(rad(x)),cos:x=>Math.cos(rad(x)),tan:x=>Math.tan(rad(x)),asin:x=>deg(Math.asin(x)),acos:x=>deg(Math.acos(x)),atan:x=>deg(Math.atan(x)),sqrt:Math.sqrt,cbrt:Math.cbrt,log:Math.log10,ln:Math.log,abs:Math.abs,exp:Math.exp};
+ function readArgumentSource(){let out="",depth=0;while(peek()){const z=peek();if(z.type===","&&depth===0)break;take();if(z.type==="(")depth++;if(z.type===")")depth--;out+=z.type==="num"?fmt(z.value):z.value;}if(!out)throw Error("أدخل التعبير أولاً");return out}
+ function primary(){let z=take();if(!z)throw Error("عملية غير مكتملة");if(z.type==="num")return z.value;
+ if(z.type==="("){let v=add();expect(")");return v}
+ if(z.type==="id"){
+ if(Object.prototype.hasOwnProperty.call(variables,z.value))return variables[z.value];
+ if(z.value==="pi")return Math.PI;if(z.value==="e")return Math.E;if(z.value==="ans")return ans;if(z.value==="rand")return Math.random();
+ if(z.value==="root"){let base=add();expect(",");let degree=add();expect(")");return Math.pow(base,1/degree)}
+ if(z.value==="int"){
+   expect("(");const body=readArgumentSource();expect(",");const variable=take();if(!variable||variable.type!=="id")throw Error("حدد متغير التكامل مثل x");expect(",");const lower=add();expect(",");const upper=add();expect(")");
+   const n=400,h=(upper-lower)/n;let total=evaluate(body,{...variables,[variable.value]:lower})+evaluate(body,{...variables,[variable.value]:upper});
+   for(let k=1;k<n;k++){const x=lower+k*h;total+=(k%2?4:2)*evaluate(body,{...variables,[variable.value]:x})}
+   return total*h/3;
+ }
+ if(z.value==="diff"){
+   expect("(");const body=readArgumentSource();expect(",");const variable=take();if(!variable||variable.type!=="id")throw Error("حدد متغير الاشتقاق مثل x");expect(",");const point=add();let order=1;if(peek()&&peek().type===","){take();order=add()}expect(")");
+   if(!Number.isInteger(order)||order<1||order>3)throw Error("رتبة الاشتقاق يجب أن تكون 1 أو 2 أو 3");
+   const h=1e-4*Math.max(1,Math.abs(point)),f=x=>evaluate(body,{...variables,[variable.value]:x});
+   if(order===1)return (f(point+h)-f(point-h))/(2*h);
+   if(order===2)return (f(point+h)-2*f(point)+f(point-h))/(h*h);
+   return (f(point+2*h)-2*f(point+h)+2*f(point-h)-f(point-2*h))/(2*h*h*h);
+ }
+ if(!fn[z.value])throw Error("دالة غير مدعومة: "+z.value);expect("(");let v=add();expect(")");return fn[z.value](v)}
+ throw Error("صيغة غير صحيحة")}
+ function post(){let v=primary();while(peek()&&(peek().type==="!"||peek().type==="%")){let op=take().type;if(op==="!"){if(!Number.isInteger(v)||v<0||v>170)throw Error("المضروب يقبل أعداداً صحيحة من 0 إلى 170");let n=1;for(let k=2;k<=v;k++)n*=k;v=n}else v/=100}return v}
+ function power(){let v=post();if(peek()&&peek().type==="^"){take();v=Math.pow(v,unary())}return v}
+ function unary(){if(peek()&&peek().type==="+"){take();return unary()}if(peek()&&peek().type==="-"){take();return -unary()}return power()}
+ function mul(){let v=unary();while(peek()){if(["*","/"].includes(peek().type)){let op=take().type,r=unary();v=op==="*"?v*r:v/r}
+ else if(["num","id","("].includes(peek().type))v*=unary();else break}return v}
+ function add(){let v=mul();while(peek()&&["+","-"].includes(peek().type)){let op=take().type,r=mul();v=op==="+"?v+r:v-r}return v}
+ let v=add();if(i!==t.length)throw Error("تحقق من ترتيب العملية");if(!Number.isFinite(v))throw Error("الناتج غير معرّف");return v;
+}
+function fmt(n){if(Object.is(n,-0))n=0;if(Number.isInteger(n)&&Math.abs(n)<1e15)return String(n);return Number(n.toPrecision(12)).toString()}
+function render(){const shown=expression||"0",pos=expression?Math.max(0,Math.min(cursorPosition,expression.length)):0;const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");exprEl.innerHTML=esc(shown.slice(0,pos))+"<span class=\"caret\" aria-hidden=\"true\">│</span>"+esc(shown.slice(pos));resultEl.textContent=lastResult;$("screenMode").textContent=angleMode==="DEG"?"D":"R";const caret=exprEl.querySelector(".caret");if(caret)caret.scrollIntoView({block:"nearest",inline:"nearest"});$("screenStatus").textContent=insertMode?"INS":"MATH"}
+function insert(v){if(v==="pi")v="pi";if(v==="(-)")v="-";if(v==="×")v="×";if(v==="÷")v="÷";const p=Math.max(0,Math.min(cursorPosition,expression.length));if(!insertMode&&p<expression.length){expression=expression.slice(0,p)+v+expression.slice(Math.min(expression.length,p+v.length));}else{expression=expression.slice(0,p)+v+expression.slice(p);}cursorPosition=p+v.length;statusEl.textContent="";render()}
+function calculate(){try{if(!expression.trim())return;const source=expression;let v=evaluate(source);ans=v;lastResult=fmt(v);history.unshift({expression:source,result:lastResult});history=history.slice(0,30);saveHistory();drawHistory();expression=lastResult;cursorPosition=expression.length;statusEl.textContent="تم الحساب";render()}catch(e){statusEl.textContent=e.message||"خطأ في العملية"}}
+function del(){if(!expression||cursorPosition<=0)return;const left=expression.slice(0,cursorPosition),m=left.match(/[a-zA-Z]+\($/);const count=m?m[0].length:1;expression=expression.slice(0,cursorPosition-count)+expression.slice(cursorPosition);cursorPosition-=count;render()}
+function clear(){expression="";cursorPosition=0;lastResult="0";statusEl.textContent="تم المسح";render()}
+function syncModes(){const sb=document.querySelector('[data-action="shift"]'),ab=document.querySelector('[data-action="alpha"]');sb.style.filter=shift?"brightness(1.18)":"none";ab.style.filter=alpha?"brightness(1.18)":"none"}
+function powerOff(){powered=false;expression="";lastResult="";exprEl.textContent="OFF";resultEl.textContent="";statusEl.textContent="تم إيقاف الحاسبة"}
+function powerOn(){powered=true;clear();statusEl.textContent="جاهزة للحساب · "+angleMode}
+document.querySelector(".calculator").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.id==="historyToggle"){const panel=$("historyPanel"),opening=panel.hidden;panel.hidden=!opening;b.setAttribute("aria-expanded",String(opening));if(opening)drawHistory();return}if(b.id==="historyClear"){history=[];saveHistory();drawHistory();return}if(b.dataset.historyIndex!==undefined){const index=Number(b.dataset.historyIndex),item=history[index],action=b.dataset.historyAction||"expression";if(item){if(action==="delete"){history.splice(index,1);saveHistory();drawHistory();return}if(action==="copy"){const copyText=b.dataset.copyTarget==="result"?item.result:item.expression;try{navigator.clipboard.writeText(copyText);statusEl.textContent="تم النسخ"}catch(e){statusEl.textContent="تعذر النسخ من هذا المتصفح"}return}expression=action==="result"?item.result:item.expression;if(action==="result")ans=Number(item.result);lastResult=item.result;cursorPosition=expression.length;statusEl.textContent=action==="result"?"تم استرجاع الناتج":"تم استرجاع الصيغة الكاملة";$("historyPanel").hidden=true;$("historyToggle").setAttribute("aria-expanded","false");render()}return}let a=b.dataset.action,v=b.dataset.value;
+ if(a==="on"){powerOn();return}if(!powered)return;
+ if(a==="shift"){shift=!shift;alpha=false;statusEl.textContent=shift?"SHIFT":"SHIFT OFF";syncModes();return}
+ if(a==="alpha"){alpha=!alpha;shift=false;statusEl.textContent=alpha?"ALPHA":"ALPHA OFF";syncModes();return}
+ if(a==="equals"){calculate();shift=alpha=false;syncModes();return}
+ if(a==="clear"){if(shift){powerOff();shift=false;alpha=false;syncModes()}else{clear();shift=alpha=false;syncModes()}return}
+ if(a==="delete"){if(shift){insertMode=!insertMode;statusEl.textContent=insertMode?"وضع الإدراج INS":"وضع الاستبدال";shift=false;alpha=false;syncModes();render();return}del();shift=alpha=false;syncModes();return}
+ if(a==="mode"){angleMode=angleMode==="DEG"?"RAD":"DEG";statusEl.textContent="وضع الزوايا: "+angleMode;render();shift=alpha=false;syncModes();return}
+ if(a==="integral-indefinite"){statusEl.textContent="التكامل غير المحدد يحتاج محركاً رمزياً غير متوفر حالياً؛ لا أقدّم نتيجة رمزية وهمية.";return}
+ if(a==="integral-definite"){insert("int(");statusEl.textContent="الصيغة: int(expression,x,lower,upper) للتكامل العددي المحدد.";return}
+ if(a==="derivative-1"){insert("diff(");statusEl.textContent="الصيغة: diff(expression,x,point) للاشتقاق العددي الأول.";return}
+ if(a==="derivative-2"){insert("diff(");statusEl.textContent="أكمل الصيغة: diff(expression,x,point,2) للاشتقاق الثاني.";return}
+ if(a==="derivative-3"){insert("diff(");statusEl.textContent="أكمل الصيغة: diff(expression,x,point,3) للاشتقاق الثالث.";return}
+ if(a==="ans"){insert("ans");shift=alpha=false;syncModes();return}
+ if(a==="cursorLeft"){cursorPosition=Math.max(0,cursorPosition-1);render();return}if(a==="cursorRight"){cursorPosition=Math.min(expression.length,cursorPosition+1);render();return}
+ if(a==="cursorOk"||a==="cursorUp"||a==="cursorDown")return;
+ if(v){let chosen=alpha&&b.dataset.alpha?b.dataset.alpha:shift&&b.dataset.shift?b.dataset.shift:v;insert(chosen);shift=alpha=false;syncModes()}
+});
+document.addEventListener("keydown",e=>{if(/^[0-9.]$/.test(e.key))insert(e.key);else if(["+","-","/","*","^","(",")","!"].includes(e.key))insert(e.key==="*"?"×":e.key==="/ "?"÷":e.key);else if(e.key==="Enter"||e.key==="="){e.preventDefault();calculate()}else if(e.key==="Backspace")del();else if(e.key==="Escape")clear()});
+drawHistory();render();
+})();
+</script>
+</body></html>
