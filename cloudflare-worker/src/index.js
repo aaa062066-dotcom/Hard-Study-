@@ -481,7 +481,7 @@ async function processReminders(env) {
     FROM hs_task_reminder_queue q JOIN hs_task_reminder_settings s ON s.id=q.setting_id
     JOIN hs_tasks t ON t.id=q.task_id
     WHERE q.sent_at='' AND q.remind_at<=? AND (q.last_attempt_at='' OR q.last_attempt_at<=?)
-      AND t.is_done=0 ORDER BY q.remind_at LIMIT 25`).bind(nowBaghdad,retryBefore).all();
+      AND t.is_done=0 ORDER BY q.remind_at LIMIT 15`).bind(nowBaghdad,retryBefore).all();
   for(const row of rows.results||[]) {
     await env.DB.prepare("UPDATE hs_task_reminder_queue SET last_attempt_at=?,attempts=attempts+1 WHERE id=? AND sent_at=''")
       .bind(nowBaghdad,row.id).run();
