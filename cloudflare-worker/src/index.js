@@ -196,7 +196,7 @@ async function handleCallback(env, callback) {
     : `UPDATE hs_tasks SET is_done=${action === "done" ? 1 : 0} WHERE id=? AND telegram_user_id=?`;
   const r = await env.DB.prepare(sql).bind(id, String(userId)).run();
   await answerCallback(env, callback.id, r.meta.changes ? "تم تنفيذ الإجراء." : "المهمة غير موجودة.");
-  await listTasks(env, chatId, userId, action === "restore" ? true : false);
+  await listTasks(env, chatId, userId, false);
 }
 async function handleUpdate(env, update) {
   if (update.message) return handleMessage(env, update.message);
