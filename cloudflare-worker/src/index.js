@@ -711,6 +711,8 @@ function pdfKeyboard(){
   [{text:"🖼️ صور متعددة إلى PDF",callback_data:"legacy_pdf_op_imagespdf"},{text:"📚 دمج ملفات PDF",callback_data:"legacy_pdf_op_merge"}],
   [{text:"✂️ تقسيم PDF",callback_data:"legacy_pdf_op_split"},{text:"🛠️ إصلاح PDF",callback_data:"legacy_pdf_op_repair"}],
   [{text:"📚 تحويل إلى PDF/A",callback_data:"legacy_pdf_op_pdfa"},{text:"🔢 أرقام الصفحات",callback_data:"legacy_pdf_op_pagenum"}],
+  [{text:"🔄 تدوير PDF",callback_data:"legacy_pdf_op_rotate"},{text:"💧 علامة مائية",callback_data:"legacy_pdf_op_watermark"}],
+  [{text:"🗑️ حذف صفحات",callback_data:"legacy_pdf_op_remove"}],
   [{text:"📝 PDF إلى Markdown",callback_data:"legacy_pdf_op_markdown"}],
   [{text:"⬅️ الرئيسية",callback_data:"legacy_home"}]
  ]};
@@ -727,7 +729,10 @@ function pdfOperationDetails(operation){
   pagenum:{tool:"pagenumber",label:"إضافة أرقام الصفحات",extension:"pdf",mime:"application/pdf",options:{}},
   markdown:{tool:"pdfmarkdown",label:"تحويل PDF إلى Markdown",extension:"md",mime:"text/markdown",options:{}},
   merge:{tool:"merge",label:"دمج ملفات PDF",extension:"pdf",mime:"application/pdf",options:{},batch:true},
-  imagespdf:{tool:"imagepdf",label:"دمج الصور في ملف PDF واحد",extension:"pdf",mime:"application/pdf",options:{merge_after:true},batch:true}
+  imagespdf:{tool:"imagepdf",label:"دمج الصور في ملف PDF واحد",extension:"pdf",mime:"application/pdf",options:{merge_after:true},batch:true},
+  rotate:{tool:"rotate",label:"تدوير PDF",extension:"pdf",mime:"application/pdf",options:{}},
+  watermark:{tool:"watermark",label:"إضافة علامة مائية",extension:"pdf",mime:"application/pdf",options:{transparency:35,layer:"below"}},
+  remove:{tool:"split",label:"حذف صفحات محددة",extension:"pdf",mime:"application/pdf",options:{split_mode:"remove_pages"}}
  };
  return map[operation]||null;
 }
