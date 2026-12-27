@@ -510,6 +510,7 @@ function pdfKeyboard(){
   [{text:"📘 Word إلى PDF",callback_data:"legacy_pdf_docx"},{text:"📕 PDF إلى Word (الموقع)",url:"https://www.ilovepdf.com/ar/pdf_to_word"}],
   [{text:"🗜️ ضغط PDF",callback_data:"legacy_pdf_op_compress"},{text:"🔍 OCR للـ PDF",callback_data:"legacy_pdf_op_ocr"}],
   [{text:"🖼️ PDF إلى صور",callback_data:"legacy_pdf_op_images"},{text:"📄 PDF إلى نص",callback_data:"legacy_pdf_op_text"}],
+  [{text:"🖼️ صور متعددة إلى PDF",callback_data:"legacy_pdf_op_imagespdf"},{text:"📚 دمج ملفات PDF",callback_data:"legacy_pdf_op_merge"}],
   [{text:"✂️ تقسيم PDF",callback_data:"legacy_pdf_op_split"},{text:"🛠️ إصلاح PDF",callback_data:"legacy_pdf_op_repair"}],
   [{text:"📚 تحويل إلى PDF/A",callback_data:"legacy_pdf_op_pdfa"},{text:"🔢 أرقام الصفحات",callback_data:"legacy_pdf_op_pagenum"}],
   [{text:"📝 PDF إلى Markdown",callback_data:"legacy_pdf_op_markdown"}],
@@ -526,7 +527,9 @@ function pdfOperationDetails(operation){
   repair:{tool:"repair",label:"إصلاح ملف PDF",extension:"pdf",mime:"application/pdf",options:{}},
   pdfa:{tool:"pdfa",label:"تحويل PDF إلى PDF/A",extension:"pdf",mime:"application/pdf",options:{}},
   pagenum:{tool:"pagenumber",label:"إضافة أرقام الصفحات",extension:"pdf",mime:"application/pdf",options:{}},
-  markdown:{tool:"pdfmarkdown",label:"تحويل PDF إلى Markdown",extension:"md",mime:"text/markdown",options:{}}
+  markdown:{tool:"pdfmarkdown",label:"تحويل PDF إلى Markdown",extension:"md",mime:"text/markdown",options:{}},
+  merge:{tool:"merge",label:"دمج ملفات PDF",extension:"pdf",mime:"application/pdf",options:{},batch:true},
+  imagespdf:{tool:"imagepdf",label:"دمج الصور في ملف PDF واحد",extension:"pdf",mime:"application/pdf",options:{merge_after:true},batch:true}
  };
  return map[operation]||null;
 }
