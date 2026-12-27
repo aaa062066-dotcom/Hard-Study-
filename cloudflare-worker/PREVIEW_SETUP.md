@@ -24,7 +24,7 @@ Add secrets in the Preview environment only, using Cloudflare's secret controls:
 - `WEBHOOK_SETUP_SECRET`: a separate random secret only if enabling the setup endpoint for the dedicated test bot.
 - `ILOVEAPI_SECRET_KEY`: required for all iLoveAPI PDF conversion and processing tools.
 - `UASE_BRIDGE_SECRET`: only when a staging UASE backend is available and explicitly approved for testing.
-- `UASE_UPLOAD_API_URL`: optional; defaults to the existing UASE API URL. Prefer a staging URL for tests.
+- `UASE_UPLOAD_API_URL`: required for UASE testing and must point to a separate staging backend. The production Railway endpoint is explicitly blocked in this preview branch; there is no production fallback.
 
 Keep `WEBHOOK_SETUP_ENABLED` absent/false until the dedicated test bot is ready. Never enable webhook setup for the live FadeHost bot during this migration.
 
