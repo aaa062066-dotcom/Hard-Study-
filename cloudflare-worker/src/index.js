@@ -740,9 +740,19 @@ async function startPdfOperation(env,chatId,userId,operation){
  const details=pdfOperationDetails(operation);if(!details){await sendMessage(env,chatId,"هذه الأداة غير متاحة حاليًا.");return;}
  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
  await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(String(userId)).run();
- await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at,files_json) VALUES(?,?,datetime('now'),datetime('now','+10 minutes'),'[]') ON CONFLICT(user_id) DO UPDATE SET operation=excluded.operation,created_at=datetime('now'),expires_at=datetime('now','+10 minutes'),files_json='[]'").bind(String(userId),"pdf_"+operation).run();
+ let sessionOperation="pdf_"+operation,initialOptions={};
+ if(operation==="watermark")sessionOperation="pdf_watermark_text";
+ if(operation==="remove")sessionOperation="pdf_remove_pages";
+ await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at,files_json) VALUES(?,?,datetime('now'),datetime('now','+10 minutes'),?) ON CONFLICT(user_id) DO UPDATE SET operation=excluded.operation,created_at=datetime('now'),expires_at=datetime('now','+10 minutes'),files_json=excluded.files_json").bind(String(userId),sessionOperation,JSON.stringify(initialOptions)).run();
+ if(operation==="rotate"){
+  await sendMessage(env,chatId,"🔄 اختر زاوية تدوير ملف PDF:",{inline_keyboard:[[{text:"90°",callback_data:"legacy_pdf_rotate_90"},{text:"180°",callback_data:"legacy_pdf_rotate_180"},{text:"270°",callback_data:"legacy_pdf_rotate_270"}],[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
+  return;
+ }
+ if(operation==="watermark"){await sendMessage(env,chatId,"💧 أرسل نص العلامة المائية التي تريد إضافتها إلى جميع صفحات PDF (حتى 80 حرفًا).");return;}
+ if(operation==="remove"){await sendMessage(env,chatId,"🗑️ أرسل أرقام الصفحات المراد حذفها، مثل: 2-4,6,8-9");return;}
  await sendMessage(env,chatId,details.batch?("📄 "+details.label+"\n\n"+(operation==="merge"?"أرسل ملفي PDF أو أكثر بالترتيب المطلوب.":"أرسل صورة واحدة أو أكثر (أو ملفات صور) بالترتيب المطلوب.")+"\nبعد الانتهاء أرسل /finishpdf. الجلسة صالحة 10 دقائق.") : ("📄 "+details.label+"\n\nأرسل ملف PDF خلال 10 دقائق لتنفيذ العملية."),{inline_keyboard:[[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
 }
+
 async function runILoveApiFile(env,tool,fileName,bytes,options={}){
  const headers={"X-Api-Key":env.ILOVEAPI_SECRET_KEY};
  const start=await fetch("https://api.ilovepdf.com/v1/start/"+tool,{headers});
