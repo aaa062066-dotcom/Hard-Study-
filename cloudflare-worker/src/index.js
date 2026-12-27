@@ -257,6 +257,7 @@ async function listLegacyTasks(env,chatId,userId,filter="all",search="",notice="
  const filterLabel=labels[filter]||(filter.startsWith("priority:")?"الأهمية "+filter.split(":")[1]:"الكل");
  const richMessage=buildTaskRichMessage(r.results,{filterLabel,total:count?.total||0,pending:pending?.total||0,search,notice});
  const keyboard=[
+  [{text:"➕ إضافة مهمة",callback_data:"legacy_task_add"}],
   [{text:"⏳ غير مكتملة",callback_data:"legacy_filter:open"},{text:"📅 اليوم",callback_data:"legacy_filter:today"}],
   [{text:"🔴 المتأخرة",callback_data:"legacy_filter:overdue"},{text:"📆 القادمة",callback_data:"legacy_filter:upcoming"}],
   [{text:"✅ مكتملة",callback_data:"legacy_filter:done"},{text:"📭 بلا موعد",callback_data:"legacy_filter:no_date"}],
@@ -1106,6 +1107,7 @@ async function handleCallback(env, callback) {
   if(data==="legacy_home_tasks"){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id);return;}
   if(data==="legacy_help"){await answerCallback(env,callback.id);await sendHelp(env,callback.message.chat.id);return;}
 
+  if(data==="legacy_task_add"){await answerCallback(env,callback.id);await startLegacyTaskAdd(env,callback.message.chat.id,callback.from.id);return;}
   const taskEdit=data.match(/^legacy_task_edit:(\d+)$/);
   if(taskEdit){await answerCallback(env,callback.id);await startLegacyTaskInteraction(env,callback.message.chat.id,callback.from.id,Number(taskEdit[1]),"edit");return;}
   const taskPostpone=data.match(/^legacy_task_postpone:(\d+)$/);
