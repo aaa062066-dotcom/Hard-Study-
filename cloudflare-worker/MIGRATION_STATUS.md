@@ -46,14 +46,18 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 
 ## Implemented in isolated preview branch
 
-- Core task commands now read and write the imported `hs_legacy_tasks` table instead of the prototype `hs_tasks` table: `/add`, `/tasks`, `/done`, and `/delete`.
-- Task creation accepts Arabic or Western digits, a title, an optional date (ISO `YYYY-MM-DD`, `D-M-YYYY`, or `D-M`), and optional priority 0-5. Priority 0 is stored as no importance.
-- Task list actions support completion/reopening and deletion through inline buttons. All reads and mutations are scoped to the Telegram user ID.
-- Adding a dated task also creates its legacy calendar row. Deleting a task cleans its calendar and reminder-setting/queue rows; completing it clears queued custom reminders.
-- These changes are committed only to `cloudflare-legacy-readonly-bridge`. They have not been deployed and do not alter Production D1 or FadeHost.
+- Core task commands use the imported `hs_legacy_tasks` table rather than the prototype `hs_tasks` table: `/add`, `/tasks`, `/done`, and `/delete`.
+- Task creation accepts Arabic or Western digits, an optional date, and optional priority 0-5. Priority 0 means no importance.
+- Task list inline actions support completion/reopening and deletion. Reads and mutations are scoped to the Telegram user ID.
+- Added `/filter` categories: all, open, done, overdue, today, upcoming, no_date, no_priority, and priority:1 through priority:5.
+- Added `/search` over task titles, `/stats` summary counts, `/edit ID | title | date-or-dash | priority`, and `/postpone ID | date-or-days`.
+- Task edits and postponements synchronize the linked legacy calendar row. Postponement clears queued reminders so stale queue entries are not delivered.
+- All these changes exist only on `cloudflare-legacy-readonly-bridge`. They have not been deployed and do not alter Production D1 or FadeHost.
 
 ## Remaining task-manager parity gaps
 
-- Rich native table layout, full category filters, search, statistics, field-by-field edit, and postpone are not yet ported.
+- The current Worker task list is a compact text list, not the legacy native Rich Message table.
+- The task interface still lacks the old guided button-driven edit/postpone flows; the new command-based equivalents are available for preview.
+- Date parsing is narrower than the full legacy parser (month names and verbal date phrases remain outstanding).
 - Reminder delivery remains disabled. Existing reminder rows are preserved; no cron/queue sender has been enabled.
-- No live Telegram or D1 acceptance test has been run from this code change. Syntax/runtime verification and isolated Preview DB testing are still required before considering this slice complete.
+- The new task commands have not yet been exercised against the isolated Preview D1 database or live Telegram. GitHub Actions checks are pending; do not consider this slice production-ready until they pass and database acceptance tests are completed.
