@@ -190,7 +190,7 @@ async function deliverLegacyReminders(env){
   const claim=await env.DB.prepare("UPDATE hs_legacy_task_reminder_queue SET last_attempt_at=?,attempts=attempts+1 WHERE id=? AND sent_at='' AND (last_attempt_at='' OR last_attempt_at<=?)").bind(now,q.id,retry).run();
   if(!claim.meta.changes)continue;
   try{
-   await sendMessage(env,q.user_id,"⏰ تذكير من قائمة المهام\n\n📌 المهمة: "+q.title+"\n📅 الموعد: "+String(q.due_text).slice(0,16)+"\n\nحان وقت التذكير الذي ضبطته.",null);
+   await telegram(env,"sendMessage",{chat_id:q.user_id,text:"⏰ تذكير من قائمة المهام\n\n📌 المهمة: "+q.title+"\n📅 الموعد: "+String(q.due_text).slice(0,16)+"\n\nحان وقت التذكير الذي ضبطته.",disable_notification:Boolean(q.disable_notification),disable_web_page_preview:true});
    await env.DB.prepare("UPDATE hs_legacy_task_reminder_queue SET sent_at=? WHERE id=? AND sent_at=''").bind(now,q.id).run();sent++;
   }catch(error){console.error("Reminder delivery failed for queue row",q.id,error?.message||"unknown");}
  }
