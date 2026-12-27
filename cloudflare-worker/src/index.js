@@ -261,10 +261,6 @@ async function syncTaskCalendar(env,userId,taskId,title,due){
  if(due)await env.DB.prepare("INSERT INTO hs_legacy_calendar (user_id,task_id,title,event_date,created_at) VALUES (?,?,?,?,datetime('now'))").bind(String(userId),taskId,title,due).run();
 }
 async function listLegacyProfile(env, chatId, userId) {
-  if (String(userId) !== LEGACY_OWNER_ID) {
-    await sendMessage(env, chatId, "هذا الأمر مخصص لمالك البوت فقط.");
-    return;
-  }
   const row = await env.DB.prepare(
     "SELECT full_name, university, department, stage, updated_at FROM hs_legacy_profiles WHERE user_id = ?",
   ).bind(String(userId)).first();
@@ -283,10 +279,6 @@ async function listLegacyProfile(env, chatId, userId) {
 }
 
 async function listLegacyNotes(env, chatId, userId) {
-  if (String(userId) !== LEGACY_OWNER_ID) {
-    await sendMessage(env, chatId, "هذا الأمر مخصص لمالك البوت فقط.");
-    return;
-  }
   const result = await env.DB.prepare(
     "SELECT id, title, body, created_at FROM hs_legacy_notes WHERE user_id = ? ORDER BY id DESC LIMIT 10",
   ).bind(String(userId)).all();
@@ -305,10 +297,6 @@ async function listLegacyNotes(env, chatId, userId) {
 }
 
 async function listLegacyCalendar(env, chatId, userId) {
-  if (String(userId) !== LEGACY_OWNER_ID) {
-    await sendMessage(env, chatId, "هذا الأمر مخصص لمالك البوت فقط.");
-    return;
-  }
   const result = await env.DB.prepare(
     "SELECT id, title, event_date FROM hs_legacy_calendar WHERE user_id = ? ORDER BY event_date, id LIMIT 25",
   ).bind(String(userId)).all();
@@ -420,9 +408,43 @@ async function handleMessage(env, message) {
       await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,String(userId)).run();
       await sendMessage(env,chatId,"⏭️ تم تأجيل المهمة #"+id+" إلى "+due+".");break;
     }
+    case "profile":
     case "legacy_profile":
-      await listLegacyProfile(env, chatId, userId);
-      break;
+      await listLegacyProfile(env,chatId,userId);break;
+    case "setprofile": {
+      const p=parsed.argument.split("|").map(x=>x.trim());
+      if(p.length!==4||!p[0]){await sendMessage(env,chatId,"الصيغة: /setprofile الاسم | الجامعة | القسم | المرحلة");break;}
+      await env.DB.prepare("INSERT INTO hs_legacy_profiles(user_id,full_name,university,department,stage,updated_at) VALUES(?,?,?,?,?,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET full_name=excluded.full_name,university=excluded.university,department=excluded.department,stage=excluded.stage,updated_at=datetime('now')").bind(String(userId),p[0].slice(0,160),p[1].slice(0,160),p[2].slice(0,160),p[3].slice(0,80)).run();
+      await sendMessage(env,chatId,"👤 تم حفظ ملفك الشخصي.");break;
+    }
+    case "notes":
+    case "legacy_notes":
+      await listLegacyNotes(env,chatId,userId);break;
+    case "note": {
+      const p=parsed.argument.split("|").map(x=>x.trim()),title=p.length>1?p.shift():"ملاحظة",body=p.join(" | ");
+      if(!body){await sendMessage(env,chatId,"الصيغة: /note عنوان الملاحظة | نص الملاحظة");break;}
+      await env.DB.prepare("INSERT INTO hs_legacy_notes(user_id,title,body,created_at) VALUES(?,?,?,datetime('now'))").bind(String(userId),title.slice(0,160)||"ملاحظة",body.slice(0,10000)).run();
+      await sendMessage(env,chatId,"🗒️ حُفظت الملاحظة.");break;
+    }
+    case "delnote": {
+      const id=Number(parsed.argument);if(!Number.isSafeInteger(id)||id<1){await sendMessage(env,chatId,"استخدم /delnote رقم_الملاحظة");break;}
+      const r=await env.DB.prepare("DELETE FROM hs_legacy_notes WHERE id=? AND user_id=?").bind(id,String(userId)).run();
+      await sendMessage(env,chatId,r.meta.changes?"🗑️ حُذفت الملاحظة.":"لم أعثر على الملاحظة.");break;
+    }
+    case "calendar":
+    case "legacy_calendar":
+      await listLegacyCalendar(env,chatId,userId);break;
+    case "event": {
+      const p=parsed.argument.split("|").map(x=>x.trim()),title=p[0]||"",due=p[1]||"";
+      if(!title||!validTaskDue(due)){await sendMessage(env,chatId,"الصيغة: /event عنوان الحدث | YYYY-MM-DD أو YYYY-MM-DD HH:MM");break;}
+      await env.DB.prepare("INSERT INTO hs_legacy_calendar(user_id,task_id,title,event_date,created_at) VALUES(?,NULL,?,?,datetime('now'))").bind(String(userId),title.slice(0,250),due).run();
+      await sendMessage(env,chatId,"📅 أُضيف الحدث إلى تقويمك.");break;
+    }
+    case "delevent": {
+      const id=Number(parsed.argument);if(!Number.isSafeInteger(id)||id<1){await sendMessage(env,chatId,"استخدم /delevent رقم_الحدث");break;}
+      const r=await env.DB.prepare("DELETE FROM hs_legacy_calendar WHERE id=? AND user_id=? AND task_id IS NULL").bind(id,String(userId)).run();
+      await sendMessage(env,chatId,r.meta.changes?"🗑️ حُذف الحدث.":"لم أعثر على الحدث.");break;
+    }
     case "legacy_notes":
       await listLegacyNotes(env, chatId, userId);
       break;
