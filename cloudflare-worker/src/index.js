@@ -732,6 +732,11 @@ function pdfKeyboard(){
   [{text:"⬅️ الرئيسية",callback_data:"legacy_home"}]
  ]};
 }
+async function legacyPdfLimitBytes(env){
+ const value=Number(await legacySetting(env.DB,"max_pdf_mb","19"));
+ const megabytes=Number.isInteger(value)&&value>=1&&value<=19?value:19;
+ return megabytes*1024*1024;
+}
 function pdfOperationDetails(operation){
  const map={
   compress:{tool:"compress",label:"ضغط PDF",extension:"pdf",mime:"application/pdf",options:{compression_level:"recommended"}},
@@ -835,16 +840,17 @@ async function handlePdfUpload(env,message){
  const session=await env.DB.prepare("SELECT operation,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
  if(session&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
  if(!session)return false;
+ const maxPdfBytes=await legacyPdfLimitBytes(env);
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة التحويل. ابدأ من قائمة PDF مجددًا.");return true;}
  if(session.operation==="docx_text"){
   const file=message.document;if(!file)return false;
   if(!String(file.file_name||"").toLowerCase().endsWith(".docx")){await sendMessage(env,chatId,"أرسل ملف Word بصيغة DOCX.");return true;}
-  if(Number(file.file_size||0)>20*1024*1024){await sendMessage(env,chatId,"حجم الملف يتجاوز 20 MB.");return true;}
+  if(Number(file.file_size||0)>maxPdfBytes){await sendMessage(env,chatId,"حجم الملف يتجاوز 20 MB.");return true;}
   try{
    const info=await telegram(env,"getFile",{file_id:file.file_id});
    const response=await fetch(TELEGRAM_API+"/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+info.file_path);
    if(!response.ok)throw new Error("تعذر تنزيل ملف Word.");
-   const bytes=await response.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("حجم ملف Word غير مقبول.");
+   const bytes=await response.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>maxPdfBytes)throw new Error("حجم ملف Word غير مقبول.");
    const extracted=await extractDocxText(bytes);if(!extracted)throw new Error("لم أجد نصًا قابلًا للاستخراج في المستند.");
    if(extracted.length<=3500)await sendMessage(env,chatId,"📄 النص المستخرج:\n\n"+extracted);
    else{
@@ -874,7 +880,7 @@ async function handlePdfUpload(env,message){
      size=Number(doc.file_size||0);
     }else return false;
    }
-   if(size>20*1024*1024){await sendMessage(env,chatId,"حجم الملف يتجاوز 20 MB.");return true;}
+   if(size>maxPdfBytes){await sendMessage(env,chatId,"حجم الملف يتجاوز 20 MB.");return true;}
    const count=await env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).first();
    if(Number(count?.total||0)>=10){await sendMessage(env,chatId,"وصلت إلى الحد الأقصى وهو 10 ملفات في الجلسة. أرسل /finishpdf للمتابعة.");return true;}
    await env.DB.prepare("INSERT INTO hs_legacy_pdf_batch_files(user_id,file_id,file_name,mime_type,file_size,message_id,created_at) VALUES(?,?,?,?,?,?,datetime('now'))").bind(uid,fileId,fileName,mime,size,Number(message.message_id||0)).run();
@@ -885,14 +891,14 @@ async function handlePdfUpload(env,message){
   const file=message.document;
   if(!file)return false;
   if(!String(file.file_name||"").toLowerCase().endsWith(".pdf")){await sendMessage(env,chatId,"أرسل ملف PDF لهذه الأداة.");return true;}
-  if(Number(file.file_size||0)>20*1024*1024){await sendMessage(env,chatId,"حجم الملف يتجاوز حد تنزيل Telegram البالغ 20 MB.");return true;}
+  if(Number(file.file_size||0)>maxPdfBytes){await sendMessage(env,chatId,"حجم الملف يتجاوز حد تنزيل Telegram البالغ 20 MB.");return true;}
   if(!env.ILOVEAPI_SECRET_KEY){await sendMessage(env,chatId,"يلزم إضافة سر ILOVEAPI_SECRET_KEY إلى إعدادات Preview Worker لتشغيل أدوات PDF.");return true;}
   try{
    await sendMessage(env,chatId,"⏳ جارٍ تنفيذ: "+details.label+"...");
    const info=await telegram(env,"getFile",{file_id:file.file_id});
    const download=await fetch(TELEGRAM_API+"/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+info.file_path);
    if(!download.ok)throw new Error("تعذر تنزيل ملف PDF من Telegram.");
-   const bytes=await download.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("حجم الملف غير مقبول.");
+   const bytes=await download.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>maxPdfBytes)throw new Error("حجم الملف غير مقبول.");
    if(!new Uint8Array(bytes).slice(0,5).every((x,i)=>x===[37,80,68,70,45][i]))throw new Error("الملف المرسل ليس PDF صالحًا.");
    let sessionOptions={};try{const saved=JSON.parse(session.files_json||"{}");if(saved&&typeof saved==="object"&&!Array.isArray(saved))sessionOptions=saved;}catch{}
    const fileInput={name:file.file_name,mime:"application/pdf",bytes};
@@ -928,7 +934,7 @@ async function handlePdfUpload(env,message){
  if(session.operation!=="docx_pdf")return false;
  const file=message.document;
  if(!String(file.file_name||"").toLowerCase().endsWith(".docx")){await sendMessage(env,chatId,"أرسل ملف DOCX فقط.");return true;}
- if(Number(file.file_size||0)>20*1024*1024){await sendMessage(env,chatId,"حجم الملف يتجاوز حد تنزيل Telegram البالغ 20 MB.");return true;}
+ if(Number(file.file_size||0)>maxPdfBytes){await sendMessage(env,chatId,"حجم الملف يتجاوز حد تنزيل Telegram البالغ 20 MB.");return true;}
  if(!env.ILOVEAPI_SECRET_KEY){await sendMessage(env,chatId,"يلزم إضافة سر ILOVEAPI_SECRET_KEY إلى إعدادات Preview Worker قبل تشغيل تحويل Word إلى PDF.");return true;}
  try{
   await sendMessage(env,chatId,"⏳ جارٍ تحويل ملف Word إلى PDF...");
@@ -936,7 +942,7 @@ async function handlePdfUpload(env,message){
   const download=await fetch(TELEGRAM_API+"/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+info.file_path);
   if(!download.ok)throw new Error("تعذر تنزيل ملف Word من Telegram.");
   const bytes=await download.arrayBuffer();
-  if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("حجم الملف غير مقبول.");
+  if(!bytes.byteLength||bytes.byteLength>maxPdfBytes)throw new Error("حجم الملف غير مقبول.");
   const headers={"X-Api-Key":env.ILOVEAPI_SECRET_KEY};
   const start=await fetch("https://api.ilovepdf.com/v1/start/officepdf",{headers});
   if(!start.ok)throw new Error("تعذر بدء مهمة iLoveAPI.");
@@ -984,6 +990,7 @@ async function finishPdfBatch(env,message){
  if(entries.length<minimum){await sendMessage(env,chatId,session.operation==="pdf_merge"?"أضف ملفي PDF على الأقل قبل الدمج.":"أرسل صورة واحدة على الأقل قبل التحويل.");return true;}
  if(!env.ILOVEAPI_SECRET_KEY){await sendMessage(env,chatId,"يلزم إضافة سر ILOVEAPI_SECRET_KEY إلى Preview Worker.");return true;}
  try{
+ const maxPdfBytes=await legacyPdfLimitBytes(env);
   await sendMessage(env,chatId,"⏳ جارٍ تجهيز "+entries.length+" ملفات ومعالجتها...");
   const files=[];let total=0;
   for(const entry of entries){
@@ -991,7 +998,7 @@ async function finishPdfBatch(env,message){
    if(!info?.file_path)throw new Error("تعذر تحديد مسار أحد الملفات.");
    const response=await fetch(TELEGRAM_API+"/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+info.file_path);
    if(!response.ok)throw new Error("تعذر تنزيل أحد الملفات من Telegram.");
-   const bytes=await response.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("أحد الملفات فارغ أو يتجاوز 20 MB.");
+   const bytes=await response.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>maxPdfBytes)throw new Error("أحد الملفات فارغ أو يتجاوز 20 MB.");
    total+=bytes.byteLength;if(total>40*1024*1024)throw new Error("الحجم الإجمالي للملفات يتجاوز 40 MB.");
    files.push({name:entry.file_name,mime:entry.mime_type,bytes});
   }
