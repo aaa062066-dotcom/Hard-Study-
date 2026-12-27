@@ -189,7 +189,7 @@ async function handleMessage(env, message) {
       break;
     case "help":
       await sendMessage(env, chatId,
-        "🛠 أوامر نسخة الاختبار\\n\\n/add عنوان المهمة  إضافة مهمة\\n/tasks عرض المهام\\n/done رقم المهمة  إكمال مهمة\\n/delete رقم المهمة  حذف مهمة\\n/legacy_tasks معاينة المهام القديمة\\n/legacy_profile معاينة الملف الشخصي القديم\\n/legacy_notes معاينة الملاحظات القديمة\\n/legacy_calendar معاينة التقويم القديم\\n/ping فحص الاتصال\\n\\nبيانات النسخة القديمة للقراءة فقط في هذه المرحلة.");
+        "🛠 أوامر Hard Study\\n\\n/add عنوان المهمة / التاريخ / الأهمية  إضافة مهمة\\nمثال: /add مراجعة السيطرة / 2027-01-07 / 5\\n/tasks عرض المهام المستوردة\\n/done رقم المهمة  إكمال مهمة\\n/delete رقم المهمة  حذف مهمة\\n/legacy_profile معاينة الملف الشخصي القديم\\n/legacy_notes معاينة الملاحظات القديمة\\n/legacy_calendar معاينة التقويم القديم\\n/ping فحص الاتصال\\n\\nالتذكيرات وبقية الوظائف ما زالت قيد النقل.");
       break;
     case "ping":
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
