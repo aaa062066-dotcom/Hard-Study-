@@ -903,3 +903,5 @@ export default {
     }
   },
 };
+
+export { normalizeDigits, parseLegacyTaskInput, validTaskDue, taskFilterSql, parseReminderOffset, zonedWallNow, reminderWallTime };
