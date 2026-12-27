@@ -371,6 +371,10 @@ async function startLegacyTaskInteraction(env,chatId,userId,taskId,action){
  if(action==="edit")await sendMessage(env,chatId,"✏️ تعديل المهمة #"+taskId+"\n\nالعنوان الحالي: "+task.title+"\nأرسل العنوان الجديد:");
  else await sendMessage(env,chatId,"⏭️ تأجيل المهمة #"+taskId+"\n\nموعدها الحالي: "+(task.due_text||"بلا موعد")+"\nأرسل التاريخ الجديد YYYY-MM-DD أو عدد الأيام:");
 }
+async function startLegacyTaskAdd(env,chatId,userId){
+ await env.DB.prepare("INSERT INTO hs_legacy_task_sessions(user_id,task_id,action,step,draft_title,draft_due,created_at,expires_at) VALUES(?,0,'add','title','','',datetime('now'),datetime('now','+30 minutes')) ON CONFLICT(user_id) DO UPDATE SET task_id=0,action='add',step='title',draft_title='',draft_due='',created_at=datetime('now'),expires_at=datetime('now','+30 minutes')").bind(String(userId)).run();
+ await sendMessage(env,chatId,"➕ إضافة مهمة جديدة\n\nأرسل عنوان المهمة:");
+}
 async function handleLegacyTaskInteractionMessage(env,message){
  const userId=String(message.from.id),chatId=message.chat.id,text=String(message.text||"").trim();
  if(!await legacyFeatureEnabled(env.DB,"feature_tasks")){await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();await sendMessage(env,chatId,"مدير المهام متوقف مؤقتًا من الإدارة.");return true;}
