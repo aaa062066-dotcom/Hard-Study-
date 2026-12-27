@@ -120,7 +120,7 @@ function parseTaskDetails(raw) {
 }
 function parseDurationMinutes(raw) {
   const value = normalizeDigits(raw).toLowerCase();
-  const m = /(\d+)?\s*(دقيقة|دقائق|دقيقه|دقايق|minute|minutes|min|ساعة|ساعات|ساعه|ساعتين|ساعتان|hour|hours|hr|يوم|أيام|ايام|يومين|day|days|أسبوع|اسبوع|أسابيع|اسابيع|أسبوعين|اسبوعين|week|weeks|شهر|أشهر|اشهر|شهرين|month|months|سنة|سنوات|سنتين|year|years)/i.exec(value);
+  const m = /(\\d+)?\\s*(دقيقة|دقائق|دقيقه|دقايق|minute|minutes|min|ساعتين|ساعتان|ساعة|ساعات|ساعه|hour|hours|hr|يومين|يوم|أيام|ايام|day|days|أسبوعين|اسبوعين|أسبوع|اسبوع|أسابيع|اسابيع|week|weeks|شهرين|شهر|أشهر|اشهر|month|months|سنتين|سنة|سنوات|year|years)/i.exec(value);
   if (!m || Number(m[1] || 1) < 1) throw new Error("اكتب مدة صحيحة، مثل 15 دقيقة أو ساعتين أو 3 أيام.");
   const factors = {
     "دقيقة":1,"دقائق":1,"دقيقه":1,"دقايق":1,"minute":1,"minutes":1,"min":1,
