@@ -700,7 +700,7 @@ async function handleCallback(env, callback) {
   if(data==="legacy_home"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"هلا بيك في بوت مُساعد المهندس",await homeKeyboard(env));return;}
   if(data==="legacy_pdf_menu"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"📄 أدوات PDF وWord:",pdfKeyboard());return;}
   if(data==="legacy_pdf_docx"){await answerCallback(env,callback.id);await startDocxPdf(env,callback.message.chat.id,callback.from.id);return;}
-  if(data==="legacy_pdf_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"تم إلغاء التحويل.");await sendMessage(env,callback.message.chat.id,"أُلغيت جلسة التحويل.",homeKeyboard());return;}
+  if(data==="legacy_pdf_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"تم إلغاء التحويل.");await sendMessage(env,callback.message.chat.id,"أُلغيت جلسة التحويل.",await homeKeyboard(env));return;}
   if(data==="legacy_home_tasks"){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id);return;}
   if(data==="legacy_help"){await answerCallback(env,callback.id);await sendHelp(env,callback.message.chat.id);return;}
 
