@@ -331,11 +331,15 @@ async function listLegacyCalendar(env, chatId, userId) {
   await sendMessage(env, chatId, lines.join("\n"));
 }
 
+async function legacySetting(db,key,fallback){
+ const row=await db.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key=?").bind(key).first();
+ return row?.setting_value??fallback;
+}
 async function homeKeyboard(env){
  const rows=[];
- if(await legacyFeatureEnabled(env.DB,"feature_tasks"))rows.push([{text:"📝 قائمة المهام",callback_data:"legacy_home_tasks"}]);
- if(await legacyFeatureEnabled(env.DB,"feature_calculator"))rows.push([{text:"🧮 الحاسبة",web_app:{url:"https://aaa062066-dotcom.github.io/Hard-Study-/"}}]);
- if(await legacyFeatureEnabled(env.DB,"feature_pdf"))rows.push([{text:"📄 أدوات PDF",callback_data:"legacy_pdf_menu"}]);
+ if(await legacyFeatureEnabled(env.DB,"feature_tasks"))rows.push([{text:await legacySetting(env.DB,"label_tasks","📝 قائمة المهام"),callback_data:"legacy_home_tasks"}]);
+ if(await legacyFeatureEnabled(env.DB,"feature_calculator"))rows.push([{text:await legacySetting(env.DB,"label_calculator","🧮 الحاسبة"),web_app:{url:"https://aaa062066-dotcom.github.io/Hard-Study-/"}}]);
+ if(await legacyFeatureEnabled(env.DB,"feature_pdf"))rows.push([{text:await legacySetting(env.DB,"label_pdf","📄 أدوات PDF"),callback_data:"legacy_pdf_menu"}]);
  rows.push([{text:"❔ المساعدة",callback_data:"legacy_help"}]);
  return {inline_keyboard:rows};
 }
@@ -493,8 +497,28 @@ async function handleMessage(env, message) {
       break;
     case "admin": {
       if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
-      await sendMessage(env,chatId,"🛡 لوحة إدارة Hard Study\n\n/settings عرض الإعدادات\n/setting المفتاح | القيمة تعديل إعداد مسموح\n/maintenance on أو off\n/block USER_ID تقييد مستخدم\n/unblock USER_ID رفع التقييد\n/addadmin USER_ID إضافة مشرف\n/removeadmin USER_ID حذف مشرف\n/audit سجل التغييرات\n/errors سجل الأخطاء");
+      await sendMessage(env,chatId,"🛡 لوحة إدارة Hard Study\n\n/status حالة النظام\n/users آخر المستخدمين\n/admins قائمة المشرفين\n/settings عرض الإعدادات\n/setting المفتاح | القيمة تعديل إعداد مسموح\n/maintenance on أو off\n/block USER_ID تقييد مستخدم\n/unblock USER_ID رفع التقييد\n/addadmin USER_ID إضافة مشرف\n/removeadmin USER_ID حذف مشرف\n/audit سجل التغييرات\n/errors سجل الأخطاء");
       break;
+    }
+    case "status": {
+      if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
+      const [users,tasks,errors,admins]=await Promise.all([
+       env.DB.prepare("SELECT COUNT(*) total,SUM(is_blocked) blocked FROM hs_legacy_users").first(),
+       env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN is_done=0 THEN 1 ELSE 0 END) open FROM hs_legacy_tasks").first(),
+       env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_errors").first(),
+       env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_admins").first()
+      ]);
+      await sendMessage(env,chatId,"📊 حالة Hard Study\n\n👥 المستخدمون: "+(users.total||0)+"\n🚫 المحظورون: "+(users.blocked||0)+"\n🛡 المشرفون الإضافيون: "+(admins.total||0)+"\n📝 المهام: "+(tasks.total||0)+"\n⏳ غير مكتملة: "+(tasks.open||0)+"\n🧯 الأخطاء المسجلة: "+(errors.total||0));break;
+    }
+    case "users": {
+      if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
+      const rows=await env.DB.prepare("SELECT user_id,username,first_name,is_blocked,last_seen FROM hs_legacy_users ORDER BY last_seen DESC LIMIT 20").all();
+      await sendMessage(env,chatId,rows.results.length?"👥 آخر المستخدمين:\n"+rows.results.map(x=>x.user_id+" | "+(x.first_name||"")+" @"+(x.username||"-")+" | "+(Number(x.is_blocked)?"محظور":"نشط")+" | "+(x.last_seen||"")).join("\n"):"لا يوجد مستخدمون مسجلون.");break;
+    }
+    case "admins": {
+      if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
+      const rows=await env.DB.prepare("SELECT user_id,role,added_by,added_at FROM hs_legacy_admins ORDER BY added_at").all();
+      await sendMessage(env,chatId,"👮‍♂️ المشرفون:\nالمالك الأساسي: "+LEGACY_OWNER_ID+"\n"+(rows.results.map(x=>x.user_id+" | "+x.role+" | أضيف بواسطة "+x.added_by).join("\n")||"لا يوجد مشرفون إضافيون."));break;
     }
     case "settings": {
       if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
