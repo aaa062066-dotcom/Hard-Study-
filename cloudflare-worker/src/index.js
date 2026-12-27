@@ -724,14 +724,14 @@ async function handleMessage(env, message) {
       await showLegacyReminders(env,chatId,userId,id);break;
     }
     case "edit": {
-      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),title=p[1],due=p[2]==="-"?"":p[2],priority=Number(p[3]);
+      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),title=p[1],due=p[2]==="-"?"":normalizeDigits(p[2]),priority=Number(normalizeDigits(p[3]));
       if(!Number.isSafeInteger(id)||id<1||!title||p.length!==4||!(due===""||validTaskDue(due))||!Number.isInteger(priority)||priority<0||priority>5){await sendMessage(env,chatId,"صيغة التعديل:\n/edit ID | العنوان | YYYY-MM-DD أو - | الأهمية 0-5");break;}
       const result=await env.DB.prepare("UPDATE hs_legacy_tasks SET title=?,due_text=?,priority=? WHERE id=? AND user_id=?").bind(title.slice(0,500),due,priority,id,String(userId)).run();
       if(result.meta.changes){await syncTaskCalendar(env,userId,id,title.slice(0,500),due);await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,String(userId)).run();await sendMessage(env,chatId,"✏️ تم تحديث المهمة #"+id+".");}else await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");
       break;
     }
     case "postpone": {
-      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(p[0]),target=p[1]||"";
+      const p=parsed.argument.split("|").map(x=>x.trim()),id=Number(normalizeDigits(p[0])),target=normalizeDigits(p[1]||"");
       if(!Number.isSafeInteger(id)||id<1||!target){await sendMessage(env,chatId,"صيغة التأجيل: /postpone ID | YYYY-MM-DD أو عدد الأيام");break;}
       const row=await env.DB.prepare("SELECT title,due_text FROM hs_legacy_tasks WHERE id=? AND user_id=?").bind(id,String(userId)).first();
       if(!row){await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");break;}
@@ -770,7 +770,7 @@ async function handleMessage(env, message) {
     case "legacy_calendar":
       await listLegacyCalendar(env,chatId,userId);break;
     case "event": {
-      const p=parsed.argument.split("|").map(x=>x.trim()),title=p[0]||"",due=p[1]||"";
+      const p=parsed.argument.split("|").map(x=>x.trim()),title=p[0]||"",due=normalizeDigits(p[1]||"");
       if(!title||!validTaskDue(due)){await sendMessage(env,chatId,"الصيغة: /event عنوان الحدث | YYYY-MM-DD أو YYYY-MM-DD HH:MM");break;}
       await env.DB.prepare("INSERT INTO hs_legacy_calendar(user_id,task_id,title,event_date,created_at) VALUES(?,NULL,?,?,datetime('now'))").bind(String(userId),title.slice(0,250),due).run();
       await sendMessage(env,chatId,"📅 أُضيف الحدث إلى تقويمك.");break;
