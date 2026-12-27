@@ -1415,6 +1415,23 @@ async function showLegacyAdminLists(env,chatId,kind){
   await sendMessage(env,chatId,(rows.results||[]).length?"👥 آخر المستخدمين:\n"+rows.results.map(x=>x.user_id+" | "+(x.first_name||"")+" @"+(x.username||"-")+" | "+(Number(x.is_blocked)?"محظور":"نشط")+" | "+(x.last_seen||"")).join("\n"):"لا يوجد مستخدمون مسجلون.",{inline_keyboard:[[{text:"⬅️ المستخدمون",callback_data:"legacy_admin_users"}]]});
  }
 }
+function validateLegacyAdminSetting(key,raw){
+ const allowed=new Set(["welcome_text","maintenance_message","feature_tasks","feature_calculator","feature_uase","feature_pdf","label_tasks","label_calculator","label_uase","label_pdf","timezone","default_reminder_hour","max_pdf_mb","ilovepdf_url"]);
+ if(!allowed.has(key))return {ok:false,error:"unknown_key"};
+ let value=String(raw??"").trim();
+ if(!value||value.length>1000)return {ok:false,error:"empty_or_long"};
+ if(key==="default_reminder_hour"||key==="max_pdf_mb"||key.startsWith("feature_"))value=normalizeDigits(value);
+ if(key.startsWith("feature_")&&!["0","1"].includes(value))return {ok:false,error:"feature_value"};
+ if(key==="default_reminder_hour"&&(!/^\d{1,2}$/.test(value)||Number(value)>23))return {ok:false,error:"hour"};
+ if(key==="max_pdf_mb"&&(!/^\d{1,2}$/.test(value)||Number(value)<1||Number(value)>19))return {ok:false,error:"pdf_size"};
+ if(key.startsWith("label_")&&value.length>100)return {ok:false,error:"label_length"};
+ if(key==="timezone"){try{new Intl.DateTimeFormat("en-US",{timeZone:value}).format(new Date());}catch{return {ok:false,error:"timezone"};}}
+ if(key==="ilovepdf_url"){
+  try{const url=new URL(value);if(url.protocol!=="https:"||(url.hostname!=="ilovepdf.com"&&!url.hostname.endsWith(".ilovepdf.com")))return {ok:false,error:"url"};}
+  catch{return {ok:false,error:"url"};}
+ }
+ return {ok:true,value};
+}
 async function startLegacyAdminInput(env,chatId,userId,action,key=""){
  await env.DB.prepare("INSERT INTO hs_legacy_admin_sessions(user_id,action,target_key,created_at,expires_at) VALUES(?,?,?,datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET action=excluded.action,target_key=excluded.target_key,created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId),action,key).run();
  const prompts={add_admin:"أرسل Telegram ID للمشرف الجديد.",remove_admin:"أرسل Telegram ID للمشرف المراد حذفه.",block_user:"أرسل Telegram ID للمستخدم المراد حظره.",unblock_user:"أرسل Telegram ID للمستخدم المراد رفع الحظر عنه."};
