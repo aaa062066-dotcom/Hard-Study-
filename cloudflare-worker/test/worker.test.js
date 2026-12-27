@@ -13,6 +13,7 @@ import {
   buildTaskRichMessage,
   createDocxFromText,
   extractDocxText,
+  validateLegacyAdminSetting,
 } from "../src/index.js";
 
 test("normalizes Arabic and Persian digits", () => {
@@ -226,4 +227,15 @@ test("passes per-file rotation attributes to the iLoveAPI task", async () => {
 test("calculates reminder offsets across daylight-saving transitions", () => {
   assert.equal(reminderWallTime("2027-03-14 02:30", 30, 9, "America/New_York"), null);
   assert.equal(reminderWallTime("2027-03-14 03:30", 60, 9, "America/New_York"), "2027-03-14 01:30:00");
+});
+
+test("validates admin settings, timezones, PDF limits and iLovePDF URLs", () => {
+  assert.deepEqual(validateLegacyAdminSetting("feature_pdf", "١"), { ok: true, value: "1" });
+  assert.equal(validateLegacyAdminSetting("default_reminder_hour", "24").ok, false);
+  assert.equal(validateLegacyAdminSetting("max_pdf_mb", "20").ok, false);
+  assert.deepEqual(validateLegacyAdminSetting("max_pdf_mb", "19"), { ok: true, value: "19" });
+  assert.equal(validateLegacyAdminSetting("timezone", "Not/A_Timezone").ok, false);
+  assert.deepEqual(validateLegacyAdminSetting("timezone", "Asia/Baghdad"), { ok: true, value: "Asia/Baghdad" });
+  assert.equal(validateLegacyAdminSetting("ilovepdf_url", "https://evililovepdf.com/path").ok, false);
+  assert.equal(validateLegacyAdminSetting("ilovepdf_url", "https://www.ilovepdf.com/ar/pdf_to_word").ok, true);
 });
