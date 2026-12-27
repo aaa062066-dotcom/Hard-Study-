@@ -206,17 +206,18 @@ function parseReminderOffset(raw){
  "أسبوع":10080,"اسبوع":10080,"أسابيع":10080,"اسابيع":10080,"week":10080,"weeks":10080,
  "شهر":43200,"أشهر":43200,"اشهر":43200,"month":43200,"months":43200,
  "سنة":525600,"سنوات":525600,"year":525600,"years":525600})[unit];
- const total=n*factor; return Number.isSafeInteger(total)&&total<=525600?total:null;
+ const total=n*factor; return Number.isSafeInteger(total)?total:null;
 }
-function baghdadWallNow(){
- const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Baghdad",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+function zonedWallNow(timeZone="Asia/Baghdad",date=new Date()){
+ const p=new Intl.DateTimeFormat("en-GB",{timeZone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(date);
  const v=Object.fromEntries(p.filter(x=>x.type!=="literal").map(x=>[x.type,x.value]));
  return v.year+"-"+v.month+"-"+v.day+" "+v.hour+":"+v.minute+":"+v.second;
 }
 function reminderWallTime(dueText,offsetMinutes){
  const raw=String(dueText||"").trim(),m=raw.match(/^(20\d{2})-(\d{2})-(\d{2})(?:\s+([01]\d|2[0-3]):([0-5]\d))?$/);
  if(!m)return null;
- const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),h=Number(m[4]||9),mi=Number(m[5]||0);
+ const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]),h=m[4]===undefined?Number(defaultHour):Number(m[4]),mi=Number(m[5]||0);
+ if(!Number.isInteger(h)||h<0||h>23)return null;
  const check=new Date(Date.UTC(y,mo-1,d));
  if(check.getUTCFullYear()!==y||check.getUTCMonth()!==mo-1||check.getUTCDate()!==d)return null;
  const date=new Date(Date.UTC(y,mo-1,d,h,mi)-Number(offsetMinutes)*60000);
@@ -236,21 +237,30 @@ async function showLegacyReminders(env,chatId,userId,taskId){
  keyboard.push([{text:"⬅️ العودة للمهام",callback_data:"legacy_filter:all"}]);
  await sendMessage(env,chatId,lines.join("\n"),{inline_keyboard:keyboard});
 }
-async function syncLegacyReminderQueue(env){
- const now=baghdadWallNow();
+async function reminderRuntimeConfig(env){
+ const rows=await env.DB.prepare("SELECT setting_key,setting_value FROM hs_legacy_settings WHERE setting_key IN ('timezone','default_reminder_hour')").all();
+ const values=Object.fromEntries(rows.results.map(x=>[x.setting_key,x.setting_value]));
+ let timeZone=values.timezone||"Asia/Baghdad";
+ try{new Intl.DateTimeFormat("en-US",{timeZone}).format(new Date());}catch{timeZone="Asia/Baghdad";}
+ const parsedHour=Number(values.default_reminder_hour??9);
+ const defaultHour=Number.isInteger(parsedHour)&&parsedHour>=0&&parsedHour<=23?parsedHour:9;
+ return {timeZone,defaultHour};
+}
+async function syncLegacyReminderQueue(env,config){
+ const now=zonedWallNow(config.timeZone);
  const rows=await env.DB.prepare("SELECT s.id setting_id,s.task_id,s.user_id,s.offset_minutes,t.due_text FROM hs_legacy_task_reminder_settings s JOIN hs_legacy_tasks t ON t.id=s.task_id WHERE t.is_done=0 AND t.due_text<>'' LIMIT 500").all();
  let added=0;
  for(const r of rows.results){
-  const remindAt=reminderWallTime(r.due_text,r.offset_minutes);
+  const remindAt=reminderWallTime(r.due_text,r.offset_minutes,config.defaultHour);
   if(!remindAt||remindAt<=now)continue;
   const ins=await env.DB.prepare("INSERT INTO hs_legacy_task_reminder_queue (setting_id,task_id,user_id,remind_at,sent_at,last_attempt_at,attempts) SELECT ?,?,?,?,'','',0 WHERE NOT EXISTS (SELECT 1 FROM hs_legacy_task_reminder_queue WHERE setting_id=? AND task_id=? AND user_id=? AND remind_at=?)").bind(r.setting_id,r.task_id,r.user_id,remindAt,r.setting_id,r.task_id,r.user_id,remindAt).run();
   added+=Number(ins.meta.changes||0);
  }
  return added;
 }
-async function deliverLegacyReminders(env){
- const now=baghdadWallNow(),retryBefore=new Date(Date.now()-10*60000);
- const retryWall=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Baghdad",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(retryBefore);
+async function deliverLegacyReminders(env,config){
+ const now=zonedWallNow(config.timeZone),retryBefore=new Date(Date.now()-10*60000);
+ const retryWall=new Intl.DateTimeFormat("en-GB",{timeZone:config.timeZone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(retryBefore);
  const rp=Object.fromEntries(retryWall.filter(x=>x.type!=="literal").map(x=>[x.type,x.value]));
  const retry=rp.year+"-"+rp.month+"-"+rp.day+" "+rp.hour+":"+rp.minute+":"+rp.second;
  const candidates=await env.DB.prepare("SELECT q.id,q.task_id,q.user_id,q.setting_id,t.title,t.due_text,s.disable_notification FROM hs_legacy_task_reminder_queue q JOIN hs_legacy_task_reminder_settings s ON s.id=q.setting_id AND s.user_id=q.user_id JOIN hs_legacy_tasks t ON t.id=q.task_id AND t.user_id=q.user_id WHERE q.sent_at='' AND q.remind_at<=? AND t.is_done=0 AND (q.last_attempt_at='' OR q.last_attempt_at<=?) ORDER BY q.remind_at LIMIT 25").bind(now,retry).all();
@@ -266,8 +276,9 @@ async function deliverLegacyReminders(env){
  return sent;
 }
 async function processLegacyReminders(env){
- const added=await syncLegacyReminderQueue(env);
- const sent=await deliverLegacyReminders(env);
+ const config=await reminderRuntimeConfig(env);
+ const added=await syncLegacyReminderQueue(env,config);
+ const sent=await deliverLegacyReminders(env,config);
  return {added,sent};
 }
 
@@ -531,8 +542,8 @@ async function handleMessage(env, message) {
     case "setting": {
       if(!await isLegacyAdmin(env.DB,userId)){await sendMessage(env,chatId,"هذا الأمر مخصص للإدارة.");break;}
       const p=parsed.argument.split("|").map(x=>x.trim()),key=p[0],value=p.slice(1).join(" | ");
-      const allowed=new Set(["welcome_text","maintenance_message","feature_tasks","feature_calculator","feature_pdf","feature_uase","label_tasks","label_calculator","label_pdf","label_uase"]);
-      if(!allowed.has(key)||!value||value.length>1000||(/^feature_/.test(key)&&!["0","1"].includes(value))){await sendMessage(env,chatId,"مفتاح غير مسموح أو قيمة غير صحيحة. راجع /admin.");break;}
+      const allowed=new Set(["welcome_text","maintenance_message","feature_tasks","feature_calculator","feature_pdf","feature_uase","label_tasks","label_calculator","label_pdf","label_uase","timezone","default_reminder_hour"]);
+      if(!allowed.has(key)||!value||value.length>1000||(/^feature_/.test(key)&&!["0","1"].includes(value))||(key==="default_reminder_hour"&&(!/^\\d{1,2}$/.test(value)||Number(value)>23))||(key==="timezone"&&!(()=>{try{new Intl.DateTimeFormat("en-US",{timeZone:value}).format(new Date());return true;}catch{return false;}})())){await sendMessage(env,chatId,"مفتاح غير مسموح أو قيمة غير صحيحة. راجع /admin.");break;}
       await env.DB.prepare("INSERT INTO hs_legacy_settings(setting_key,setting_value,updated_by,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=datetime('now')").bind(key,value,String(userId)).run();
       await logLegacyAudit(env.DB,userId,"setting:"+key,value);await sendMessage(env,chatId,"✅ تم تحديث الإعداد "+key+".");break;
     }
