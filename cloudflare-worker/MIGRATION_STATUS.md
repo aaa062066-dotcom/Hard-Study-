@@ -39,6 +39,11 @@ The Worker is now a partial port that uses the namespaced `hs_legacy_*` D1 table
 7. Run feature-by-feature acceptance checks and compare data counts and representative records.
 8. Only after approval, plan a controlled webhook cutover with a rollback path. Keep FadeHost and its backup intact until the new Worker is proven stable.
 
+## D1 migration command safety
+- Added explicit `d1:migrate:preview` and `d1:migrate:preview:local` scripts that use `wrangler.preview.toml` and target only `hard-study-preview-db`.
+- The production migration command is separately named `d1:migrate:production`; do not run it during this preview phase.
+- Migrations `0004_upload_sessions.sql` and `0005_pdf_sessions.sql` add only short-lived session tables. No migration has been applied by the source commits.
+
 ## Current deployment decision
 
 Do not deploy a live webhook or switch Telegram traffic yet. Continue implementation and testing in the isolated preview environment only.
