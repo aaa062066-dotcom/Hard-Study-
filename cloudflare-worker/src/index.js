@@ -791,7 +791,7 @@ async function runILoveApiFiles(env,tool,files,options={}){
   const upload=await fetch("https://"+task.server+"/v1/upload",{method:"POST",headers,body:form});
   if(!upload.ok)throw new Error("تعذر رفع أحد الملفات إلى iLoveAPI.");
   const result=await upload.json();if(!result.server_filename)throw new Error("لم يؤكد iLoveAPI استلام أحد الملفات.");
-  serverFiles.push({server_filename:result.server_filename,filename:file.name});
+  serverFiles.push({server_filename:result.server_filename,filename:file.name,...(Number.isInteger(file.rotate)?{rotate:file.rotate}:{})});
  }
  const process=await fetch("https://"+task.server+"/v1/process",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({task:task.task,tool,files:serverFiles,...options})});
  if(!process.ok)throw new Error("فشلت عملية "+tool+" لدى iLoveAPI.");
