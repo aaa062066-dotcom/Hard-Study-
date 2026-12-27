@@ -82,4 +82,5 @@ test("maps supported PDF actions to documented iLoveAPI tools", () => {
 test("uses recommended compression and page-based PDF image export", () => {
   assert.equal(pdfOperationDetails("compress").options.compression_level, "recommended");
   assert.equal(pdfOperationDetails("images").options.pdfjpg_mode, "pages");
+  assert.equal(pdfOperationDetails("split").options.fixed_range, 1);
 });
