@@ -250,6 +250,7 @@ test("parses safe, configurable PDF watermark settings", () => {
   assert.equal(defaults.layer, "below");
   const custom = parseWatermarkInput("سري | 1,3,4-9 | 50 | أسفل | يمين | Arial | 24 | #aabbcc | 30 | فوق");
   assert.equal(custom.pages, "1,3,4-9");
+  assert.equal(parseWatermarkInput("سري | 1،3،5-7").pages, "1,3,5-7");
   assert.equal(custom.vertical_position, "bottom");
   assert.equal(custom.horizontal_position, "right");
   assert.equal(custom.font_size, 24);
