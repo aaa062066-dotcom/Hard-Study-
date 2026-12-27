@@ -734,7 +734,7 @@ async function handleMessage(env, message) {
       if(!row){await sendMessage(env,chatId,"لم أعثر على المهمة ضمن مهامك.");break;}
       let due=target;
       if(/^\d{1,3}$/.test(target)){const base=new Date((row.due_text?row.due_text.slice(0,10):baghdadDateText())+"T12:00:00Z");base.setUTCDate(base.getUTCDate()+Number(target));due=base.toISOString().slice(0,10)+(row.due_text.length>10?" "+row.due_text.slice(11,16):"");}
-      if(!validTaskDue(due){await sendMessage(env,chatId,"التاريخ غير صحيح.");break;}
+      if(!validTaskDue(due)){await sendMessage(env,chatId,"التاريخ غير صحيح.");break;}
       await env.DB.prepare("UPDATE hs_legacy_tasks SET due_text=? WHERE id=? AND user_id=?").bind(due,id,String(userId)).run();
       await syncTaskCalendar(env,userId,id,row.title,due);
       await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,String(userId)).run();
