@@ -588,7 +588,7 @@ async function runILoveApiFiles(env,tool,files,options={}){
 async function handlePdfUpload(env,message){
  if(!message.from?.id)return false;
  const uid=String(message.from.id),chatId=message.chat.id;
- const session=await env.DB.prepare("SELECT operation,files_json,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
+ const session=await env.DB.prepare("SELECT operation,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
  if(session&&!await legacyFeatureEnabled(env.DB,"feature_pdf")){await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
  if(!session)return false;
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة التحويل. أرسل /docxpdf للبدء مجددًا.");return true;}
@@ -692,10 +692,11 @@ async function finishPdfBatch(env,message){
  const session=await env.DB.prepare("SELECT operation,files_json,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
  if(!session)return false;
  if(!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
- if(parsed.command==="cancelpdf"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء جلسة ملفات PDF.");return true;}
+ if(parsed.command==="cancelpdf"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء جلسة ملفات PDF.");return true;}
  if(!["pdf_merge","pdf_imagespdf"].includes(session.operation))return false;
- if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة الملفات. ابدأ من قائمة PDF مجددًا.");return true;}
- let entries=[];try{entries=JSON.parse(session.files_json||"[]");}catch{entries=[];}
+ if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة الملفات. ابدأ من قائمة PDF مجددًا.");return true;}
+ const listed=await env.DB.prepare("SELECT file_id,file_name,mime_type,file_size FROM hs_legacy_pdf_batch_files WHERE user_id=? ORDER BY id").bind(uid).all();
+ const entries=listed.results||[];
  const minimum=session.operation==="pdf_merge"?2:1;
  if(entries.length<minimum){await sendMessage(env,chatId,session.operation==="pdf_merge"?"أضف ملفي PDF على الأقل قبل الدمج.":"أرسل صورة واحدة على الأقل قبل التحويل.");return true;}
  if(!env.ILOVEAPI_SECRET_KEY){await sendMessage(env,chatId,"يلزم إضافة سر ILOVEAPI_SECRET_KEY إلى Preview Worker.");return true;}
@@ -709,7 +710,7 @@ async function finishPdfBatch(env,message){
    if(!response.ok)throw new Error("تعذر تنزيل أحد الملفات من Telegram.");
    const bytes=await response.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("أحد الملفات فارغ أو يتجاوز 20 MB.");
    total+=bytes.byteLength;if(total>40*1024*1024)throw new Error("الحجم الإجمالي للملفات يتجاوز 40 MB.");
-   files.push({name:entry.name,mime:entry.mime,bytes});
+   files.push({name:entry.file_name,mime:entry.mime_type,bytes});
   }
   const details=pdfOperationDetails(session.operation.slice(4));
   const output=await runILoveApiFiles(env,details.tool,files,details.options);
@@ -721,6 +722,7 @@ async function finishPdfBatch(env,message){
   const sent=await fetch(TELEGRAM_API+"/bot"+env.TELEGRAM_BOT_TOKEN+"/sendDocument",{method:"POST",body:form});
   const result=await sent.json();if(!sent.ok||!result.ok)throw new Error("تعذر إرسال ملف PDF الناتج.");
   await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();
+  await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(uid).run();
  }catch(error){await logLegacyError(env.DB,session.operation,error);await sendMessage(env,chatId,"تعذر إكمال العملية: "+String(error.message||error).slice(0,350)+"\nيمكنك إعادة المحاولة بإرسال /finishpdf مجددًا.");}
  return true;
 }
