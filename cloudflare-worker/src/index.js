@@ -391,6 +391,31 @@ async function handleLegacyTaskInteractionMessage(env,message){
  }
  if(command)return false;
  const id=Number(session.task_id);
+ if(session.action==="add"){
+  if(session.step==="title"){
+   if(!text||text.length>160){await sendMessage(env,chatId,"عنوان المهمة مطلوب وبحد أقصى 160 حرفًا.");return true;}
+   await env.DB.prepare("UPDATE hs_legacy_task_sessions SET draft_title=?,step='due',expires_at=datetime('now','+30 minutes') WHERE user_id=?").bind(text,userId).run();
+   await sendMessage(env,chatId,"📅 أرسل الموعد YYYY-MM-DD أو أرسل - إذا كانت بلا موعد.");
+   return true;
+  }
+  if(session.step==="due"){
+   const due=text==="-"?"":normalizeDigits(text);
+   if(due&&!validTaskDue(due)){await sendMessage(env,chatId,"التاريخ غير صحيح. استخدم YYYY-MM-DD أو YYYY-MM-DD HH:MM أو -.");return true;}
+   await env.DB.prepare("UPDATE hs_legacy_task_sessions SET draft_due=?,step='priority',expires_at=datetime('now','+30 minutes') WHERE user_id=?").bind(due,userId).run();
+   await sendMessage(env,chatId,"⭐ أرسل الأهمية من 0 إلى 5.");
+   return true;
+  }
+  if(session.step==="priority"){
+   const normalized=normalizeDigits(text),priority=Number(normalized);
+   if(!/^[0-5]$/.test(normalized)){await sendMessage(env,chatId,"أرسل رقمًا من 0 إلى 5.");return true;}
+   const result=await env.DB.prepare("INSERT INTO hs_legacy_tasks(user_id,title,due_text,priority,is_done,created_at) VALUES(?,?,?,?,0,datetime('now'))").bind(userId,session.draft_title,session.draft_due,priority).run();
+   const id=Number(result.meta.last_row_id||0);
+   if(id&&session.draft_due)await syncTaskCalendar(env,userId,id,session.draft_title,session.draft_due);
+   await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE user_id=?").bind(userId).run();
+   await listLegacyTasks(env,chatId,userId,"all","", "✅ أُضيفت المهمة الجديدة #"+id+".");
+   return true;
+  }
+ }
  if(session.action==="edit"){
   if(session.step==="title"){
    if(!text||text.length>160){await sendMessage(env,chatId,"العنوان مطلوب وبحد أقصى 160 حرفًا. أعد إرساله أو استخدم /cancel.");return true;}
