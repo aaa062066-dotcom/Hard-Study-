@@ -88,29 +88,23 @@ async function listTasks(env, chatId, userId) {
 const LEGACY_OWNER_ID = "1153829962";
 
 // Read-only bridge for the imported FadeHost records. Never writes to legacy tables.
-async function listLegacyTasks(env, chatId, userId) {
-  if (String(userId) !== LEGACY_OWNER_ID) {
-    await sendMessage(env, chatId, "هذا الأمر مخصص لمالك البوت فقط.");
-    return;
-  }
-  const result = await env.DB.prepare(
-    "SELECT id, title, due_text, priority, is_done FROM hs_legacy_tasks WHERE user_id = ? ORDER BY is_done, CASE WHEN due_text = '' THEN 1 ELSE 0 END, due_text ASC, id DESC LIMIT 30",
-  ).bind(String(userId)).all();
-  if (!result.results.length) {
-    await sendMessage(env, chatId, "لم أعثر على مهام قديمة مرتبطة بحساب تيليجرام هذا. لم يتم تعديل أي بيانات.");
-    return;
-  }
-  const lines = ["🗂 مهامك المستعادة من نسخة البوت القديم:"];
-  for (const task of result.results) {
-    const status = Number(task.is_done) ? "✅" : "⏳";
-    const priority = Number(task.priority) > 0 ? "⭐".repeat(Math.min(5, Number(task.priority))) : "⚪";
-    const due = task.due_text ? " | " + task.due_text : "";
-    lines.push(status + " #" + task.id + " " + task.title + " | " + priority + due);
-  }
-  lines.push("\nهذه معاينة للقراءة فقط. لم يتم نقل المهام أو تغييرها.");
-  await sendMessage(env, chatId, lines.join("\n"));
+function normalizeDigits(value) { return String(value || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)); }
+function parseLegacyTaskInput(raw) {
+  let value=normalizeDigits(raw).trim(); if(!value) throw new Error("اكتب عنوان المهمة أولاً.");
+  let due=""; const patterns=[/\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}:\d{2}))?\b/,/\b(\d{1,2})[-/](\d{1,2})[-/](20\d{2})(?:[ T](\d{1,2}:\d{2}))?\b/,/\b(\d{1,2})[-/](\d{1,2})\b/];
+  for(let i=0;i<patterns.length;i++){ const m=value.match(patterns[i]); if(!m) continue; let y,mo,d,clock="";
+    if(i===0){y=m[1];mo=m[2];d=m[3];clock=m[4]||"";} else if(i===1){d=m[1];mo=m[2];y=m[3];clock=m[4]||"";} else {d=m[1];mo=m[2];const n=new Date();y=String(n.getFullYear());const c=new Date(Number(y),Number(mo)-1,Number(d));if(c<new Date(n.getFullYear(),n.getMonth(),n.getDate()))y=String(n.getFullYear()+1);}
+    const yy=Number(y),mm=Number(mo),dd=Number(d),check=new Date(yy,mm-1,dd); if(check.getFullYear()!==yy||check.getMonth()!==mm-1||check.getDate()!==dd) throw new Error("التاريخ غير صحيح. استخدم YYYY-MM-DD أو يوم-شهر.");
+    due=String(yy).padStart(4,"0")+"-"+String(mm).padStart(2,"0")+"-"+String(dd).padStart(2,"0")+(clock?" "+clock:""); value=value.replace(m[0]," "); break; }
+  let priority=0;const pm=value.match(/(?:^|[\s/])([0-5])\s*$/);if(pm){priority=Number(pm[1]);value=value.slice(0,pm.index)+" ";}
+  const title=value.replace(/[\s/|،]+$/g,"").replace(/^[\s/|،]+/g,"").replace(/\s+/g," ").trim();if(!title)throw new Error("لم أستطع تحديد عنوان المهمة.");return {title:title.slice(0,500),due,priority};
 }
-
+async function listLegacyTasks(env,chatId,userId){
+  const r=await env.DB.prepare("SELECT id,title,due_text,priority,is_done FROM hs_legacy_tasks WHERE user_id=? ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 30").bind(String(userId)).all();
+  if(!r.results.length){await sendMessage(env,chatId,"📝 لا توجد مهام حالياً. أرسل /add عنوان المهمة لإضافة أول مهمة.");return;}
+  const lines=["📝 قائمة المهام:"],keyboard=[];for(const t of r.results){const done=Number(t.is_done);const p=Number(t.priority)>0?"⭐".repeat(Math.min(5,Number(t.priority))):"⚪";lines.push((done?"✅":"⏳")+" #"+t.id+" "+t.title+" | "+p+(t.due_text?" | "+t.due_text:" | بلا موعد"));keyboard.push([{text:done?"↩️ إعادة #"+t.id:"✅ إكمال #"+t.id,callback_data:"legacy_toggle:"+t.id},{text:"🗑️ حذف #"+t.id,callback_data:"legacy_delete:"+t.id}]);}
+  await sendMessage(env,chatId,lines.join("\n"),{inline_keyboard:keyboard});
+}
 async function listLegacyProfile(env, chatId, userId) {
   if (String(userId) !== LEGACY_OWNER_ID) {
     await sendMessage(env, chatId, "هذا الأمر مخصص لمالك البوت فقط.");
@@ -201,19 +195,13 @@ async function handleMessage(env, message) {
       await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
       break;
     case "add": {
-      if (!parsed.argument) {
-        await sendMessage(env, chatId, "اكتب عنوان المهمة بعد الأمر، مثال:\n/add مراجعة نظرية السيطرة");
-        break;
-      }
-      const inserted = await env.DB.prepare(
-        "INSERT INTO hs_tasks (telegram_user_id, title) VALUES (?, ?)",
-      ).bind(String(userId), parsed.argument.slice(0, 500)).run();
-      await sendMessage(env, chatId, `✅ أُضيفت المهمة بنجاح. رقمها: #${inserted.meta.last_row_id}`);
-      break;
+      if(!parsed.argument){await sendMessage(env,chatId,"اكتب المهمة بعد الأمر. مثال:\n/add مراجعة نظرية السيطرة / 2027-01-07 / 5");break;}
+      const task=parseLegacyTaskInput(parsed.argument);
+      const ins=await env.DB.prepare("INSERT INTO hs_legacy_tasks (user_id,title,due_text,priority,is_done,created_at) VALUES (?,?,?,?,0,datetime('now'))").bind(String(userId),task.title,task.due,task.priority).run();
+      if(task.due) await env.DB.prepare("INSERT INTO hs_legacy_calendar (user_id,task_id,title,event_date,created_at) VALUES (?,?,?,?,datetime('now'))").bind(String(userId),ins.meta.last_row_id,task.title,task.due).run();
+      await sendMessage(env,chatId,"✅ أُضيفت المهمة. رقمها: #"+ins.meta.last_row_id+"\nاستخدم /tasks لعرض القائمة.");break;
     }
-    case "tasks":
-      await listTasks(env, chatId, userId);
-      break;
+    case "tasks": await listLegacyTasks(env,chatId,userId); break;
     case "legacy_tasks":
       await listLegacyTasks(env, chatId, userId);
       break;
@@ -233,9 +221,7 @@ async function handleMessage(env, message) {
         await sendMessage(env, chatId, `اكتب رقم المهمة بعد الأمر، مثال: /${parsed.command} 12`);
         break;
       }
-      const sql = parsed.command === "done"
-        ? "UPDATE hs_tasks SET is_done = 1 WHERE id = ? AND telegram_user_id = ?"
-        : "DELETE FROM hs_tasks WHERE id = ? AND telegram_user_id = ?";
+      const sql = parsed.command === "done" ? "UPDATE hs_legacy_tasks SET is_done = 1 WHERE id = ? AND user_id = ?" : "DELETE FROM hs_legacy_tasks WHERE id = ? AND user_id = ?";
       const result = await env.DB.prepare(sql).bind(id, String(userId)).run();
       await sendMessage(env, chatId, result.meta.changes
         ? (parsed.command === "done" ? "✅ تم إكمال المهمة." : "🗑️ تم حذف المهمة.")
@@ -249,16 +235,19 @@ async function handleMessage(env, message) {
 
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
-  const match = (callback.data || "").match(/^done:(\d+)$/);
-  if (!match) {
-    await answerCallback(env, callback.id, "هذا الإجراء غير متاح.");
-    return;
+  const match=(callback.data||"").match(/^legacy_(toggle|delete):(\d+)$/);
+  if(!match){await answerCallback(env,callback.id,"هذا الإجراء غير متاح.");return;}
+  const id=Number(match[2]),action=match[1],uid=String(callback.from.id);
+  const sql=action==="toggle"?"UPDATE hs_legacy_tasks SET is_done=1-is_done WHERE id=? AND user_id=?":"DELETE FROM hs_legacy_tasks WHERE id=? AND user_id=?";
+  const result=await env.DB.prepare(sql).bind(id,uid).run();
+  if(action==="delete"&&result.meta.changes){
+    await env.DB.prepare("DELETE FROM hs_legacy_calendar WHERE task_id=? AND user_id=?").bind(id,uid).run();
+    await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=?").bind(id,uid).run();
+    await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_settings WHERE task_id=? AND user_id=?").bind(id,uid).run();
+    await env.DB.prepare("DELETE FROM hs_legacy_task_reminders WHERE task_id=? AND user_id=?").bind(id,uid).run();
   }
-  const result = await env.DB.prepare(
-    "UPDATE hs_tasks SET is_done = 1 WHERE id = ? AND telegram_user_id = ?",
-  ).bind(Number(match[1]), String(callback.from.id)).run();
-  await answerCallback(env, callback.id, result.meta.changes ? "تم إكمال المهمة ✅" : "المهمة غير موجودة.");
-  await listTasks(env, callback.message.chat.id, callback.from.id);
+  await answerCallback(env,callback.id,result.meta.changes?(action==="toggle"?"تم تحديث حالة المهمة.":"تم حذف المهمة."):"المهمة غير موجودة.");
+  await listLegacyTasks(env,callback.message.chat.id,callback.from.id);
 }
 
 async function handleUpdate(env, update) {
