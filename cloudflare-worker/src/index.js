@@ -68,7 +68,7 @@ function commandOf(text = "") {
   const m = text.trim().match(/^\/([a-z0-9_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
   return m ? { command: m[1].toLowerCase(), argument: (m[2] || "").trim() } : null;
 }
-function normalizeDigits(value) {
+export function normalizeDigits(value) {
   return String(value || "").replace(/[٠-٩۰-۹]/g, d => "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹".indexOf(d) < 10
     ? String("٠١٢٣٤٥٦٧٨٩".indexOf(d)) : String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
 }
@@ -96,7 +96,7 @@ function nextDate(day, month, year) {
   if (!year && result < isoDate(t.y,t.m,t.d)) result = isoDate(t.y+1,month,day);
   return result;
 }
-function parseTaskDetails(raw) {
+export function parseTaskDetails(raw) {
   let value = normalizeDigits(raw).trim(), due = "", priority = null, span = null, dateMatch = null;
   const names = Object.keys(MONTHS).sort((a,b)=>b.length-a.length);
   const monthAlt = names.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|");
@@ -133,7 +133,7 @@ function parseTaskDetails(raw) {
   if (!title) throw new Error("اسم المهمة مطلوب.");
   return { title:title.slice(0,160), due, priority:priority ?? 0 };
 }
-function parseDurationMinutes(raw) {
+export function parseDurationMinutes(raw) {
   const value = normalizeDigits(raw).toLowerCase();
   const m = /(\d+)?\s*(دقيقة|دقائق|دقيقه|دقايق|minute|minutes|min|ساعتين|ساعتان|ساعة|ساعات|ساعه|hour|hours|hr|يومين|يوم|أيام|ايام|day|days|أسبوعين|اسبوعين|أسبوع|اسبوع|أسابيع|اسابيع|week|weeks|شهرين|شهر|أشهر|اشهر|month|months|سنتين|سنة|سنوات|year|years)/i.exec(value);
   if (!m || Number(m[1] || 1) < 1) throw new Error("اكتب مدة صحيحة، مثل 15 دقيقة أو ساعتين أو 3 أيام.");
