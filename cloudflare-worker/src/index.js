@@ -1580,7 +1580,7 @@ async function handleCallback(env, callback) {
    await sendMessage(env,callback.message.chat.id,"أرسل ملف PDF لتدويره "+rotateChoice[1]+" درجة.");
    return;
   }
-  const pdfOperation=data.match(/^legacy_pdf_op_(compress|ocr|images|text|split|repair|pdfa|pagenum|markdown|merge|imagespdf|rotate|watermark|remove|reorder)$/);
+  const pdfOperation=data.match(/^legacy_pdf_op_(compress|ocr|images|text|split|repair|pdfa|pagenum|markdown|merge|imagespdf|rotate|watermark|remove|reorder|header|footer)$/);
   if(pdfOperation){await answerCallback(env,callback.id);await startPdfOperation(env,callback.message.chat.id,callback.from.id,pdfOperation[1]);return;}
   if(data==="legacy_pdf_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"تم إلغاء التحويل.");await sendMessage(env,callback.message.chat.id,"أُلغيت جلسة التحويل.",await homeKeyboard(env));return;}
   if(data==="legacy_home_tasks"){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id);return;}
