@@ -12,6 +12,7 @@ import {
   runILoveApiFiles,
   buildTaskRichMessage,
   createDocxFromText,
+  extractDocxText,
 } from "../src/index.js";
 
 test("normalizes Arabic and Persian digits", () => {
@@ -176,4 +177,11 @@ test("creates a valid ZIP-based DOCX with Arabic RTL text, heading styles and se
   assert.ok(packageText.includes('w:ascii="Times New Roman"'));
   assert.ok(packageText.includes('w:val="28"'));
   assert.ok(packageText.includes("هذا نص عربي &amp; English."));
+});
+
+test("extracts Arabic text from a generated DOCX package", async () => {
+  const docx = createDocxFromText("# عنوان التقرير\nهذا نص عربي & English.");
+  const text = await extractDocxText(docx);
+  assert.ok(text.includes("عنوان التقرير"));
+  assert.ok(text.includes("هذا نص عربي & English."));
 });
