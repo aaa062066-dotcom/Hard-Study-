@@ -38,7 +38,7 @@ npx wrangler deploy --config wrangler.preview.toml
 Only deploy after Preview D1 migrations and Preview secrets are ready. Do not deploy using the production `wrangler.toml` during this phase.
 
 ## Implemented preview paths
-- Task management with a native RTL Rich Message table, per-row actions, inline guided edit/postpone, filters, search, statistics, and one editable panel that moves below each new user message.
+- Task management with a native RTL Rich Message table, per-row actions, inline guided add/edit/postpone, filters, search, statistics, and one editable panel that moves below each new user message.
 - Task reminders with Baghdad as the default timezone, a default 09:00 hour, configurable `timezone` and `default_reminder_hour`, silent delivery, retries, and a one-minute scheduled worker.
 - Profile, notes, calendar, basic administration, feature toggles, audit and error logs.
 - Calculator Mini App launch.
