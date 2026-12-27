@@ -191,8 +191,10 @@ async function listLegacyTasks(env,chatId,userId,filter="all",search=""){
  keyboard.push([{text:"🔔 تذكيرات #"+t.id,callback_data:"legacy_reminders:"+t.id}]);}
  keyboard.push([{text:"⏳ غير مكتملة",callback_data:"legacy_filter:open"},{text:"📅 اليوم",callback_data:"legacy_filter:today"}]);
  keyboard.push([{text:"🔴 المتأخرة",callback_data:"legacy_filter:overdue"},{text:"📆 القادمة",callback_data:"legacy_filter:upcoming"}]);
- keyboard.push([{text:"⭐ أهمية 5",callback_data:"legacy_filter:priority:5"},{text:"🗂️ الكل",callback_data:"legacy_filter:all"}]);
- keyboard.push([{text:"📊 الإحصائيات",callback_data:"legacy_stats"}]);
+ keyboard.push([{text:"✅ مكتملة",callback_data:"legacy_filter:done"},{text:"📭 بلا موعد",callback_data:"legacy_filter:no_date"}]);
+ keyboard.push([{text:"⚪ بلا أهمية",callback_data:"legacy_filter:no_priority"},{text:"⭐ أهمية 1",callback_data:"legacy_filter:priority:1"}]);
+ keyboard.push([{text:"⭐ أهمية 2",callback_data:"legacy_filter:priority:2"},{text:"⭐ أهمية 3",callback_data:"legacy_filter:priority:3"},{text:"⭐ أهمية 4",callback_data:"legacy_filter:priority:4"},{text:"⭐ أهمية 5",callback_data:"legacy_filter:priority:5"}]);
+ keyboard.push([{text:"🗂️ الكل",callback_data:"legacy_filter:all"},{text:"📊 الإحصائيات",callback_data:"legacy_stats"}]);
  await sendMessage(env,chatId,lines.join("\n"),{inline_keyboard:keyboard});
 }
 function parseReminderOffset(raw){
