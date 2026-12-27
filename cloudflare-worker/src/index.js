@@ -312,6 +312,9 @@ async function handleCallback(env, callback) {
     await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_settings WHERE task_id=? AND user_id=?").bind(id,uid).run();
     await env.DB.prepare("DELETE FROM hs_legacy_task_reminders WHERE task_id=? AND user_id=?").bind(id,uid).run();
   }
+  if(action==="toggle"&&result.meta.changes){
+    await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE task_id=? AND user_id=? AND EXISTS (SELECT 1 FROM hs_legacy_tasks WHERE id=? AND user_id=? AND is_done=1)").bind(id,uid,id,uid).run();
+  }
   await answerCallback(env,callback.id,result.meta.changes?(action==="toggle"?"تم تحديث حالة المهمة.":"تم حذف المهمة."):"المهمة غير موجودة.");
   await listLegacyTasks(env,callback.message.chat.id,callback.from.id);
 }
