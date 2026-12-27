@@ -303,6 +303,10 @@ export default {
     }
 
     if (url.pathname === "/setup-webhook" && request.method === "POST") {
+      // Fail closed by default. Explicitly enable webhook registration only on the intended production Worker.
+      if (env.WEBHOOK_SETUP_ENABLED !== "true") {
+        return json({ ok: false, error: "Webhook setup is disabled for this Worker environment" }, 403);
+      }
       const missing = ["WEBHOOK_SETUP_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"]
         .filter((name) => !env[name]);
       if (missing.length) {
