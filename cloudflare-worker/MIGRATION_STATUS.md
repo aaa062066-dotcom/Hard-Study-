@@ -65,7 +65,7 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Added a scheduled Worker handler that runs every minute in `wrangler.preview.toml`, creates future queue entries from legacy reminder settings, and delivers due reminders.
 - Queue delivery claims each row conditionally before sending, retries failed deliveries after ten minutes, and marks successful deliveries as sent. Migration `0006_reminder_queue_idempotency.sql` adds a unique queue key, and inserts use `OR IGNORE` to protect against overlapping cron executions. The production Wrangler config was not given a cron trigger.
 - The scheduler defaults to Baghdad wall-clock time and 09:00, and now honors validated `timezone` and `default_reminder_hour` settings. The admin `/setting` command can update these two values.
-- Added 19 automated Node.js tests across both Worker test files for digit normalization, multilingual task parsing, date validation, task filters, reminder offsets, default-hour arithmetic, midnight rollover, and timezone formatting. The Worker test workflow runs `npm test`; the Cloudflare validation workflow applies all migrations 0001-0007 to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run.
+- Added 19 automated Node.js tests across both Worker test files for digit normalization, multilingual task parsing, date validation, task filters, reminder offsets, default-hour arithmetic, midnight rollover, and timezone formatting. The Worker test workflow runs `npm test`; the Cloudflare validation workflow applies all migrations 0001-0008 to a disposable SQLite database, checks the reminder unique index, and performs a Wrangler dry-run.
 - This code is committed to the preview branch only. It is not active until the preview Worker is deployed with the preview config and its isolated D1 migrations/schema are verified.
 
 ## Additional preview feature ports
@@ -78,10 +78,10 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Added migration `0004_upload_sessions.sql`; it is not applied to either D1 database by these source changes.
 
 ## PDF/Word preview bridge
-- Added a PDF menu with DOCX-to-PDF plus single-file iLoveAPI actions for compression, OCR, PDF-to-JPG, text extraction, split, repair, and PDF/A conversion. These use the documented `compress`, `pdfocr`, `pdfjpg`, `extract`, `split`, `repair`, `pdfa`, `pagenumber`, and `pdfmarkdown` task tools.
+- Added a PDF menu with DOCX-to-PDF plus single-file iLoveAPI actions for compression, OCR, PDF-to-JPG, text extraction, split, repair, and PDF/A conversion. These use the documented `compress`, `pdfocr`, `pdfjpg`, `extract`, `split`, `repair`, `pdfa`, `pagenumber`, `pdfmarkdown`, `merge`, and `imagepdf` task tools. Multi-file merge and multi-image-to-PDF sessions store ordered Telegram file IDs in the short-lived PDF session table, then download and process them as one iLoveAPI task.
 - The user starts conversion with `/docxpdf`, then sends a DOCX file. The Worker downloads it through Telegram, uploads/processes it with iLoveAPI, validates the returned PDF signature, and sends the PDF back through Telegram.
-- Added migration `0005_pdf_sessions.sql` for short-lived conversion state. This is not applied to either D1 database by these source changes.
-- These operations require the `ILOVEAPI_SECRET_KEY` Preview secret and end-to-end acceptance tests. PDF-to-Word remains an external iLovePDF website handoff because the legacy implementation explicitly reports that operation unavailable through iLoveAPI. Batch merge, multi-image-to-PDF, editable watermark/page-number settings, and the remaining legacy page-editing tools are still not ported.
+- Added migration `0005_pdf_sessions.sql` for short-lived conversion state and migration `0008_pdf_batch_files.sql` for ordered multi-file session metadata. This is not applied to either D1 database by these source changes.
+- These operations require the `ILOVEAPI_SECRET_KEY` Preview secret and end-to-end acceptance tests. PDF-to-Word remains an external iLovePDF website handoff because the legacy implementation explicitly reports that operation unavailable through iLoveAPI. Editable watermark settings, rotation/reordering/deleting pages, text-to-PDF/Word, DOCX-to-text, and the remaining legacy page-editing tools are still not ported.
 
 ## Remaining task-manager parity gaps
 
