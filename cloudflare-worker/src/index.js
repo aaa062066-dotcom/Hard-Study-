@@ -190,8 +190,13 @@ async function sendOrEditRichPanel(env,chatId,userId,richMessage,replyMarkup){
    await telegram(env,"editMessageText",{chat_id:existing.chat_id||chatId,message_id:existing.message_id,rich_message:richMessage,reply_markup:replyMarkup});
    return;
   }catch(error){
-   if(String(error.message||"").includes("message is not modified"))return;
-   console.warn("Rich task panel edit failed; replacing it",error?.message||"unknown");
+   const message=String(error.message||"").toLowerCase();
+   if(message.includes("message is not modified"))return;
+   if(!message.includes("message to edit not found")&&!message.includes("can't be edited")){
+    await logLegacyError(env.DB,"rich_panel_edit",error);
+    throw error;
+   }
+   console.warn("Rich task panel is no longer editable; sending a replacement",error?.message||"unknown");
   }
  }
  let sent;
