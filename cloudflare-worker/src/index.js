@@ -1362,9 +1362,14 @@ async function showLegacyAdminUi(env,chatId){
 async function showLegacyAdminSystem(env,chatId){
  const tz=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key='timezone'").first();
  const hour=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key='default_reminder_hour'").first();
- await sendMessage(env,chatId,"🕒 إعدادات النظام\nالمنطقة الزمنية: "+(tz?.setting_value||"Asia/Baghdad")+"\nساعة التذكير الافتراضية: "+(hour?.setting_value||"9")+":00",{inline_keyboard:[
+ const maintenance=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key='maintenance_mode'").first();
+ const maxPdf=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key='max_pdf_mb'").first();
+ await sendMessage(env,chatId,"🕒 إعدادات النظام\nالمنطقة الزمنية: "+(tz?.setting_value||"Asia/Baghdad")+"\nساعة التذكير الافتراضية: "+(hour?.setting_value||"9")+":00\nالصيانة: "+(maintenance?.setting_value==="1"?"مفعّلة":"متوقفة")+"\nحد PDF: "+(maxPdf?.setting_value||"19")+" MB",{inline_keyboard:[
   [{text:"🌍 تغيير المنطقة الزمنية",callback_data:"legacy_admin_input:setting:timezone"}],
   [{text:"⏰ تغيير ساعة التذكير",callback_data:"legacy_admin_input:setting:default_reminder_hour"}],
+  [{text:maintenance?.setting_value==="1"?"🟢 إيقاف الصيانة":"🛠 تفعيل الصيانة",callback_data:"legacy_admin_maintenance"}],
+  [{text:"💬 رسالة الصيانة",callback_data:"legacy_admin_input:setting:maintenance_message"}],
+  [{text:"📄 حد حجم PDF",callback_data:"legacy_admin_input:setting:max_pdf_mb"}],
   [{text:"⬅️ الإدارة",callback_data:"legacy_admin_home"}]
  ]});
 }
@@ -1411,6 +1416,13 @@ async function handleLegacyAdminCallback(env,callback){
  if(!await isLegacyAdmin(env.DB,userId)){await answerCallback(env,callback.id,"لا تملك صلاحية الإدارة.");return;}
  await answerCallback(env,callback.id);
  if(data==="legacy_admin_home")return showLegacyAdminPanel(env,chatId);
+ if(data==="legacy_admin_maintenance"){
+  const current=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key='maintenance_mode'").first();
+  const value=current?.setting_value==="1"?"0":"1";
+  await env.DB.prepare("INSERT INTO hs_legacy_settings(setting_key,setting_value,updated_by,updated_at) VALUES('maintenance_mode',?,?,datetime('now')) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=datetime('now')").bind(value,String(userId)).run();
+  await logLegacyAudit(env.DB,userId,"maintenance",value);
+  return showLegacyAdminSystem(env,chatId);
+ }
  if(data==="legacy_admin_status")return showLegacyAdminStatus(env,chatId);
  if(data==="legacy_admin_features")return showLegacyAdminFeatures(env,chatId);
  if(data==="legacy_admin_users")return showLegacyAdminUsers(env,chatId);
