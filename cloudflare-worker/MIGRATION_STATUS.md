@@ -81,7 +81,7 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Added a PDF menu with DOCX-to-PDF plus single-file iLoveAPI actions for compression, OCR, PDF-to-JPG, text extraction, split, repair, and PDF/A conversion. These use the documented `compress`, `pdfocr`, `pdfjpg`, `extract`, `split`, `repair`, and `pdfa` task tools.
 - The user starts conversion with `/docxpdf`, then sends a DOCX file. The Worker downloads it through Telegram, uploads/processes it with iLoveAPI, validates the returned PDF signature, and sends the PDF back through Telegram.
 - Added migration `0005_pdf_sessions.sql` for short-lived conversion state. This is not applied to either D1 database by these source changes.
-- This feature requires the `ILOVEAPI_SECRET_KEY` Preview secret and an end-to-end test. PDF-to-Word remains an external iLovePDF website handoff because the legacy implementation explicitly reports that operation unavailable through iLoveAPI.
+- These operations require the `ILOVEAPI_SECRET_KEY` Preview secret and end-to-end acceptance tests. PDF-to-Word remains an external iLovePDF website handoff because the legacy implementation explicitly reports that operation unavailable through iLoveAPI. Batch merge, multi-image-to-PDF, editable watermark/page-number settings, and the remaining legacy page-editing tools are still not ported.
 
 ## Remaining task-manager parity gaps
 
