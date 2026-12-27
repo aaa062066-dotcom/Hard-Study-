@@ -15,7 +15,7 @@ From `cloudflare-worker`, the preview migration command is:
 npm run d1:migrate:preview
 ```
 
-It uses `wrangler.preview.toml` and targets `hard-study-preview-db`. Migrations 0001 through 0005 create the preview schema and short-lived UASE/PDF session tables. No migration is applied automatically by a Git commit.
+It uses `wrangler.preview.toml` and targets `hard-study-preview-db`. Migrations 0001 through 0006 create the preview schema, short-lived UASE/PDF session tables, and a unique reminder-queue key. No migration is applied automatically by a Git commit.
 
 ## Preview secrets
 Add secrets in the Preview environment only, using Cloudflare's secret controls:
@@ -39,11 +39,11 @@ Only deploy after Preview D1 migrations and Preview secrets are ready. Do not de
 
 ## Implemented preview paths
 - Task management, filters, multilingual task dates, search, edit, postpone, statistics.
-- Baghdad task reminders with silent delivery, retries, and a one-minute scheduled worker.
+- Task reminders with Baghdad as the default timezone, a default 09:00 hour, configurable `timezone` and `default_reminder_hour`, silent delivery, retries, and a one-minute scheduled worker.
 - Profile, notes, calendar, basic administration, feature toggles, audit and error logs.
 - Calculator Mini App launch.
 - UASE Telegram upload bridge.
 - DOCX-to-PDF through iLoveAPI; PDF-to-Word is an external iLovePDF handoff.
 
 ## Not yet accepted
-No live Preview D1 migration, Preview Worker deployment, test-bot webhook, UASE staging upload, or iLoveAPI conversion has been run from this code branch. These require the separate Preview setup above. The PR must remain a draft until the acceptance checklist passes.
+No live Preview D1 migration, Preview Worker deployment, test-bot webhook, UASE staging upload, or iLoveAPI conversion has been run from this code branch. The Node helper tests and disposable-SQLite migration checks run through GitHub Actions. These require the separate Preview setup above. The PR must remain a draft until the acceptance checklist passes.
