@@ -218,3 +218,8 @@ test("passes per-file rotation attributes to the iLoveAPI task", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("calculates reminder offsets across daylight-saving transitions", () => {
+  assert.equal(reminderWallTime("2027-03-14 02:30", 30, 9, "America/New_York"), null);
+  assert.equal(reminderWallTime("2027-03-14 03:30", 60, 9, "America/New_York"), "2027-03-14 01:30:00");
+});
