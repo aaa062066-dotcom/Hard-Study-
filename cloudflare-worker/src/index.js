@@ -336,6 +336,64 @@ function homeKeyboard(){
 async function sendHelp(env,chatId){
  await sendMessage(env,chatId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة / التاريخ / الأهمية\n/tasks عرض المهام\n/filter overdue تصفية المهام\n/search كلمة البحث\n/stats إحصائيات المهام\n/edit ID | العنوان | التاريخ أو - | الأهمية 0-5\n/postpone ID | YYYY-MM-DD أو عدد الأيام\n/reminders ID عرض تذكيرات المهمة\n/remind ID | المدة | صامت إضافة تذكير\n/profile عرض الملف الشخصي\n/setprofile الاسم | الجامعة | القسم | المرحلة\n/notes عرض الملاحظات\n/note العنوان | النص\n/delnote ID حذف ملاحظة\n/calendar عرض التقويم\n/event العنوان | YYYY-MM-DD إضافة حدث\n/delevent ID حذف حدث\n/done ID إكمال مهمة\n/delete ID حذف مهمة\n\nالتذكيرات تعمل وفق توقيت بغداد، والموعد دون ساعة يُحسب 09:00 صباحًا.");
 }
+const UASE_UPLOAD_API_URL_DEFAULT="https://aaa062066-dotcom-production.up.railway.app";
+function uaseUploadKeyboard(count){
+ const rows=[];
+ if(Number(count)>0)rows.push([{text:"✅ إنهاء الإضافة",callback_data:"uase_upload_finish"}]);
+ rows.push([{text:"إلغاء الجلسة",callback_data:"uase_upload_cancel"}]);
+ return {inline_keyboard:rows};
+}
+async function startUaseUpload(env,chatId,userId,token){
+ if(!/^[A-Za-z0-9_-]{20,100}$/.test(token)){await sendMessage(env,chatId,"رابط جلسة الرفع غير صالح. ارجع إلى منصة UASE واضغط «إضافة من تيليجرام» مجددًا.");return;}
+ await env.DB.prepare("INSERT INTO hs_legacy_upload_sessions(user_id,token,file_count,created_at,expires_at) VALUES(?,?,0,datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET token=excluded.token,file_count=0,created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId),token).run();
+ await sendMessage(env,chatId,"📎 بدأت جلسة إضافة الملفات إلى منصة UASE.\n\nأرسل المستندات أو الصور أو الفيديوهات واحدًا تلو الآخر. بعد الانتهاء اضغط «إنهاء الإضافة».\nصلاحية الجلسة 10 دقائق.",uaseUploadKeyboard(0));
+}
+async function finishUaseUpload(env,chatId,userId){
+ const session=await env.DB.prepare("SELECT token,file_count,expires_at FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).first();
+ if(!session){await sendMessage(env,chatId,"لا توجد جلسة رفع نشطة.");return;}
+ if(!env.UASE_BRIDGE_SECRET){await sendMessage(env,chatId,"إعداد UASE_BRIDGE_SECRET غير موجود في أسرار Worker. بقيت الجلسة محفوظة.");return;}
+ if(session.expires_at<=baghdadWallNow()){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة الرفع. ابدأ جلسة جديدة من منصة UASE.");return;}
+ const form=new URLSearchParams({token:session.token,admin_id:String(userId)});
+ const response=await fetch((env.UASE_UPLOAD_API_URL||UASE_UPLOAD_API_URL_DEFAULT)+"/api/telegram-upload/finish",{method:"POST",headers:{"X-UASE-Bridge-Secret":env.UASE_BRIDGE_SECRET,"content-type":"application/x-www-form-urlencoded"},body:form});
+ let result={};try{result=await response.json();}catch{}
+ if(!response.ok)throw new Error(String(result.detail||"تعذر إنهاء جلسة الرفع."));
+ await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
+ await sendMessage(env,chatId,"🎉 انتهت جلسة الإضافة بنجاح.\n\n✅ إجمالي الملفات المضافة: "+Number(session.file_count||0)+"\nارجع إلى منصة UASE وحدّث قائمة الملفات.",homeKeyboard());
+}
+async function handleUaseUpload(env,message){
+ const userId=message.from?.id,chatId=message.chat?.id;if(!userId||!chatId)return false;
+ const session=await env.DB.prepare("SELECT token,file_count,expires_at FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).first();
+ if(!session)return false;
+ const media=message.document||message.video||message.animation||(message.photo?.length?message.photo[message.photo.length-1]:null);
+ if(!media)return false;
+ if(session.expires_at<=baghdadWallNow()){
+  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
+  await sendMessage(env,chatId,"انتهت صلاحية جلسة الرفع. ابدأ جلسة جديدة من منصة UASE.");return true;
+ }
+ const filename=message.document?.file_name||message.video?.file_name||message.animation?.file_name||(message.photo?"telegram_photo.jpg":"telegram_file");
+ const mime=message.document?.mime_type||message.video?.mime_type||message.animation?.mime_type||(message.photo?"image/jpeg":"application/octet-stream");
+ if(Number(media.file_size||0)>20*1024*1024){await sendMessage(env,chatId,"⚠️ حجم الملف يتجاوز حد تنزيل Telegram Bot API البالغ 20 MB. لم تُلغَ الجلسة. استخدم الرفع المباشر من الهاتف في منصة UASE.");return true;}
+ if(!env.UASE_BRIDGE_SECRET){await sendMessage(env,chatId,"إعداد UASE_BRIDGE_SECRET غير موجود في أسرار Worker. لم يُرفع الملف وبقيت الجلسة نشطة.");return true;}
+ try{
+  const info=await telegram(env,"getFile",{file_id:media.file_id});
+  if(!info?.file_path)throw new Error("لم يُرجع Telegram مسار الملف.");
+  const download=await fetch(TELEGRAM_API+"/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+info.file_path);
+  if(!download.ok)throw new Error("تعذر تنزيل الملف من Telegram.");
+  const bytes=await download.arrayBuffer();
+  if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("حجم الملف بعد التنزيل غير مقبول.");
+  const form=new FormData();
+  form.append("token",session.token);form.append("admin_id",String(userId));
+  form.append("file",new Blob([bytes],{type:mime}),filename);
+  const response=await fetch((env.UASE_UPLOAD_API_URL||UASE_UPLOAD_API_URL_DEFAULT)+"/api/telegram-upload/complete",{method:"POST",headers:{"X-UASE-Bridge-Secret":env.UASE_BRIDGE_SECRET},body:form});
+  let result={};try{result=await response.json();}catch{}
+  if(!response.ok)throw new Error(String(result.detail||"رفضت منصة UASE الملف."));
+  const update=await env.DB.prepare("UPDATE hs_legacy_upload_sessions SET file_count=file_count+1 WHERE user_id=? AND token=? AND expires_at>datetime('now')").bind(String(userId),session.token).run();
+  if(!update.meta.changes)throw new Error("انتهت جلسة الرفع أثناء معالجة الملف.");
+  const count=Number(session.file_count||0)+1;
+  await sendMessage(env,chatId,"✅ تمت إضافة الملف بنجاح.\n\n📎 عدد الملفات المضافة: "+count+"\nأرسل ملفًا آخر أو اضغط إنهاء الإضافة.",uaseUploadKeyboard(count));
+ }catch(error){await logLegacyError(env.DB,"uase_upload",error);await sendMessage(env,chatId,"تعذر رفع الملف: "+String(error.message||error).slice(0,500)+"\nيمكنك إعادة إرسال الملف خلال صلاحية الجلسة.",uaseUploadKeyboard(session.file_count));}
+ return true;
+}
 async function handleMessage(env, message) {
   if (!message?.chat?.id || !message?.from?.id) return;
   const chatId = message.chat.id;
@@ -343,6 +401,7 @@ async function handleMessage(env, message) {
   const text = message.text || "";
   await rememberUser(env.DB, message.from);
   if(!await checkLegacyAccess(env,chatId,userId))return;
+  if(await handleUaseUpload(env,message))return;
 
   const parsed = commandOf(text);
   if (!parsed) {
@@ -353,6 +412,7 @@ async function handleMessage(env, message) {
   switch (parsed.command) {
     case "start":
     case "menu":
+      if(parsed.argument.startsWith("uaseupload_")){await startUaseUpload(env,chatId,userId,parsed.argument.slice("uaseupload_".length));break;}
       await sendMessage(env,chatId,"هلا بيك في بوت مُساعد المهندس",homeKeyboard());
       break;
     case "help":
@@ -554,6 +614,9 @@ async function handleMessage(env, message) {
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
   const data=callback.data||"";
+  if(data==="uase_upload_finish"){await answerCallback(env,callback.id);try{await finishUaseUpload(env,callback.message.chat.id,callback.from.id);}catch(error){await logLegacyError(env.DB,"uase_upload_finish",error);await sendMessage(env,callback.message.chat.id,"تعذر إنهاء الجلسة: "+String(error.message||error).slice(0,400));}return;}
+  if(data==="uase_upload_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"أُلغيت جلسة الرفع.");await sendMessage(env,callback.message.chat.id,"تم إلغاء جلسة الرفع.",homeKeyboard());return;}
+
   if(!await checkLegacyAccess(env,callback.message.chat.id,callback.from.id)){await answerCallback(env,callback.id,"غير مسموح.");return;}
   if(data==="legacy_home_tasks"){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id);return;}
   if(data==="legacy_help"){await answerCallback(env,callback.id);await sendHelp(env,callback.message.chat.id);return;}
