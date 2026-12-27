@@ -301,10 +301,11 @@ async function finishTaskInput(env,message,state) {
   if(m) {
     const id=Number(m[1]),minutes=parseDurationMinutes(text),task=await getTask(env.DB,userId,id);
     if(!task||task.is_done||!task.due_text) throw new Error("تعذر تأجيل هذه المهمة.");
-    const old=new Date(task.due_text.replace(" ","T")+":00+03:00");
+    const dueRaw=task.due_text.length===10?task.due_text+" 09:00":task.due_text;
+    const old=new Date(dueRaw.replace(" ","T")+":00+03:00");
     if(Number.isNaN(old.getTime())) throw new Error("موعد المهمة غير صالح.");
-    old.setMinutes(old.getMinutes()+minutes);
-    const due=`${old.getFullYear()}-${String(old.getMonth()+1).padStart(2,"0")}-${String(old.getDate()).padStart(2,"0")} ${String(old.getHours()).padStart(2,"0")}:${String(old.getMinutes()).padStart(2,"0")}`;
+    const shifted=new Date(old.getTime()+minutes*60000+3*60*60000);
+    const due=`${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth()+1).padStart(2,"0")}-${String(shifted.getUTCDate()).padStart(2,"0")} ${String(shifted.getUTCHours()).padStart(2,"0")}:${String(shifted.getUTCMinutes()).padStart(2,"0")}`;
     await env.DB.prepare("UPDATE hs_tasks SET due_text=? WHERE id=? AND telegram_user_id=?").bind(due,id,String(userId)).run();
     await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
     await setState(env.DB,userId,"");
@@ -419,7 +420,7 @@ async function handleCallback(env,callback) {
       await editMessage(env,chatId,mid,`✏️ تعديل المهمة #${id}\n${task.title}\nالموعد: ${task.due_text||"بلا موعد"}\nالأهمية: ${priorityLabel(task.priority)}\n\nاختر الحقل.`,keyboard); return;
     }
     if(action==="postpone") {
-      if(task.is_done||!task.due_text) { await answerCallback(env,callback.id,"تحتاج مهمة غير مكتملة ولها موعد."); return; }
+      if(task.is_done||!task.due_text) { await editMessage(env,chatId,mid,"تحتاج هذه العملية إلى مهمة غير مكتملة ولها موعد.",{inline_keyboard:homeButton()}); return; }
       await promptState(env,chatId,userId,`postpone:${id}`,"⏭️ أرسل مدة التأجيل، مثل 15 دقيقة أو ساعتين أو 3 أيام أو أسبوع.",mid); return;
     }
     if(action==="reminders") { await remindersMenu(env,chatId,userId,id,mid); return; }
@@ -455,9 +456,9 @@ async function claimUpdate(db,updateId) {
 async function processReminders(env) {
   await ensureTables(env.DB);
   await env.DB.prepare(`INSERT OR IGNORE INTO hs_task_reminder_queue(setting_id,task_id,telegram_user_id,remind_at)
-    SELECT s.id,t.id,t.telegram_user_id,datetime(t.due_text,'-' || s.offset_minutes || ' minutes')
+    SELECT s.id,t.id,t.telegram_user_id,datetime((CASE WHEN length(t.due_text)=10 THEN t.due_text || ' 09:00' ELSE t.due_text END),'-' || s.offset_minutes || ' minutes')
     FROM hs_task_reminder_settings s JOIN hs_tasks t ON t.id=s.task_id
-    WHERE t.is_done=0 AND t.due_text<>'' AND datetime(t.due_text,'-' || s.offset_minutes || ' minutes') IS NOT NULL`).run();
+    WHERE t.is_done=0 AND t.due_text<>'' AND datetime((CASE WHEN length(t.due_text)=10 THEN t.due_text || ' 09:00' ELSE t.due_text END),'-' || s.offset_minutes || ' minutes') IS NOT NULL`).run();
   const nowBaghdad= new Date(Date.now()+BAGHDAD_OFFSET_MINUTES*60000).toISOString().slice(0,19).replace("T"," ");
   const retryBefore=new Date(Date.now()+(BAGHDAD_OFFSET_MINUTES-10)*60000).toISOString().slice(0,19).replace("T"," ");
   const rows=await env.DB.prepare(`SELECT q.id,q.setting_id,q.task_id,q.telegram_user_id,q.remind_at,s.disable_notification,t.title,t.due_text
