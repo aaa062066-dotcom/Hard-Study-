@@ -369,6 +369,7 @@ async function finishUaseUpload(env,chatId,userId){
 async function handleUaseUpload(env,message){
  const userId=message.from?.id,chatId=message.chat?.id;if(!userId||!chatId)return false;
  const session=await env.DB.prepare("SELECT token,file_count,expires_at,(expires_at<=datetime('now')) expired FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).first();
+ if(!await legacyFeatureEnabled(env.DB,"feature_uase")){await sendMessage(env,chatId,"رفع الملفات إلى UASE متوقف مؤقتًا من الإدارة.");return true;}
  if(!session)return false;
  const media=message.document||message.video||message.animation||(message.photo?.length?message.photo[message.photo.length-1]:null);
  if(!media)return false;
