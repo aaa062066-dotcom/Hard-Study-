@@ -204,26 +204,15 @@ async function sendOrEditRichPanel(env,chatId,userId,richMessage,replyMarkup){
  }
  await env.DB.prepare("INSERT INTO hs_legacy_panel_messages(user_id,chat_id,message_id,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET chat_id=excluded.chat_id,message_id=excluded.message_id,updated_at=datetime('now')").bind(String(userId),String(chatId),sent.message_id).run();
 }
-async function listLegacyTasks(env,chatId,userId,filter="all",search="",notice=""){
- const clause=taskFilterSql(filter);if(clause===null){await sendMessage(env,chatId,"تصنيف غير معروف. راجع /help.");return;}
- const binds=[String(userId)];if(["overdue","today","upcoming"].includes(filter))binds.push(baghdadDateText());if(filter.startsWith("priority:"))binds.push(Number(filter.split(":")[1]));
- let where=" WHERE user_id=?"+clause;
- const searchClause=search?" AND instr(lower(title),lower(?))>0":"";
- if(search)binds.push(search.slice(0,100));
- const count=await env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_tasks"+where+searchClause).bind(...binds).first();
- const pending=await env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_tasks WHERE user_id=? AND is_done=0").bind(String(userId)).first();
- let sql="SELECT id,title,due_text,priority,is_done FROM hs_legacy_tasks"+where+searchClause+" ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 12";
- const r=await env.DB.prepare(sql).bind(...binds).all();
- const labels={all:"الكل",open:"غير مكتملة",done:"مكتملة",overdue:"متأخرة",today:"اليوم",upcoming:"القادمة",no_date:"بلا موعد",no_priority:"بلا أهمية"};
- const filterLabel=labels[filter]||(filter.startsWith("priority:")?"الأهمية "+filter.split(":")[1]:"الكل");
+function buildTaskRichMessage(tasks,{filterLabel="الكل",total=0,pending=0,search="",today=baghdadDateText(),notice=""}={}){
  const cells=[[
   {text:"المهمة",is_header:true,align:"right",valign:"middle"},
   {text:"الموعد",is_header:true,align:"center",valign:"middle"},
   {text:"الأهمية",is_header:true,align:"center",valign:"middle"},
   {text:"الإجراءات",is_header:true,align:"center",valign:"middle"}
  ]];
- const today=baghdadDateText(),weekdays=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
- for(const task of r.results){
+ const weekdays=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+ for(const task of tasks){
   const id=Number(task.id),done=Number(task.is_done)===1,priority=Math.max(0,Math.min(5,Number(task.priority)||0));
   const title=String(task.title||"").replace(/[\r\n]+/g," ").slice(0,120);
   const status=done?"✅":(task.due_text&&String(task.due_text).slice(0,10)<today?"🔴":"⏳");
@@ -247,12 +236,26 @@ async function listLegacyTasks(env,chatId,userId,filter="all",search="",notice="
    {text:actions,align:"center",valign:"middle"}
   ]);
  }
- if(!r.results.length)cells.push([{text:"لا توجد مهام تطابق هذا العرض.",colspan:4,align:"center",valign:"middle"}]);
- const richMessage={is_rtl:true,blocks:[
-  {type:"paragraph",text:"📝 قائمة المهام | "+filterLabel+" | المعروضة "+r.results.length+" من "+Number(count?.total||0)+" | غير المكتملة: "+Number(pending?.total||0)+(search?" | البحث: "+search:"")+(notice?"\n"+notice:"")},
+ if(!tasks.length)cells.push([{text:"لا توجد مهام تطابق هذا العرض.",colspan:4,align:"center",valign:"middle"}]);
+ return {is_rtl:true,blocks:[
+  {type:"paragraph",text:"📝 قائمة المهام | "+filterLabel+" | المعروضة "+tasks.length+" من "+Number(total||0)+" | غير المكتملة: "+Number(pending||0)+(search?" | البحث: "+search:"")+(notice?"\n"+notice:"")},
   {type:"table",cells,is_bordered:true,is_striped:true,is_compact:true},
   {type:"paragraph",text:"✓ إكمال أو إعادة  ·  ✏️ تعديل  ·  ⏭️ تأجيل  ·  🔔 تذكير  ·  🗑️ حذف"}
  ]};
+}
+async function listLegacyTasks(env,chatId,userId,filter="all",search="",notice=""){
+ const clause=taskFilterSql(filter);if(clause===null){await sendMessage(env,chatId,"تصنيف غير معروف. راجع /help.");return;}
+ const binds=[String(userId)];if(["overdue","today","upcoming"].includes(filter))binds.push(baghdadDateText());if(filter.startsWith("priority:"))binds.push(Number(filter.split(":")[1]));
+ let where=" WHERE user_id=?"+clause;
+ const searchClause=search?" AND instr(lower(title),lower(?))>0":"";
+ if(search)binds.push(search.slice(0,100));
+ const count=await env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_tasks"+where+searchClause).bind(...binds).first();
+ const pending=await env.DB.prepare("SELECT COUNT(*) total FROM hs_legacy_tasks WHERE user_id=? AND is_done=0").bind(String(userId)).first();
+ let sql="SELECT id,title,due_text,priority,is_done FROM hs_legacy_tasks"+where+searchClause+" ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 12";
+ const r=await env.DB.prepare(sql).bind(...binds).all();
+ const labels={all:"الكل",open:"غير مكتملة",done:"مكتملة",overdue:"متأخرة",today:"اليوم",upcoming:"القادمة",no_date:"بلا موعد",no_priority:"بلا أهمية"};
+ const filterLabel=labels[filter]||(filter.startsWith("priority:")?"الأهمية "+filter.split(":")[1]:"الكل");
+ const richMessage=buildTaskRichMessage(r.results,{filterLabel,total:count?.total||0,pending:pending?.total||0,search,notice});
  const keyboard=[
   [{text:"⏳ غير مكتملة",callback_data:"legacy_filter:open"},{text:"📅 اليوم",callback_data:"legacy_filter:today"}],
   [{text:"🔴 المتأخرة",callback_data:"legacy_filter:overdue"},{text:"📆 القادمة",callback_data:"legacy_filter:upcoming"}],
@@ -1238,4 +1241,4 @@ export default {
   },
 };
 
-export { normalizeDigits, parseLegacyTaskInput, validTaskDue, taskFilterSql, parseReminderOffset, zonedWallNow, reminderWallTime, pdfOperationDetails, runILoveApiFiles };
+export { normalizeDigits, parseLegacyTaskInput, validTaskDue, taskFilterSql, parseReminderOffset, zonedWallNow, reminderWallTime, pdfOperationDetails, runILoveApiFiles, buildTaskRichMessage };
