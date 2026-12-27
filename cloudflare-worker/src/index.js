@@ -672,6 +672,7 @@ function createDocxFromText(rawText,options={}){
 function pdfKeyboard(){
  return {inline_keyboard:[
   [{text:"📘 Word إلى PDF",callback_data:"legacy_pdf_docx"},{text:"📝 نص إلى Word",callback_data:"legacy_pdf_text_docx"}],
+  [{text:"📄 نص إلى PDF",callback_data:"legacy_pdf_text_pdf"}],
   [{text:"📕 PDF إلى Word (الموقع)",url:"https://www.ilovepdf.com/ar/pdf_to_word"}],
   [{text:"🗜️ ضغط PDF",callback_data:"legacy_pdf_op_compress"},{text:"🔍 OCR للـ PDF",callback_data:"legacy_pdf_op_ocr"}],
   [{text:"🖼️ PDF إلى صور",callback_data:"legacy_pdf_op_images"},{text:"📄 PDF إلى نص",callback_data:"legacy_pdf_op_text"}],
@@ -722,11 +723,14 @@ async function runILoveApiFile(env,tool,fileName,bytes,options={}){
  const outputBytes=await output.arrayBuffer();if(!outputBytes.byteLength)throw new Error("أعاد iLoveAPI ملفًا فارغًا.");
  return outputBytes;
 }
-async function startTextDocx(env,chatId,userId){
+async function startTextDocument(env,chatId,userId,operation){
+ await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
  await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(String(userId)).run();
- await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at,files_json) VALUES(?,'text_docx',datetime('now'),datetime('now','+10 minutes'),?) ON CONFLICT(user_id) DO UPDATE SET operation='text_docx',created_at=datetime('now'),expires_at=datetime('now','+10 minutes'),files_json=excluded.files_json").bind(String(userId),JSON.stringify({font:"Arial",size:12})).run();
- await sendMessage(env,chatId,"📝 أرسل النص لتحويله إلى ملف Word.\nالافتراضي: Arial، حجم 12، A4، واتجاه عربي من اليمين إلى اليسار.\nلتغيير الخط والحجم أرسل أولًا: /font Times New Roman 14\nالجلسة صالحة 10 دقائق.");
+ await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at,files_json) VALUES(?,?,datetime('now'),datetime('now','+10 minutes'),?) ON CONFLICT(user_id) DO UPDATE SET operation=excluded.operation,created_at=datetime('now'),expires_at=datetime('now','+10 minutes'),files_json=excluded.files_json").bind(String(userId),operation,JSON.stringify({font:"Arial",size:12})).run();
+ await sendMessage(env,chatId,"📝 أرسل النص لتحويله إلى "+(operation==="text_pdf"?"PDF":"Word")+".\nالافتراضي: Arial، حجم 12، A4، واتجاه عربي من اليمين إلى اليسار.\nلتغيير الخط والحجم أرسل أولًا: /font Times New Roman 14\nالجلسة صالحة 10 دقائق.");
 }
+async function startTextDocx(env,chatId,userId){return startTextDocument(env,chatId,userId,"text_docx");}
+async function startTextPdf(env,chatId,userId){return startTextDocument(env,chatId,userId,"text_pdf");}
 async function startDocxPdf(env,chatId,userId){
  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
  await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id=?").bind(String(userId)).run();
