@@ -101,7 +101,7 @@ function parseLegacyTaskInput(raw) {
 }
 function baghdadDateText(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Baghdad",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
 function validTaskDue(value){
- const m=String(value||"").match(/^(20\\d{2})-(\\d{2})-(\\d{2})(?:\\s+([01]\\d|2[0-3]):[0-5]\\d)?$/);
+ const m=String(value||"").match(/^(20\d{2})-(\d{2})-(\d{2})(?:\s+([01]\d|2[0-3]):[0-5]\d)?$/);
  if(!m)return false;
  const d=new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])));
  return d.getUTCFullYear()===Number(m[1])&&d.getUTCMonth()===Number(m[2])-1&&d.getUTCDate()===Number(m[3]);
