@@ -86,6 +86,10 @@ test("maps supported PDF actions to documented iLoveAPI tools", () => {
   assert.equal(pdfOperationDetails("merge").batch, true);
   assert.equal(pdfOperationDetails("imagespdf").tool, "imagepdf");
   assert.equal(pdfOperationDetails("imagespdf").options.merge_after, true);
+  assert.equal(pdfOperationDetails("rotate").tool, "rotate");
+  assert.equal(pdfOperationDetails("watermark").tool, "watermark");
+  assert.equal(pdfOperationDetails("remove").tool, "split");
+  assert.equal(pdfOperationDetails("remove").options.split_mode, "remove_pages");
   assert.equal(pdfOperationDetails("unknown"), null);
 });
 
@@ -184,4 +188,33 @@ test("extracts Arabic text from a generated DOCX package", async () => {
   const text = await extractDocxText(docx);
   assert.ok(text.includes("عنوان التقرير"));
   assert.ok(text.includes("هذا نص عربي & English."));
+});
+
+test("passes per-file rotation attributes to the iLoveAPI task", async () => {
+  const originalFetch = globalThis.fetch;
+  let processPayload;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes("/v1/start/rotate")) {
+      return new Response(JSON.stringify({ server: "processor.example", task: "rotate-1" }), { status: 200 });
+    }
+    if (String(url).endsWith("/v1/upload")) {
+      return new Response(JSON.stringify({ server_filename: "rotating-file" }), { status: 200 });
+    }
+    if (String(url).endsWith("/v1/process")) {
+      processPayload = JSON.parse(init.body);
+      return new Response(JSON.stringify({ status: "TaskSuccess" }), { status: 200 });
+    }
+    if (String(url).includes("/v1/download/")) return new Response(new Uint8Array([37, 80, 68, 70, 45]), { status: 200 });
+    throw new Error("Unexpected mocked URL: " + url);
+  };
+  try {
+    await runILoveApiFiles(
+      { ILOVEAPI_SECRET_KEY: "test-secret" },
+      "rotate",
+      [{ name: "scan.pdf", mime: "application/pdf", bytes: new Uint8Array([1]), rotate: 90 }],
+    );
+    assert.equal(processPayload.files[0].rotate, 90);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
