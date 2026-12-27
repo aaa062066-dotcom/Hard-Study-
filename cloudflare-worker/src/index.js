@@ -507,10 +507,48 @@ async function handleUaseUpload(env,message){
 }
 function pdfKeyboard(){
  return {inline_keyboard:[
-  [{text:"📘 Word إلى PDF",callback_data:"legacy_pdf_docx"}],
-  [{text:"📕 PDF إلى Word (الموقع)",url:"https://www.ilovepdf.com/ar/pdf_to_word"}],
+  [{text:"📘 Word إلى PDF",callback_data:"legacy_pdf_docx"},{text:"📕 PDF إلى Word (الموقع)",url:"https://www.ilovepdf.com/ar/pdf_to_word"}],
+  [{text:"🗜️ ضغط PDF",callback_data:"legacy_pdf_op_compress"},{text:"🔍 OCR للـ PDF",callback_data:"legacy_pdf_op_ocr"}],
+  [{text:"🖼️ PDF إلى صور",callback_data:"legacy_pdf_op_images"},{text:"📄 PDF إلى نص",callback_data:"legacy_pdf_op_text"}],
+  [{text:"✂️ تقسيم PDF",callback_data:"legacy_pdf_op_split"},{text:"🛠️ إصلاح PDF",callback_data:"legacy_pdf_op_repair"}],
+  [{text:"📚 تحويل إلى PDF/A",callback_data:"legacy_pdf_op_pdfa"}],
   [{text:"⬅️ الرئيسية",callback_data:"legacy_home"}]
  ]};
+}
+function pdfOperationDetails(operation){
+ const map={
+  compress:{tool:"compress",label:"ضغط PDF",extension:"pdf",mime:"application/pdf",options:{compression_level:"recommended"}},
+  ocr:{tool:"pdfocr",label:"OCR وتحويل PDF ممسوح إلى قابل للبحث",extension:"pdf",mime:"application/pdf",options:{}},
+  images:{tool:"pdfjpg",label:"تحويل صفحات PDF إلى صور JPG",extension:"zip",mime:"application/zip",options:{pdfjpg_mode:"pages"}},
+  text:{tool:"extract",label:"استخراج النص من PDF",extension:"txt",mime:"text/plain",options:{}},
+  split:{tool:"split",label:"تقسيم PDF إلى صفحات منفصلة",extension:"zip",mime:"application/zip",options:{}},
+  repair:{tool:"repair",label:"إصلاح ملف PDF",extension:"pdf",mime:"application/pdf",options:{}},
+  pdfa:{tool:"pdfa",label:"تحويل PDF إلى PDF/A",extension:"pdf",mime:"application/pdf",options:{}}
+ };
+ return map[operation]||null;
+}
+async function startPdfOperation(env,chatId,userId,operation){
+ const details=pdfOperationDetails(operation);if(!details){await sendMessage(env,chatId,"هذه الأداة غير متاحة حاليًا.");return;}
+ await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
+ await env.DB.prepare("INSERT INTO hs_legacy_pdf_sessions(user_id,operation,created_at,expires_at) VALUES(?,?,datetime('now'),datetime('now','+10 minutes')) ON CONFLICT(user_id) DO UPDATE SET operation=excluded.operation,created_at=datetime('now'),expires_at=datetime('now','+10 minutes')").bind(String(userId),"pdf_"+operation).run();
+ await sendMessage(env,chatId,"📄 "+details.label+"\n\nأرسل ملف PDF خلال 10 دقائق لتنفيذ العملية.",{inline_keyboard:[[{text:"إلغاء",callback_data:"legacy_pdf_cancel"}]]});
+}
+async function runILoveApiFile(env,tool,fileName,bytes,options={}){
+ const headers={"X-Api-Key":env.ILOVEAPI_SECRET_KEY};
+ const start=await fetch("https://api.ilovepdf.com/v1/start/"+tool,{headers});
+ if(!start.ok)throw new Error("تعذر بدء مهمة iLoveAPI ("+tool+").");
+ const task=await start.json();if(!task.server||!task.task)throw new Error("لم تُرجع iLoveAPI بيانات المهمة.");
+ const uploadForm=new FormData();uploadForm.append("task",task.task);uploadForm.append("file",new Blob([bytes],{type:"application/pdf"}),fileName);
+ const upload=await fetch("https://"+task.server+"/v1/upload",{method:"POST",headers,body:uploadForm});
+ if(!upload.ok)throw new Error("رفضت iLoveAPI استلام ملف PDF.");
+ const uploaded=await upload.json();if(!uploaded.server_filename)throw new Error("لم يؤكد iLoveAPI استلام الملف.");
+ const process=await fetch("https://"+task.server+"/v1/process",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({task:task.task,tool,files:[{server_filename:uploaded.server_filename,filename:fileName}],...options})});
+ if(!process.ok)throw new Error("فشلت عملية "+tool+" لدى iLoveAPI.");
+ const result=await process.json();if(!["TaskSuccess","TaskSuccessWithWarnings"].includes(result.status))throw new Error(result.status_message||"فشلت معالجة الملف.");
+ const output=await fetch("https://"+task.server+"/v1/download/"+task.task,{headers});
+ if(!output.ok)throw new Error("تعذر تنزيل الملف الناتج من iLoveAPI.");
+ const outputBytes=await output.arrayBuffer();if(!outputBytes.byteLength)throw new Error("أعاد iLoveAPI ملفًا فارغًا.");
+ return outputBytes;
 }
 async function startDocxPdf(env,chatId,userId){
  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
