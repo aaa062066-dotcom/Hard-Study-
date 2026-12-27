@@ -365,7 +365,7 @@ async function handleMessage(env,message) {
     case "add":
       if(parsed.argument) {
         try { const details=parseTaskDetails(parsed.argument),id=await addTask(env.DB,userId,details);
-          await sendMessage(env,chatId,`✅ أُضيفت المهمة #${id}\n${details.title}\n📅 ${details.due||"بلا موعد"} · ${priorityLabel(details.priority)}`,
+          await showPanel(env,chatId,userId,`✅ أُضيفت المهمة #${id}\n${details.title}\n📅 ${details.due||"بلا موعد"} · ${priorityLabel(details.priority)}`,
             {inline_keyboard:[[{text:"📝 قائمة المهام",callback_data:"nav:tasks"},{text:"🏠 الرئيسية",callback_data:"nav:home"}]]});
         } catch(e) { await showPanel(env,chatId,userId,`⚠️ ${e.message}\nمثال: /add فاينل ديناميك الطيران / 2027-01-07 / 5`); }
       } else await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال:\nفاينل ديناميك الطيران / 2027-01-07 / 5\n\nالتاريخ اختياري، والأهمية من 1 إلى 5. إذا لم تحدد الأهمية فستكون ⚪ بلا أهمية.");
@@ -381,7 +381,7 @@ async function handleMessage(env,message) {
     case "stats": await statsScreen(env,chatId,userId); break;
     case "done": case "restore": case "delete": {
       const id=Number.parseInt(parsed.argument,10);
-      if(!Number.isSafeInteger(id)||id<1) { await sendMessage(env,chatId,`اكتب رقم المهمة بعد الأمر، مثال: /${parsed.command} 12`); break; }
+      if(!Number.isSafeInteger(id)||id<1) { await showPanel(env,chatId,userId,`اكتب رقم المهمة بعد الأمر، مثال: /${parsed.command} 12`); break; }
       const task=await getTask(env.DB,userId,id);
       if(!task) { await showPanel(env,chatId,userId,"لم أعثر على مهمة بهذا الرقم ضمن مهامك."); break; }
       if(parsed.command==="delete") {
