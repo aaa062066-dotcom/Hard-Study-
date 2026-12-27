@@ -1,6 +1,12 @@
 name: Deploy Hard Study Preview (Free)
 
 on:
+  push:
+    branches:
+      - hard-study-restore-main-menu
+    paths:
+      - "cloudflare-worker/**"
+      - ".github/workflows/deploy-cloudflare-preview.yml"
   workflow_dispatch:
 
 permissions:
@@ -8,6 +14,7 @@ permissions:
 
 jobs:
   deploy-preview:
+    if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     name: Deploy isolated Cloudflare Preview
     runs-on: ubuntu-latest
     steps:
