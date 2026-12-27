@@ -1002,7 +1002,7 @@ async function handlePdfOptionTextSession(env,message){
   return true;
  }
  const pages=normalizeDigits(text);
- if(!/^(?:\d+(?:-\d+)?|-\\d+-end)(?:,(?:\d+(?:-\d+)?|-\\d+-end))*$/i.test(pages)){await sendMessage(env,chatId,"صيغة الصفحات غير صحيحة. مثال: 2-4,6,8-9");return true;}
+ if(!/^(?:\d+(?:-\d+)?|-\d+-end)(?:,(?:\d+(?:-\d+)?|-\d+-end))*$/i.test(pages)){await sendMessage(env,chatId,"صيغة الصفحات غير صحيحة. مثال: 2-4,6,8-9");return true;}
  await env.DB.prepare("UPDATE hs_legacy_pdf_sessions SET operation='pdf_remove',files_json=?,expires_at=datetime('now','+10 minutes') WHERE user_id=?").bind(JSON.stringify({remove_pages:pages}),uid).run();
  await sendMessage(env,chatId,"تم تحديد الصفحات "+pages+". أرسل ملف PDF لحذفها.");
  return true;
