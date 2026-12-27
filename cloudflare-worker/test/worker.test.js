@@ -9,6 +9,7 @@ import {
   zonedWallNow,
   reminderWallTime,
   pdfOperationDetails,
+  runILoveApiFiles,
 } from "../src/index.js";
 
 test("normalizes Arabic and Persian digits", () => {
@@ -89,4 +90,44 @@ test("uses recommended compression and page-based PDF image export", () => {
   assert.equal(pdfOperationDetails("compress").options.compression_level, "recommended");
   assert.equal(pdfOperationDetails("images").options.pdfjpg_mode, "pages");
   assert.equal(pdfOperationDetails("split").options.fixed_range, 1);
+});
+
+test("uploads every batch file and processes them in order with iLoveAPI", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (String(url).includes("/v1/start/merge")) {
+      return new Response(JSON.stringify({ server: "processor.example", task: "task-1" }), { status: 200 });
+    }
+    if (String(url).endsWith("/v1/upload")) {
+      const index = calls.filter((call) => call.url.endsWith("/v1/upload")).length;
+      return new Response(JSON.stringify({ server_filename: "server-" + index }), { status: 200 });
+    }
+    if (String(url).endsWith("/v1/process")) {
+      return new Response(JSON.stringify({ status: "TaskSuccess" }), { status: 200 });
+    }
+    if (String(url).includes("/v1/download/")) {
+      return new Response(new Uint8Array([37, 80, 68, 70, 45]), { status: 200 });
+    }
+    throw new Error("Unexpected mocked URL: " + url);
+  };
+  try {
+    const output = await runILoveApiFiles(
+      { ILOVEAPI_SECRET_KEY: "test-secret" },
+      "merge",
+      [
+        { name: "first.pdf", mime: "application/pdf", bytes: new Uint8Array([1]) },
+        { name: "second.pdf", mime: "application/pdf", bytes: new Uint8Array([2]) },
+      ],
+    );
+    assert.deepEqual(Array.from(new Uint8Array(output)), [37, 80, 68, 70, 45]);
+    const processCall = calls.find((call) => call.url.endsWith("/v1/process"));
+    const payload = JSON.parse(processCall.init.body);
+    assert.equal(payload.tool, "merge");
+    assert.deepEqual(payload.files.map((file) => file.server_filename), ["server-1", "server-2"]);
+    assert.equal(calls.filter((call) => call.url.endsWith("/v1/upload")).length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
