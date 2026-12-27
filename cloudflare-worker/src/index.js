@@ -511,7 +511,8 @@ function pdfKeyboard(){
   [{text:"🗜️ ضغط PDF",callback_data:"legacy_pdf_op_compress"},{text:"🔍 OCR للـ PDF",callback_data:"legacy_pdf_op_ocr"}],
   [{text:"🖼️ PDF إلى صور",callback_data:"legacy_pdf_op_images"},{text:"📄 PDF إلى نص",callback_data:"legacy_pdf_op_text"}],
   [{text:"✂️ تقسيم PDF",callback_data:"legacy_pdf_op_split"},{text:"🛠️ إصلاح PDF",callback_data:"legacy_pdf_op_repair"}],
-  [{text:"📚 تحويل إلى PDF/A",callback_data:"legacy_pdf_op_pdfa"}],
+  [{text:"📚 تحويل إلى PDF/A",callback_data:"legacy_pdf_op_pdfa"},{text:"🔢 أرقام الصفحات",callback_data:"legacy_pdf_op_pagenum"}],
+  [{text:"📝 PDF إلى Markdown",callback_data:"legacy_pdf_op_markdown"}],
   [{text:"⬅️ الرئيسية",callback_data:"legacy_home"}]
  ]};
 }
@@ -523,7 +524,9 @@ function pdfOperationDetails(operation){
   text:{tool:"extract",label:"استخراج النص من PDF",extension:"txt",mime:"text/plain",options:{}},
   split:{tool:"split",label:"تقسيم PDF إلى صفحات منفصلة",extension:"zip",mime:"application/zip",options:{fixed_range:1}},
   repair:{tool:"repair",label:"إصلاح ملف PDF",extension:"pdf",mime:"application/pdf",options:{}},
-  pdfa:{tool:"pdfa",label:"تحويل PDF إلى PDF/A",extension:"pdf",mime:"application/pdf",options:{}}
+  pdfa:{tool:"pdfa",label:"تحويل PDF إلى PDF/A",extension:"pdf",mime:"application/pdf",options:{}},
+  pagenum:{tool:"pagenumber",label:"إضافة أرقام الصفحات",extension:"pdf",mime:"application/pdf",options:{}},
+  markdown:{tool:"pdfmarkdown",label:"تحويل PDF إلى Markdown",extension:"md",mime:"text/markdown",options:{}}
  };
  return map[operation]||null;
 }
@@ -892,7 +895,7 @@ async function handleCallback(env, callback) {
   if(data==="legacy_home"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"هلا بيك في بوت مُساعد المهندس",await homeKeyboard(env));return;}
   if(data==="legacy_pdf_menu"){await answerCallback(env,callback.id);await sendMessage(env,callback.message.chat.id,"📄 أدوات PDF وWord:",pdfKeyboard());return;}
   if(data==="legacy_pdf_docx"){await answerCallback(env,callback.id);await startDocxPdf(env,callback.message.chat.id,callback.from.id);return;}
-  const pdfOperation=data.match(/^legacy_pdf_op_(compress|ocr|images|text|split|repair|pdfa)$/);
+  const pdfOperation=data.match(/^legacy_pdf_op_(compress|ocr|images|text|split|repair|pdfa|pagenum|markdown)$/);
   if(pdfOperation){await answerCallback(env,callback.id);await startPdfOperation(env,callback.message.chat.id,callback.from.id,pdfOperation[1]);return;}
   if(data==="legacy_pdf_cancel"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(String(callback.from.id)).run();await answerCallback(env,callback.id,"تم إلغاء التحويل.");await sendMessage(env,callback.message.chat.id,"أُلغيت جلسة التحويل.",await homeKeyboard(env));return;}
   if(data==="legacy_home_tasks"){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id);return;}
