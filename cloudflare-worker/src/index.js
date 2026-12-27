@@ -58,8 +58,33 @@ async function rememberUser(db, user) {
     (user.username || "").slice(0, 100),
     (user.first_name || "").slice(0, 160),
   ).run();
+  await db.prepare(
+    `INSERT INTO hs_legacy_users(user_id,username,first_name,first_seen,last_seen)
+     VALUES(?,?,?,datetime('now'),datetime('now'))
+     ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_seen=datetime('now')`,
+  ).bind(String(user.id),(user.username||"").slice(0,100),(user.first_name||"").slice(0,160)).run();
 }
 
+async function isLegacyAdmin(db,userId){
+ if(String(userId)===LEGACY_OWNER_ID)return true;
+ const row=await db.prepare("SELECT 1 ok FROM hs_legacy_admins WHERE user_id=? LIMIT 1").bind(String(userId)).first();
+ return Boolean(row);
+}
+async function logLegacyAudit(db,actorId,action,details=""){
+ await db.prepare("INSERT INTO hs_legacy_audit(actor_id,action,details,created_at) VALUES(?,?,?,datetime('now'))").bind(String(actorId),action,String(details).slice(0,1000)).run();
+}
+async function checkLegacyAccess(env,chatId,userId){
+ const admin=await isLegacyAdmin(env.DB,userId);
+ if(admin)return true;
+ const user=await env.DB.prepare("SELECT is_blocked FROM hs_legacy_users WHERE user_id=?").bind(String(userId)).first();
+ if(user&&Number(user.is_blocked)){await sendMessage(env,chatId,"🚫 تم تقييد استخدامك لهذا البوت.");return false;}
+ const setting=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key='maintenance_mode'").first();
+ if(setting?.setting_value==="1"){
+  const msg=await env.DB.prepare("SELECT setting_value FROM hs_legacy_settings WHERE setting_key='maintenance_message'").first();
+  await sendMessage(env,chatId,msg?.setting_value||"🛠 البوت في وضع الصيانة حالياً.");return false;
+ }
+ return true;
+}
 function commandOf(text = "") {
   const trimmed = text.trim();
   const match = trimmed.match(/^\/([a-z0-9_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
@@ -327,6 +352,7 @@ async function handleMessage(env, message) {
   const userId = message.from.id;
   const text = message.text || "";
   await rememberUser(env.DB, message.from);
+  if(!await checkLegacyAccess(env,chatId,userId))return;
 
   const parsed = commandOf(text);
   if (!parsed) {
@@ -482,6 +508,7 @@ async function handleMessage(env, message) {
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
   const data=callback.data||"";
+  if(!await checkLegacyAccess(env,callback.message.chat.id,callback.from.id)){await answerCallback(env,callback.id,"غير مسموح.");return;}
   if(data==="legacy_home_tasks"){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id);return;}
   if(data==="legacy_help"){await answerCallback(env,callback.id);await sendHelp(env,callback.message.chat.id);return;}
 
