@@ -1,5 +1,5 @@
 const TELEGRAM_API = "https://api.telegram.org";
-const CALCULATOR_URL = "https://aaa062066-dotcom.github.io/Hard-Study-/calculator/";
+const CALCULATOR_URL = "https://hard-study-bot.aaa062066.workers.dev/calculator/";
 const PLATFORM_URL = "https://aaa062066-dotcom-production.up.railway.app";
 
 function json(data, status = 200) {
@@ -216,6 +216,12 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
       return json({ service: "Hard Study Telegram Worker", status: "online", webhook: "POST /telegram/webhook", version: "restored-main-menu-v1" });
+    }
+    if (request.method === "GET" && url.pathname === "/calculator") {
+      return Response.redirect(new URL("/calculator/", request.url), 301);
+    }
+    if (request.method === "GET" && url.pathname.startsWith("/calculator/")) {
+      return env.ASSETS.fetch(request);
     }
     if (request.method === "GET" && url.pathname === "/health/db") {
       try {
