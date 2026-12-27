@@ -70,6 +70,12 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 - Added persistent Worker error logging to `hs_legacy_errors` for webhook, reminder scheduler, and UASE upload failures.
 - Added migration `0004_upload_sessions.sql`; it is not applied to either D1 database by these source changes.
 
+## PDF/Word preview bridge
+- Added a PDF menu and an opt-in DOCX-to-PDF flow using the same iLoveAPI `officepdf` task sequence as the legacy Python implementation.
+- The user starts conversion with `/docxpdf`, then sends a DOCX file. The Worker downloads it through Telegram, uploads/processes it with iLoveAPI, validates the returned PDF signature, and sends the PDF back through Telegram.
+- Added migration `0005_pdf_sessions.sql` for short-lived conversion state. This is not applied to either D1 database by these source changes.
+- This feature requires the `ILOVEAPI_SECRET_KEY` Preview secret and an end-to-end test. PDF-to-Word remains an external iLovePDF website handoff because the legacy implementation explicitly reports that operation unavailable through iLoveAPI.
+
 ## Remaining task-manager parity gaps
 
 - The current Worker task list is a compact text list, not the legacy native Rich Message table.
