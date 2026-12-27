@@ -470,10 +470,12 @@ async function startUaseUpload(env,chatId,userId,token){
 async function finishUaseUpload(env,chatId,userId){
  const session=await env.DB.prepare("SELECT token,file_count,expires_at,(expires_at<=datetime('now')) expired FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).first();
  if(!session){await sendMessage(env,chatId,"لا توجد جلسة رفع نشطة.");return;}
+ let stagingBase;try{stagingBase=uaseStagingBase(env);}catch(error){await sendMessage(env,chatId,String(error.message||error));return;}
+ if(!stagingBase){await sendMessage(env,chatId,"رفع UASE معطّل في المعاينة حتى يتم إعداد خادم اختبار منفصل.");return;}
  if(!env.UASE_BRIDGE_SECRET){await sendMessage(env,chatId,"إعداد UASE_BRIDGE_SECRET غير موجود في أسرار Worker. بقيت الجلسة محفوظة.");return;}
  if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة الرفع. ابدأ جلسة جديدة من منصة UASE.");return;}
  const form=new URLSearchParams({token:session.token,admin_id:String(userId)});
- const response=await fetch(uaseStagingBase(env)+"/api/telegram-upload/finish",{method:"POST",headers:{"X-UASE-Bridge-Secret":env.UASE_BRIDGE_SECRET,"content-type":"application/x-www-form-urlencoded"},body:form});
+ const response=await fetch(stagingBase+"/api/telegram-upload/finish",{method:"POST",headers:{"X-UASE-Bridge-Secret":env.UASE_BRIDGE_SECRET,"content-type":"application/x-www-form-urlencoded"},body:form});
  let result={};try{result=await response.json();}catch{}
  if(!response.ok)throw new Error(String(result.detail||"تعذر إنهاء جلسة الرفع."));
  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE user_id=?").bind(String(userId)).run();
