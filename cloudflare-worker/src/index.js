@@ -26,7 +26,7 @@ async function telegram(env, method, payload) {
   });
   const result = await response.json();
   if (!response.ok || !result.ok) {
-    throw new Error(`Telegram API request failed: ${method} (${response.status})`);
+    throw new Error(`Telegram API request failed: ${method} (${response.status}): ${result.description||"unknown error"}`);
   }
   return result.result;
 }
@@ -176,6 +176,33 @@ function validTaskDue(value){
 function taskFilterSql(filter){
  const map={all:"",open:" AND is_done=0",done:" AND is_done=1",overdue:" AND is_done=0 AND due_text<>'' AND substr(due_text,1,10) < ?",today:" AND is_done=0 AND substr(due_text,1,10) = ?",upcoming:" AND is_done=0 AND due_text<>'' AND substr(due_text,1,10) > ?",no_date:" AND is_done=0 AND due_text=''",no_priority:" AND priority=0"};
  if(map[filter]!==undefined)return map[filter];return /^priority:[1-5]$/.test(filter)?" AND priority=?":null;
+}
+async function moveLegacyPanelToBottom(env,chatId,userId){
+ const panel=await env.DB.prepare("SELECT chat_id,message_id FROM hs_legacy_panel_messages WHERE user_id=?").bind(String(userId)).first();
+ if(!panel)return;
+ try{await telegram(env,"deleteMessage",{chat_id:panel.chat_id||chatId,message_id:panel.message_id});}catch(error){console.warn("Could not move task panel",error?.message||"unknown");}
+ await env.DB.prepare("DELETE FROM hs_legacy_panel_messages WHERE user_id=?").bind(String(userId)).run();
+}
+async function sendOrEditRichPanel(env,chatId,userId,richMessage,replyMarkup){
+ const existing=await env.DB.prepare("SELECT chat_id,message_id FROM hs_legacy_panel_messages WHERE user_id=?").bind(String(userId)).first();
+ if(existing){
+  try{
+   await telegram(env,"editMessageText",{chat_id:existing.chat_id||chatId,message_id:existing.message_id,rich_message:richMessage,reply_markup:replyMarkup});
+   return;
+  }catch(error){
+   if(String(error.message||"").includes("message is not modified"))return;
+   console.warn("Rich task panel edit failed; replacing it",error?.message||"unknown");
+  }
+ }
+ let sent;
+ try{sent=await telegram(env,"sendRichMessage",{chat_id:chatId,rich_message:richMessage,reply_markup:replyMarkup});}
+ catch(error){
+  console.error("sendRichMessage unavailable; using plain fallback",error?.message||"unknown");
+  const table=richMessage.blocks.find(x=>x.type==="table");
+  const lines=table?.cells?.slice(1).map(row=>row.map(cell=>Array.isArray(cell.text)?cell.text.map(x=>x.button?.text||"").join(" "):cell.text||"").join(" | "))||["لا توجد مهام."];
+  sent=await sendMessage(env,chatId,lines.join("\n"),replyMarkup);
+ }
+ await env.DB.prepare("INSERT INTO hs_legacy_panel_messages(user_id,chat_id,message_id,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(user_id) DO UPDATE SET chat_id=excluded.chat_id,message_id=excluded.message_id,updated_at=datetime('now')").bind(String(userId),String(chatId),sent.message_id).run();
 }
 async function listLegacyTasks(env,chatId,userId,filter="all",search=""){
  const clause=taskFilterSql(filter);if(clause===null){await sendMessage(env,chatId,"تصنيف غير معروف. راجع /help.");return;}
