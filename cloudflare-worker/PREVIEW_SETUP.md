@@ -26,7 +26,7 @@ Add secrets in the Preview environment only, using Cloudflare's secret controls:
 - `UASE_BRIDGE_SECRET`: only when a staging UASE backend is available and explicitly approved for testing.
 - `UASE_UPLOAD_API_URL`: required for UASE testing and must point to a separate staging backend. The production Railway endpoint is explicitly blocked in this preview branch; there is no production fallback.
 
-Keep `WEBHOOK_SETUP_ENABLED` absent/false until the dedicated test bot is ready. After deploying the preview Worker with the three test-bot secrets, set this variable to `true` on the preview Worker only, send a POST request to `/setup-webhook` with JSON body `{"key":"<WEBHOOK_SETUP_SECRET>"}`, then set the flag back to `false`. This registers only the dedicated test bot because its token is the Preview-only token. Never enable webhook setup for the live FadeHost bot.
+Keep `WEBHOOK_SETUP_ENABLED` absent/false until the dedicated test bot is ready. After deploying the preview Worker with the dedicated test-bot token and webhook secret, set this variable to `true` on the preview Worker only, send a POST request to `/setup-webhook` with JSON body `{"key":"<WEBHOOK_SETUP_SECRET>"}`, then set the flag back to `false`. This registers only the dedicated test bot because its token is the Preview-only token. Never enable webhook setup for the live FadeHost bot.
 
 ## Preview Worker
 The dedicated config is `wrangler.preview.toml`. It points to the preview D1 database and contains the one-minute reminder Cron trigger. Deploying this config is separate from committing source code:
