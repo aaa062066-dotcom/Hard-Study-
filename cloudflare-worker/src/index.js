@@ -682,6 +682,45 @@ async function handlePdfUpload(env,message){
  }catch(error){await logLegacyError(env.DB,"pdf_docx",error);await sendMessage(env,chatId,"تعذر إكمال التحويل: "+String(error.message||error).slice(0,350)+"\nيمكنك إعادة إرسال الملف أو بدء محاولة جديدة باستخدام /docxpdf.");}
  return true;
 }
+async function finishPdfBatch(env,message){
+ const parsed=commandOf(message.text||"");
+ if(!parsed||!["finishpdf","cancelpdf"].includes(parsed.command))return false;
+ const uid=String(message.from.id),chatId=message.chat.id;
+ const session=await env.DB.prepare("SELECT operation,files_json,(expires_at<=datetime('now')) expired FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).first();
+ if(!session||!["pdf_merge","pdf_imagespdf"].includes(session.operation))return false;
+ if(!await legacyFeatureEnabled(env.DB,"feature_pdf")){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"أدوات PDF متوقفة مؤقتًا من الإدارة.");return true;}
+ if(parsed.command==="cancelpdf"){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"تم إلغاء جلسة ملفات PDF.");return true;}
+ if(Number(session.expired)){await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();await sendMessage(env,chatId,"انتهت صلاحية جلسة الملفات. ابدأ من قائمة PDF مجددًا.");return true;}
+ let entries=[];try{entries=JSON.parse(session.files_json||"[]");}catch{entries=[];}
+ const minimum=session.operation==="pdf_merge"?2:1;
+ if(entries.length<minimum){await sendMessage(env,chatId,session.operation==="pdf_merge"?"أضف ملفي PDF على الأقل قبل الدمج.":"أرسل صورة واحدة على الأقل قبل التحويل.");return true;}
+ if(!env.ILOVEAPI_SECRET_KEY){await sendMessage(env,chatId,"يلزم إضافة سر ILOVEAPI_SECRET_KEY إلى Preview Worker.");return true;}
+ try{
+  await sendMessage(env,chatId,"⏳ جارٍ تجهيز "+entries.length+" ملفات ومعالجتها...");
+  const files=[];let total=0;
+  for(const entry of entries){
+   const info=await telegram(env,"getFile",{file_id:entry.file_id});
+   if(!info?.file_path)throw new Error("تعذر تحديد مسار أحد الملفات.");
+   const response=await fetch(TELEGRAM_API+"/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+info.file_path);
+   if(!response.ok)throw new Error("تعذر تنزيل أحد الملفات من Telegram.");
+   const bytes=await response.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)throw new Error("أحد الملفات فارغ أو يتجاوز 20 MB.");
+   total+=bytes.byteLength;if(total>40*1024*1024)throw new Error("الحجم الإجمالي للملفات يتجاوز 40 MB.");
+   files.push({name:entry.name,mime:entry.mime,bytes});
+  }
+  const details=pdfOperationDetails(session.operation.slice(4));
+  const output=await runILoveApiFiles(env,details.tool,files,details.options);
+  const view=new Uint8Array(output);
+  if(view.length<5||![37,80,68,70,45].every((x,i)=>view[i]===x))throw new Error("لم يُرجع iLoveAPI ملف PDF صالحًا.");
+  if(output.byteLength>45*1024*1024)throw new Error("حجم PDF الناتج يتجاوز حد الإرسال 45 MB.");
+  const name=session.operation==="pdf_merge"?"merged_documents.pdf":"images_to_pdf.pdf";
+  const form=new FormData();form.append("chat_id",String(chatId));form.append("document",new Blob([output],{type:"application/pdf"}),name);form.append("caption","✅ اكتملت العملية وأُنشئ ملف PDF واحد.");
+  const sent=await fetch(TELEGRAM_API+"/bot"+env.TELEGRAM_BOT_TOKEN+"/sendDocument",{method:"POST",body:form});
+  const result=await sent.json();if(!sent.ok||!result.ok)throw new Error("تعذر إرسال ملف PDF الناتج.");
+  await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE user_id=?").bind(uid).run();
+ }catch(error){await logLegacyError(env.DB,session.operation,error);await sendMessage(env,chatId,"تعذر إكمال العملية: "+String(error.message||error).slice(0,350)+"\nيمكنك إعادة المحاولة بإرسال /finishpdf مجددًا.");}
+ return true;
+}
+
 async function handleMessage(env, message) {
   if (!message?.chat?.id || !message?.from?.id || message.chat.type !== "private") return;
   const chatId = message.chat.id;
@@ -691,6 +730,7 @@ async function handleMessage(env, message) {
   if(!await checkLegacyAccess(env,chatId,userId))return;
   if(await handleUaseUpload(env,message))return;
   if(await handlePdfUpload(env,message))return;
+  if(await finishPdfBatch(env,message))return;
   if(await handleLegacyTaskInteractionMessage(env,message))return;
 
   const parsed = commandOf(text);
