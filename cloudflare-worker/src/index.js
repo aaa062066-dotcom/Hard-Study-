@@ -374,6 +374,7 @@ async function deliverLegacyReminders(env,config){
 }
 async function processLegacyReminders(env){
  await env.DB.prepare("DELETE FROM hs_legacy_task_sessions WHERE expires_at<=datetime('now')").run();
+ await env.DB.prepare("DELETE FROM hs_legacy_admin_sessions WHERE expires_at<=datetime('now')").run();
  await env.DB.prepare("DELETE FROM hs_legacy_pdf_batch_files WHERE user_id NOT IN (SELECT user_id FROM hs_legacy_pdf_sessions WHERE operation IN ('pdf_merge','pdf_imagespdf') AND expires_at>datetime('now'))").run();
  await env.DB.prepare("DELETE FROM hs_legacy_upload_sessions WHERE expires_at<=datetime('now')").run();
  await env.DB.prepare("DELETE FROM hs_legacy_pdf_sessions WHERE expires_at<=datetime('now')").run();
