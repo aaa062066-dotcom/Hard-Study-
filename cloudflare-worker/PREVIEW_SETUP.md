@@ -43,7 +43,7 @@ Only deploy after Preview D1 migrations and Preview secrets are ready. Do not de
 - Profile, notes, calendar, basic administration, feature toggles, audit and error logs.
 - Calculator Mini App launch.
 - UASE Telegram upload flow, blocked by default until a separate staging endpoint and secret are configured.
-- Text-to-Word with selectable font/size and heading recognition, text-to-PDF through DOCX/iLoveAPI, Word-to-text for DOCX files, DOCX-to-PDF, compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, PDF-to-Markdown, multi-PDF merge, multi-image-to-PDF, rotation, watermarking, page removal, and page reordering by ordered ranges; PDF-to-Word is an external iLovePDF handoff.
+- Text-to-Word with selectable font/size and heading recognition, text-to-PDF through DOCX/iLoveAPI, Word-to-text for DOCX files, DOCX-to-PDF, compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, PDF-to-Markdown, multi-PDF merge, multi-image-to-PDF, rotation, watermarking, page removal, page reordering by ordered ranges, and header/footer text; PDF-to-Word is an external iLovePDF handoff.
 
 ## Not yet accepted
 No live Preview D1 migration, Preview Worker deployment, test-bot webhook, UASE staging upload, or iLoveAPI conversion has been run from this code branch. The Node helper tests and disposable-SQLite migration checks run through GitHub Actions. These require the separate Preview setup above. The PR must remain a draft until the acceptance checklist passes.
