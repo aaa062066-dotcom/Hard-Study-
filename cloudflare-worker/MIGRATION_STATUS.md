@@ -42,7 +42,7 @@ The Worker is now a partial port that uses the namespaced `hs_legacy_*` D1 table
 ## D1 migration command safety
 - Added explicit `d1:migrate:preview` and `d1:migrate:preview:local` scripts that use `wrangler.preview.toml` and target only `hard-study-preview-db`.
 - The production migration command is separately named `d1:migrate:production`; do not run it during this preview phase.
-- Migrations `0004_upload_sessions.sql`, `0005_pdf_sessions.sql`, and `0007_task_interaction_sessions.sql` add short-lived session tables. Migration `0006_reminder_queue_idempotency.sql` adds the unique reminder queue key; `0008_pdf_batch_files.sql` adds batch-session metadata; `0009_pdf_batch_file_rows.sql` stores each uploaded file in an append-only row ordered by Telegram message ID to avoid concurrent album-update races. No migration has been applied by the source commits.
+- Migrations `0004_upload_sessions.sql`, `0005_pdf_sessions.sql`, and `0007_task_interaction_sessions.sql` add short-lived session tables. Migration `0006_reminder_queue_idempotency.sql` adds the unique reminder queue key; `0008_pdf_batch_files.sql` adds batch-session metadata; `0009_pdf_batch_file_rows.sql` stores each uploaded file in an append-only row ordered by Telegram message ID; `0010_rich_task_panels.sql` stores the active rich-panel message reference. No migration has been applied by the source commits.
 
 ## Current deployment decision
 
@@ -85,8 +85,8 @@ Do not deploy a live webhook or switch Telegram traffic yet. Continue implementa
 
 ## Remaining task-manager parity gaps
 
-- The current Worker task list is a compact text list, not the legacy native Rich Message table.
-- Guided inline edit/postpone flows are now implemented with short-lived per-user D1 sessions; the remaining task UI gap is the legacy native Rich Message table.
+- The task list now uses Telegram's native Rich Message table with RTL layout, striped/bordered cells, per-row complete/reopen, edit, postpone, reminder, and delete buttons. The message is edited in place after callbacks and moved below the user's next message before processing a new text/media update.
+- Guided inline edit/postpone flows use short-lived per-user D1 sessions with `/cancel`; adding a task and completing an edit/postpone refreshes the same rich panel.
 - The task parser now supports Arabic and English month names, Iraqi month names, numeric dates, verbal day/month forms, Arabic digits, time, and priority labels. It still needs broader edge-case comparison against the Python parser.
 - Reminder scheduling and delivery code is implemented for preview, but it remains inactive until the isolated preview Worker is deployed with the preview Wrangler config and tested end-to-end.
-- The Worker JavaScript has passed repeated syntax compilation checks. Eight reminder parser/time tests and eight multilingual task-parser tests passed in earlier isolated helper checks. All 22 automated Worker Node.js tests passed in GitHub Actions after correcting a default-hour parameter regression and updating the existing helper harness for named exports. The latest Full Code Audit, Python syntax check, and Cloudflare migration/dry-run validation also passed. Live Preview D1 and Telegram acceptance tests remain outstanding. No end-to-end Preview D1 or live Telegram test has been performed, so this slice is not production-ready.
+- The Worker JavaScript has passed repeated syntax compilation checks. Eight reminder parser/time tests and eight multilingual task-parser tests passed in earlier isolated helper checks. All 22 automated Worker Node.js tests passed in GitHub Actions after correcting a default-hour parameter regression and updating the existing helper harness for named exports. The latest Full Code Audit and Python syntax check passed. Cloudflare migration/dry-run validation is being rerun after migration 0010. Live Preview D1 and Telegram acceptance tests remain outstanding. No end-to-end Preview D1 or live Telegram test has been performed, so this slice is not production-ready.
