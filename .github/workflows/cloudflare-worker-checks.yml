@@ -32,6 +32,10 @@ jobs:
       - name: Check JavaScript syntax
         run: node --check cloudflare-worker/src/index.js
 
+      - name: Run task parser regression tests
+        working-directory: cloudflare-worker
+        run: npm test
+
       - name: Install SQLite
         run: |
           sudo apt-get update
