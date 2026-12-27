@@ -14,6 +14,7 @@ import {
   createDocxFromText,
   extractDocxText,
   validateLegacyAdminSetting,
+  parseWatermarkInput,
 } from "../src/index.js";
 
 test("normalizes Arabic and Persian digits", () => {
@@ -240,4 +241,22 @@ test("validates admin settings, timezones, PDF limits and iLovePDF URLs", () => 
   assert.deepEqual(validateLegacyAdminSetting("timezone", "Asia/Baghdad"), { ok: true, value: "Asia/Baghdad" });
   assert.equal(validateLegacyAdminSetting("ilovepdf_url", "https://evililovepdf.com/path").ok, false);
   assert.equal(validateLegacyAdminSetting("ilovepdf_url", "https://www.ilovepdf.com/ar/pdf_to_word").ok, true);
+});
+
+test("parses safe, configurable PDF watermark settings", () => {
+  const defaults = parseWatermarkInput("نسخة تجريبية");
+  assert.equal(defaults.text, "نسخة تجريبية");
+  assert.equal(defaults.transparency, 35);
+  assert.equal(defaults.layer, "below");
+  const custom = parseWatermarkInput("سري | 1,3,4-9 | 50 | أسفل | يمين | Arial | 24 | #aabbcc | 30 | فوق");
+  assert.equal(custom.pages, "1,3,4-9");
+  assert.equal(custom.vertical_position, "bottom");
+  assert.equal(custom.horizontal_position, "right");
+  assert.equal(custom.font_size, 24);
+  assert.equal(custom.font_color, "#aabbcc");
+  assert.equal(custom.rotation, 30);
+  assert.equal(custom.layer, "above");
+  assert.equal(parseWatermarkInput("text | all | 101"), null);
+  assert.equal(parseWatermarkInput("text | all | 50 | center"), null);
+  assert.equal(parseWatermarkInput("text | all | 50 | middle | center | UnknownFont"), null);
 });
