@@ -1479,15 +1479,9 @@ async function handleLegacyAdminInputMessage(env,message){
  if(!text||text.length>1000){await sendMessage(env,chatId,"القيمة فارغة أو طويلة جدًا. أرسل قيمة صحيحة أو /cancel.");return true;}
  let action=session.action,target=normalizeDigits(text);
  if(action==="setting"){
-  const key=session.target_key,allowed=new Set(["welcome_text","maintenance_message","feature_tasks","feature_calculator","feature_uase","feature_pdf","label_tasks","label_calculator","label_uase","label_pdf","timezone","default_reminder_hour","max_pdf_mb","ilovepdf_url"]);
-  let value=text;
-  if(!allowed.has(key)){await sendMessage(env,chatId,"هذا الإعداد غير مسموح.");return true;}
-  if(key==="default_reminder_hour"||key==="max_pdf_mb")value=normalizeDigits(value);
-  if(key==="default_reminder_hour"&&(!/^\d{1,2}$/.test(value)||Number(value)>23)){await sendMessage(env,chatId,"أرسل ساعة من 0 إلى 23.");return true;}
-  if(key==="max_pdf_mb"&&(!/^\d{1,2}$/.test(value)||Number(value)<1||Number(value)>19)){await sendMessage(env,chatId,"أرسل حجمًا من 1 إلى 19 MB.");return true;}
-  if(key.startsWith("feature_")&&!["0","1"].includes(value)){await sendMessage(env,chatId,"أرسل 1 للتفعيل أو 0 للإيقاف.");return true;}
-  if(key==="timezone"){try{new Intl.DateTimeFormat("en-US",{timeZone:value}).format(new Date());}catch{await sendMessage(env,chatId,"المنطقة الزمنية غير معروفة. مثال: Asia/Baghdad.");return true;}}
-  if(key==="ilovepdf_url"){try{const url=new URL(value);if(url.protocol!=="https:"||!(url.hostname==="ilovepdf.com"||url.hostname.endsWith(".ilovepdf.com")))throw new Error();}catch{await sendMessage(env,chatId,"أرسل رابط iLovePDF صحيحًا يبدأ بـ https://.");return true;}}
+  const key=session.target_key,validation=validateLegacyAdminSetting(key,text);
+  if(!validation.ok){await sendMessage(env,chatId,"القيمة غير صالحة لهذا الإعداد. راجع الصيغة المطلوبة أو أرسل /cancel.");return true;}
+  const value=validation.value;
   await env.DB.prepare("INSERT INTO hs_legacy_settings(setting_key,setting_value,updated_by,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=datetime('now')").bind(key,value,String(uid)).run();
   await logLegacyAudit(env.DB,uid,"setting_"+key,value);
   await env.DB.prepare("DELETE FROM hs_legacy_admin_sessions WHERE user_id=?").bind(uid).run();
