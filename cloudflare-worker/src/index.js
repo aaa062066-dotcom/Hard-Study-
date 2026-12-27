@@ -88,17 +88,65 @@ async function listTasks(env, chatId, userId) {
 const LEGACY_OWNER_ID = "1153829962";
 
 // Read-only bridge for the imported FadeHost records. Never writes to legacy tables.
-function normalizeDigits(value) { return String(value || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)); }
-function parseLegacyTaskInput(raw) {
-  let value=normalizeDigits(raw).trim(); if(!value) throw new Error("اكتب عنوان المهمة أولاً.");
-  let due=""; const patterns=[/\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}:\d{2}))?\b/,/\b(\d{1,2})[-/](\d{1,2})[-/](20\d{2})(?:[ T](\d{1,2}:\d{2}))?\b/,/\b(\d{1,2})[-/](\d{1,2})\b/];
-  for(let i=0;i<patterns.length;i++){ const m=value.match(patterns[i]); if(!m) continue; let y,mo,d,clock="";
-    if(i===0){y=m[1];mo=m[2];d=m[3];clock=m[4]||"";} else if(i===1){d=m[1];mo=m[2];y=m[3];clock=m[4]||"";} else {d=m[1];mo=m[2];const n=new Date();y=String(n.getFullYear());const c=new Date(Number(y),Number(mo)-1,Number(d));if(c<new Date(n.getFullYear(),n.getMonth(),n.getDate()))y=String(n.getFullYear()+1);}
-    const yy=Number(y),mm=Number(mo),dd=Number(d),check=new Date(yy,mm-1,dd); if(check.getFullYear()!==yy||check.getMonth()!==mm-1||check.getDate()!==dd) throw new Error("التاريخ غير صحيح. استخدم YYYY-MM-DD أو يوم-شهر.");
-    due=String(yy).padStart(4,"0")+"-"+String(mm).padStart(2,"0")+"-"+String(dd).padStart(2,"0")+(clock?" "+clock:""); value=value.replace(m[0]," "); break; }
-  let priority=0;const pm=value.match(/(?:^|[\s/])([0-5])\s*$/);if(pm){priority=Number(pm[1]);value=value.slice(0,pm.index)+" ";}
-  const title=value.replace(/[\s/|،]+$/g,"").replace(/^[\s/|،]+/g,"").replace(/\s+/g," ").trim();if(!title)throw new Error("لم أستطع تحديد عنوان المهمة.");return {title:title.slice(0,500),due,priority};
+function normalizeDigits(value) { return String(value || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)); }
+const LEGACY_MONTHS={
+ "يناير":1,"كانون الثاني":1,"فبراير":2,"شباط":2,"مارس":3,"آذار":3,"اذار":3,
+ "ابريل":4,"أبريل":4,"نيسان":4,"مايو":5,"أيار":5,"ايار":5,"يونيو":6,"حزيران":6,
+ "يوليو":7,"تموز":7,"أغسطس":8,"اغسطس":8,"آب":8,"اب":8,"سبتمبر":9,"أيلول":9,"ايلول":9,
+ "أكتوبر":10,"اكتوبر":10,"تشرين الأول":10,"تشرين الاول":10,"نوفمبر":11,
+ "تشرين الثاني":11,"ديسمبر":12,"كانون الأول":12,"كانون الاول":12,
+ "january":1,"february":2,"march":3,"april":4,"may":5,"june":6,
+ "july":7,"august":8,"september":9,"october":10,"november":11,"december":12
+};
+function nextLegacyDate(day,month,year){
+ const now=baghdadDateText().split("-").map(Number),today=new Date(Date.UTC(now[0],now[1]-1,now[2]));
+ let y=year?Number(year):now[0];
+ let candidate=new Date(Date.UTC(y,Number(month)-1,Number(day)));
+ if(!year&&candidate<today)candidate=new Date(Date.UTC(y+1,Number(month)-1,Number(day)));
+ if(candidate.getUTCMonth()!==Number(month)-1||candidate.getUTCDate()!==Number(day))throw new Error("التاريخ غير صحيح.");
+ return candidate.toISOString().slice(0,10);
 }
+function parseLegacyTaskInput(raw){
+ let value=normalizeDigits(raw).trim();if(!value)throw new Error("اكتب عنوان المهمة أولاً.");
+ let due="",span=null,parsed=null;
+ const monthNames=Object.keys(LEGACY_MONTHS).sort((x,y)=>y.length-x.length).map(x=>x.replace(/[.*+?^$(){}|[\]\\]/g,"\\$&"));
+ const alt=monthNames.join("|");
+ let m=value.match(new RegExp("(?<![\\\\p{L}\\\\p{N}_])(?:(\\\\d{1,2})\\\\s*(?:من\\\\s+)?("+alt+")|("+alt+")\\\\s*(\\\\d{1,2})?)(?:\\\\s+(\\\\d{4}))?(?![\\\\p{L}\\\\p{N}_])","iu"));
+ if(m){
+  const day=Number(m[1]||m[4]||1),name=m[2]||m[3],month=LEGACY_MONTHS[name.toLowerCase()];
+  parsed=nextLegacyDate(day,month,m[5]);span=[m.index,m.index+m[0].length];
+ }else{
+  let ord=value;
+  const words={"الأول":"1","الاول":"1","الواحد":"1","واحد":"1","الثاني":"2","الثانية":"2","الثالث":"3","الثالثة":"3","الرابع":"4","الخامس":"5"};
+  for(const [word,digit] of Object.entries(words))ord=ord.replace(new RegExp("((?:اليوم|يوم|الشهر|شهر)\\\\s*(?:رقم\\\\s*)?)"+word+"(?=\\\\s|$)","g"),"$1"+digit);
+  const verbal=ord.match(/(?:(?:اليوم|يوم)\s*(?:رقم\s*)?(\d{1,2})\s*(?:الشهر|شهر)\s*(?:رقم\s*)?(\d{1,2})|(?:الشهر|شهر)\s*(?:رقم\s*)?(\d{1,2}))(?:\s*(?:لسنة|سنة)\s*(\d{4}))?/);
+  const numeric=value.match(/(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)|(?<!\d)(\d{1,2})[-/](\d{1,2})(?:[-/](\d{4}))?(?!\d)/);
+  if(verbal){
+   if(verbal[3])parsed=nextLegacyDate(1,Number(verbal[3]),verbal[4]);
+   else parsed=nextLegacyDate(Number(verbal[1]),Number(verbal[2]),verbal[4]);
+   span=[verbal.index,verbal.index+verbal[0].length];value=ord;
+  }else if(numeric){
+   if(numeric[1]){
+    const y=Number(numeric[1]),mo=Number(numeric[2]),d=Number(numeric[3]),check=new Date(Date.UTC(y,mo-1,d));
+    if(check.getUTCFullYear()!==y||check.getUTCMonth()!==mo-1||check.getUTCDate()!==d)throw new Error("التاريخ غير صحيح.");
+    parsed=check.toISOString().slice(0,10);
+   }else parsed=nextLegacyDate(Number(numeric[4]),Number(numeric[5]),numeric[6]);
+   span=[numeric.index,numeric.index+numeric[0].length];
+  }
+ }
+ if(span)value=value.slice(0,span[0])+" "+value.slice(span[1]);
+ const timeMatch=parsed?value.match(/(?:الساعة\s*)?([01]?\d|2[0-3]):([0-5]\d)/):null;
+ if(timeMatch){due=parsed+" "+String(timeMatch[1]).padStart(2,"0")+":"+timeMatch[2];value=value.replace(timeMatch[0]," ");}
+ else if(parsed)due=parsed;
+ let priorityMatch=value.match(/(?:الأهمية|اهمية|priority)\s*[:=]?\s*([1-5])|⭐{1,5}/i);
+ if(!priorityMatch&&parsed)priorityMatch=value.match(/(?:[/|،,;]\s*|\s+)([1-5])\s*$/);
+ let priority=0;
+ if(priorityMatch){const token=priorityMatch[0];priority=token.includes("⭐")?token.length:Number((token.match(/[1-5]/)||["0"])[0]);value=value.slice(0,priorityMatch.index)+" "+value.slice(priorityMatch.index+token.length);}
+ const title=value.replace(/[/|،,;]+/g," ").replace(/\s+/g," ").trim().replace(/^[-_،,;:]+|[-_،,;:]+$/g,"");
+ if(!title)throw new Error("اسم المهمة مطلوب.");
+ return {title:title.slice(0,160),due,priority};
+}
+
 function baghdadDateText(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Baghdad",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
 function validTaskDue(value){
  const m=String(value||"").match(/^(20\d{2})-(\d{2})-(\d{2})(?:\s+([01]\d|2[0-3]):[0-5]\d)?$/);
