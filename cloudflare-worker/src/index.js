@@ -120,6 +120,10 @@ async function listLegacyTasks(env,chatId,userId,filter="all",search=""){
  const labels={all:"الكل",open:"غير مكتملة",done:"مكتملة",overdue:"متأخرة",today:"اليوم",upcoming:"القادمة",no_date:"بلا موعد",no_priority:"بلا أهمية"};
  const lines=["📝 قائمة المهام: "+(labels[filter]||("الأهمية "+filter.split(":")[1]))+(search?" | البحث: "+search:"")],keyboard=[];
  for(const t of r.results){const done=Number(t.is_done),p=Number(t.priority)>0?"⭐".repeat(Math.min(5,Number(t.priority))):"⚪";lines.push((done?"✅":"⏳")+" #"+t.id+" "+t.title+" | "+p+(t.due_text?" | "+t.due_text:" | بلا موعد"));keyboard.push([{text:done?"↩️ إعادة #"+t.id:"✅ إكمال #"+t.id,callback_data:"legacy_toggle:"+t.id},{text:"🗑️ حذف #"+t.id,callback_data:"legacy_delete:"+t.id}]);}
+ keyboard.push([{text:"⏳ غير مكتملة",callback_data:"legacy_filter:open"},{text:"📅 اليوم",callback_data:"legacy_filter:today"}]);
+ keyboard.push([{text:"🔴 المتأخرة",callback_data:"legacy_filter:overdue"},{text:"📆 القادمة",callback_data:"legacy_filter:upcoming"}]);
+ keyboard.push([{text:"⭐ أهمية 5",callback_data:"legacy_filter:priority:5"},{text:"🗂️ الكل",callback_data:"legacy_filter:all"}]);
+ keyboard.push([{text:"📊 الإحصائيات",callback_data:"legacy_stats"}]);
  await sendMessage(env,chatId,lines.join("\n"),{inline_keyboard:keyboard});
 }
 async function taskStats(env,chatId,userId){
@@ -301,7 +305,11 @@ async function handleMessage(env, message) {
 
 async function handleCallback(env, callback) {
   if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
-  const match=(callback.data||"").match(/^legacy_(toggle|delete):(\d+)$/);
+  const data=callback.data||"";
+  const filter=data.match(/^legacy_filter:(all|open|done|overdue|today|upcoming|no_date|no_priority|priority:[1-5])$/);
+  if(filter){await answerCallback(env,callback.id);await listLegacyTasks(env,callback.message.chat.id,callback.from.id,filter[1]);return;}
+  if(data==="legacy_stats"){await answerCallback(env,callback.id);await taskStats(env,callback.message.chat.id,callback.from.id);return;}
+  const match=data.match(/^legacy_(toggle|delete):(\d+)$/);
   if(!match){await answerCallback(env,callback.id,"هذا الإجراء غير متاح.");return;}
   const id=Number(match[2]),action=match[1],uid=String(callback.from.id);
   const sql=action==="toggle"?"UPDATE hs_legacy_tasks SET is_done=1-is_done WHERE id=? AND user_id=?":"DELETE FROM hs_legacy_tasks WHERE id=? AND user_id=?";
