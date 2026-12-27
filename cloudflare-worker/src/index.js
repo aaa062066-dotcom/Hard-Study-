@@ -258,7 +258,7 @@ async function syncLegacyReminderQueue(env,config){
   }
   await env.DB.prepare("DELETE FROM hs_legacy_task_reminder_queue WHERE setting_id=? AND user_id=? AND sent_at='' AND remind_at<>?").bind(r.setting_id,r.user_id,remindAt).run();
   if(remindAt<=now)continue;
-  const ins=await env.DB.prepare("INSERT INTO hs_legacy_task_reminder_queue (setting_id,task_id,user_id,remind_at,sent_at,last_attempt_at,attempts) SELECT ?,?,?,?,'','',0 WHERE NOT EXISTS (SELECT 1 FROM hs_legacy_task_reminder_queue WHERE setting_id=? AND task_id=? AND user_id=? AND remind_at=?)").bind(r.setting_id,r.task_id,r.user_id,remindAt,r.setting_id,r.task_id,r.user_id,remindAt).run();
+  const ins=await env.DB.prepare("INSERT OR IGNORE INTO hs_legacy_task_reminder_queue (setting_id,task_id,user_id,remind_at,sent_at,last_attempt_at,attempts) SELECT ?,?,?,?,'','',0 WHERE NOT EXISTS (SELECT 1 FROM hs_legacy_task_reminder_queue WHERE setting_id=? AND task_id=? AND user_id=? AND remind_at=?)").bind(r.setting_id,r.task_id,r.user_id,remindAt,r.setting_id,r.task_id,r.user_id,remindAt).run();
   added+=Number(ins.meta.changes||0);
  }
  return added;
