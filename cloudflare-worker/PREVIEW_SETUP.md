@@ -15,7 +15,7 @@ From `cloudflare-worker`, the preview migration command is:
 npm run d1:migrate:preview
 ```
 
-It uses `wrangler.preview.toml` and targets `hard-study-preview-db`. Migrations 0001 through 0010 create the preview schema, short-lived UASE/PDF/task session tables, the unique reminder-queue key, concurrency-safe ordered batch PDF file rows, and the editable Rich Message panel reference. No migration is applied automatically by a Git commit.
+It uses `wrangler.preview.toml` and targets `hard-study-preview-db`. Migrations 0001 through 0011 create the preview schema, short-lived UASE/PDF/task/admin session tables, the unique reminder-queue key, concurrency-safe ordered batch PDF file rows, and the editable Rich Message panel reference. No migration is applied automatically by a Git commit.
 
 ## Preview secrets
 Add secrets in the Preview environment only, using Cloudflare's secret controls:
