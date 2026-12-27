@@ -19,7 +19,7 @@ The Worker currently contains preview ports for:
 - User profiles, notes, calendar events, basic administration, feature toggles, blocked users, audit/error logs.
 - Calculator Mini App launch.
 - UASE upload sessions and Telegram file forwarding to the UASE bridge.
-- DOCX-to-PDF, PDF compression, OCR, PDF-to-JPG, text extraction, split, repair, and PDF/A conversion through iLoveAPI; PDF-to-Word remains an external iLovePDF handoff.
+- DOCX-to-PDF, PDF compression, OCR, PDF-to-JPG, text extraction, split, repair, PDF/A, page numbering, and PDF-to-Markdown conversion through iLoveAPI; PDF-to-Word remains an external iLovePDF handoff.
 
 This is not yet full feature parity. The task UI still lacks the old native Rich Message table and guided edit/postpone flows. PDF/OCR operations beyond the current DOCX-to-PDF path still require compatible processing services. Live end-to-end acceptance tests have not been completed.
 
