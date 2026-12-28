@@ -18,8 +18,18 @@ async function telegram(env, method, payload) {
   const r = await fetch(`${TELEGRAM_API}/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
   });
-  const data = await r.json();
-  if (!r.ok || !data.ok) throw new Error(`Telegram API request failed: ${method} (${r.status})`);
+  let data;
+  try { data = await r.json(); }
+  catch { throw new Error(`Telegram API returned a non-JSON response (HTTP ${r.status})`); }
+  if (!r.ok || !data.ok) {
+    const error = new Error(`Telegram API request failed: ${method} (${r.status})`);
+    error.telegram = {
+      http_status: r.status,
+      error_code: Number.isInteger(data.error_code) ? data.error_code : null,
+      description: typeof data.description === "string" ? data.description.slice(0, 300) : "No description returned"
+    };
+    throw error;
+  }
   return data.result;
 }
 async function sendMessage(env, chatId, text, replyMarkup) {
@@ -546,7 +556,20 @@ export default {
       try {
         const result=await telegram(env,"setWebhook",{url:new URL("/telegram/webhook",request.url).toString(),secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"],drop_pending_updates:false});
         return json({ok:true,webhook_registered:result,message:"Webhook registered successfully"});
-      } catch(error) { console.error("Webhook setup failed:",error?.message||"Unknown error"); return json({ok:false,error:"Telegram rejected webhook setup. Check bot token and webhook URL."},502); }
+      } catch(error) {
+        const telegramError = error?.telegram || null;
+        console.error("Webhook setup failed:", JSON.stringify({
+          message: error?.message || "Unknown error",
+          http_status: telegramError?.http_status ?? null,
+          error_code: telegramError?.error_code ?? null,
+          description: telegramError?.description ?? null
+        }));
+        return json({
+          ok: false,
+          error: "Telegram rejected webhook setup.",
+          ...(telegramError || { diagnostic: "Request failed before a Telegram API response was received." })
+        }, 502);
+      }
     }
     if(request.method!=="POST"||url.pathname!=="/telegram/webhook") return json({error:"Not found"},404);
     if(!env.TELEGRAM_WEBHOOK_SECRET||!env.TELEGRAM_BOT_TOKEN||!env.DB) return json({error:"Worker secrets or D1 binding are not configured"},503);
