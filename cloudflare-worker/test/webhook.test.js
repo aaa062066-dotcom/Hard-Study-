@@ -101,7 +101,10 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     callback_query: {
       id: `callback-${update_id}`,
       from: { id: 12345, first_name: "Test" },
-      message: { message_id: 100, chat: { id: 12345 } },
+      message: {
+        message_id: Number(DB.database.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?").get("12345").message_id),
+        chat: { id: 12345 }
+      },
       data
     }
   });
