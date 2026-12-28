@@ -60,7 +60,7 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     const method = String(url).split("/").pop();
     const payload = init.body ? JSON.parse(init.body) : {};
     telegramCalls.push({ method, payload });
-    const result = method === "sendMessage" || method === "editMessageText"
+    const result = ["sendMessage", "sendRichMessage", "editMessageText"].includes(method)
       ? { message_id: payload.message_id || nextMessageId++, chat: { id: payload.chat_id } }
       : true;
     return new Response(JSON.stringify({ ok: true, result }), {
@@ -119,11 +119,23 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
       { title: "مراجعة نظرية السيطرة", due: "2027-01-07 09:00", priority: 4, done: 0 }
     );
 
+    const callsBeforeTasks = telegramCalls.length;
     assert.deepEqual(await sendUpdate(message(3, "/tasks")), { ok: true });
-    assert.ok(telegramCalls.some(call => call.method === "editMessageText"));
+    const taskCalls = telegramCalls.slice(callsBeforeTasks);
+    const richTaskMessage = taskCalls.find(call => call.method === "sendRichMessage");
+    assert.ok(richTaskMessage, "task screen must be sent through Telegram Rich Messages");
+    assert.equal(richTaskMessage.payload.rich_message.is_rtl, true);
+    const table = richTaskMessage.payload.rich_message.blocks.find(block => block.type === "table");
+    assert.ok(table, "task screen must contain a native table block");
+    assert.deepEqual(table.cells[0].map(cell => cell.text), ["المهمة", "التاريخ", "الأهمية", "الإجراءات"]);
+    assert.ok(table.cells[1][3].text.some(item => item.type === "button" && item.button.callback_data === "task:toggle:1"));
+    assert.ok(taskCalls.some(call => call.method === "deleteMessage"), "previous panel should be removed before a new user-facing panel");
+    assert.ok(taskCalls.some(call => call.method === "setChatMenuButton"));
 
     assert.deepEqual(await sendUpdate(callback(4, "task:toggle:1")), { ok: true });
     assert.equal(DB.database.prepare("SELECT is_done FROM hs_tasks WHERE id=1").get().is_done, 1);
+    assert.ok(telegramCalls.some(call => call.method === "editMessageText" && call.payload.rich_message),
+      "task actions should preserve the Rich Message table when updating it");
 
     assert.deepEqual(await sendUpdate(message(5, "/add تسليم التقرير / 2027-01-08 10:00 / 5")), { ok: true });
     assert.deepEqual(await sendUpdate(callback(6, "task:reminders:2")), { ok: true });
