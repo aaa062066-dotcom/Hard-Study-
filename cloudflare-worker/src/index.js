@@ -54,9 +54,9 @@ async function showPanel(env,chatId,userId,text,replyMarkup) {
 async function answerCallback(env, id, text = "") {
   return telegram(env, "answerCallbackQuery", { callback_query_id: id, ...(text ? { text } : {}) });
 }
-function homeKeyboard() {
+function homeKeyboard(env) {
   return { inline_keyboard: [
-    [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: CALCULATOR_URL } }],
+    [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: env.CALCULATOR_URL || "https://hard-study-bot.aaa062066.workers.dev/calculator/" } }],
     [{ text: "🎓 المنصة التعليمية", web_app: { url: PLATFORM_URL } }]
   ] };
 }
@@ -372,13 +372,13 @@ async function handleMessage(env,message) {
       try { if(await finishTaskInput(env,message,state)) return; }
       catch(error) { await showPanel(env,chatId,userId,`⚠️ ${error.message}\n\nأرسل القيمة مرة أخرى أو /cancel للإلغاء.`); return; }
     }
-    await showPanel(env,chatId,userId,homeText(),homeKeyboard());
+    await showPanel(env,chatId,userId,homeText(),homeKeyboard(env));
     return;
   }
   switch(parsed.command) {
     case "start": case "menu":
       await setState(env.DB,userId,"");
-      await showPanel(env,chatId,userId,homeText(),homeKeyboard()); break;
+      await showPanel(env,chatId,userId,homeText(),homeKeyboard(env)); break;
     case "help":
       await showPanel(env,chatId,userId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة · إضافة مهمة\n/tasks · قائمة المهام\n/completed · المكتملة\n/done رقم · إكمال\n/restore رقم · استعادة\n/delete رقم · حذف\n/search كلمة · بحث\n/stats · إحصائيات\n/ping · فحص الاتصال\n/cancel · إلغاء الإدخال",{inline_keyboard:homeButton()}); break;
     case "ping":
@@ -413,14 +413,14 @@ async function handleMessage(env,message) {
       await showPanel(env,chatId,userId,parsed.command==="delete"?"🗑️ تم حذف المهمة.":parsed.command==="done"?"✅ تم إكمال المهمة.":"↩️ تمت إعادة المهمة إلى غير المكتملة.",{inline_keyboard:[[{text:"📝 قائمة المهام",callback_data:"nav:tasks"}]]});
       break;
     }
-    default: await showPanel(env,chatId,userId,"الأمر غير معروف. أرسل /help أو استخدم القائمة الرئيسية.",homeKeyboard());
+    default: await showPanel(env,chatId,userId,"الأمر غير معروف. أرسل /help أو استخدم القائمة الرئيسية.",homeKeyboard(env));
   }
 }
 async function handleCallback(env,callback) {
   if(!callback?.id||!callback?.from?.id||!callback?.message?.chat?.id) return;
   const chatId=callback.message.chat.id,userId=callback.from.id,data=callback.data||"",mid=callback.message.message_id;
   await answerCallback(env,callback.id);
-  if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard()); return; }
+  if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env)); return; }
   if(data==="nav:tasks"||data==="task:filter:open") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"open"},mid); return; }
   if(data==="task:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); return; }
   if(data==="task:add") { await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال: مراجعة نظرية السيطرة / 2027-01-07 / 4",mid); return; }
