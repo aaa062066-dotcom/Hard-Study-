@@ -100,14 +100,22 @@ async function movePanelToBottom(env, chatId, userId) {
   await env.DB.prepare("DELETE FROM hs_user_panels WHERE telegram_user_id=?").bind(String(userId)).run();
 }
 async function clearBotCommandMenu(env, chatId = null) {
-  const base = chatId == null ? {} : { scope: { type: "chat", chat_id: chatId } };
-  await telegram(env, "deleteMyCommands", base);
-  for (const language_code of ["ar", "en"]) {
-    await telegram(env, "deleteMyCommands", { ...base, language_code });
+  if (chatId == null) {
+    for (const language_code of [null, "ar", "en"]) {
+      try {
+        await telegram(env, "deleteMyCommands", language_code ? { language_code } : {});
+      } catch (error) {
+        console.error("Could not clear bot commands:", error?.message || "Unknown error");
+      }
+    }
   }
   const menu = { menu_button: { type: "default" } };
   if (chatId != null) menu.chat_id = chatId;
-  await telegram(env, "setChatMenuButton", menu);
+  try {
+    await telegram(env, "setChatMenuButton", menu);
+  } catch (error) {
+    console.error("Could not reset chat menu button:", error?.message || "Unknown error");
+  }
 }
 async function showPanel(env,chatId,userId,text,replyMarkup,parseMode=null) {
   const row=await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
