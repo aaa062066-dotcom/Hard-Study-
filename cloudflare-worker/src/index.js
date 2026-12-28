@@ -554,7 +554,7 @@ export default {
       let body; try { body=await request.json(); } catch { return json({ok:false,error:"Invalid JSON"},400); }
       if(!safeEqual(body?.key||"",env.WEBHOOK_SETUP_SECRET)) return json({ok:false,error:"رمز الإعداد غير صحيح"},403);
       try {
-        const result=await telegram(env,"setWebhook",{url:new URL("/telegram/webhook",request.url).toString(),secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"],drop_pending_updates:false});
+        const result=await telegram(env,"setWebhook",{url:new URL("/telegram/webhook",request.url).toString(),ip_address:"104.21.17.253",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"],drop_pending_updates:false});
         return json({ok:true,webhook_registered:result,message:"Webhook registered successfully"});
       } catch(error) {
         const telegramError = error?.telegram || null;
