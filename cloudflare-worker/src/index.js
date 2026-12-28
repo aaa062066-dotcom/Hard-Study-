@@ -379,8 +379,19 @@ async function taskScreen(env,chatId,userId,options={},messageId=null) {
   ];
   if(search||category!=="all") keyboard.push([{text:"✖️ مسح البحث والتصنيف",callback_data:"task:filter:all"}]);
   const markup={inline_keyboard:keyboard};
-  if(messageId) return editRichMessage(env,chatId,messageId,richMessage,markup);
-  return showRichPanel(env,chatId,userId,richMessage,markup);
+  try {
+    if(messageId) return await editRichMessage(env,chatId,messageId,richMessage,markup);
+    return await showRichPanel(env,chatId,userId,richMessage,markup);
+  } catch(error) {
+    const reason = String(error?.telegram?.description || error?.message || "Unknown Telegram API error").slice(0,220);
+    console.error("Rich task table delivery failed:", JSON.stringify({
+      method: error?.message?.match(/failed: ([^( ]+)/)?.[1] || "sendRichMessage/editMessageText",
+      description: error?.telegram?.description || reason
+    }));
+    const notice = "تعذر عرض جدول Rich Message من تيليجرام.\nسبب الرفض: " + reason;
+    if(messageId) return editMessage(env,chatId,messageId,notice,{inline_keyboard:keyboard});
+    return showPanel(env,chatId,userId,notice,{inline_keyboard:keyboard});
+  }
 }
 async function categoriesMenu(env,chatId,messageId=null) {
   const keyboard=[
@@ -495,8 +506,7 @@ async function handleMessage(env,message,requestUrl) {
   const chatId=message.chat.id,userId=message.from.id,text=message.text||"";
   await movePanelToBottom(env,chatId,userId);
   if (!commandMenuCleaned) {
-    await clearBotCommandMenu(env);
-    commandMenuCleaned = true;
+    commandMenuCleaned = await clearBotCommandMenu(env);
   }
   await clearBotCommandMenu(env,chatId);
   await rememberUser(env.DB,message.from);
@@ -654,7 +664,32 @@ export default {
   },
   async fetch(request,env) {
     const url=new URL(request.url);
-    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"rich-task-table-panel-order-v3"});
+    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"preview-rich-table-menu-diagnostics-v4"});
+    if(request.method==="GET"&&url.pathname==="/health/telegram") {
+      try {
+        const [hook,commands,menu] = await Promise.all([
+          telegram(env,"getWebhookInfo",{}),
+          telegram(env,"getMyCommands",{}),
+          telegram(env,"getChatMenuButton",{})
+        ]);
+        const expected = new URL("/telegram/webhook",request.url).toString();
+        return json({
+          service:"Hard Study Telegram Worker",
+          telegram_api:"connected",
+          webhook_url:hook?.url || "",
+          webhook_matches_this_preview:(hook?.url || "")===expected,
+          pending_updates:Number(hook?.pending_update_count || 0),
+          default_commands_count:Array.isArray(commands)?commands.length:0,
+          menu_button_type:menu?.type || "unknown"
+        });
+      } catch(error) {
+        return json({
+          service:"Hard Study Telegram Worker",
+          telegram_api:"error",
+          description:error?.telegram?.description || error?.message || "Unknown error"
+        },502);
+      }
+    }
     if(request.method==="GET"&&url.pathname==="/calculator") return Response.redirect(new URL("/calculator/",request.url),301);
     if(request.method==="GET"&&url.pathname.startsWith("/calculator/")) return env.ASSETS.fetch(request);
     if(request.method==="GET"&&url.pathname==="/health/db") {
@@ -681,8 +716,9 @@ export default {
       if(!safeEqual(body?.key||"",env.WEBHOOK_SETUP_SECRET)) return json({ok:false,error:"رمز الإعداد غير صحيح"},403);
       try {
         const result=await telegram(env,"setWebhook",{url:new URL("/telegram/webhook",request.url).toString(),ip_address:"104.21.17.253",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"],drop_pending_updates:false});
-        await clearBotCommandMenu(env);
-        return json({ok:true,webhook_registered:result,command_menu_cleared:true,message:"Webhook registered and bot command list cleared"});
+        const commandMenuCleared = await clearBotCommandMenu(env);
+        commandMenuCleaned = commandMenuCleared;
+        return json({ok:true,webhook_registered:result,command_menu_cleared:commandMenuCleared,message:commandMenuCleared ? "Webhook registered and command list cleared" : "Webhook registered, but one or more command scopes could not be cleared"});
       } catch(error) {
         const telegramError = error?.telegram || null;
         console.error("Webhook setup failed:", JSON.stringify({
