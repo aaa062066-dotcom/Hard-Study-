@@ -329,7 +329,7 @@ def task_screen(chat, uid):
 
     header = [
         RichBlockTableCell(text="المهمة", align="right", valign="middle", is_header=True),
-        RichBlockTableCell(text="اليوم والموعد", align="center", valign="middle", is_header=True),
+        RichBlockTableCell(text="التاريخ", align="center", valign="middle", is_header=True),
         RichBlockTableCell(text="الأهمية", align="center", valign="middle", is_header=True),
         RichBlockTableCell(text="الإجراءات", align="center", valign="middle", is_header=True),
     ]
