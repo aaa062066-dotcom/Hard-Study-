@@ -2,6 +2,7 @@ const TELEGRAM_API = "https://api.telegram.org";
 const CALCULATOR_URL = "https://hard-study-bot.aaa062066.workers.dev/calculator/";
 const PLATFORM_URL = "https://aaa062066-dotcom-production.up.railway.app";
 const BAGHDAD_OFFSET_MINUTES = 180;
+let commandMenuCleaned = false;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -485,6 +486,10 @@ async function handleMessage(env,message,requestUrl) {
   const workerOrigin=new URL(requestUrl).origin;
   const chatId=message.chat.id,userId=message.from.id,text=message.text||"";
   await movePanelToBottom(env,chatId,userId);
+  if (!commandMenuCleaned) {
+    await clearBotCommandMenu(env);
+    commandMenuCleaned = true;
+  }
   await clearBotCommandMenu(env,chatId);
   await rememberUser(env.DB,message.from);
   const parsed=commandOf(text);
@@ -641,7 +646,7 @@ export default {
   },
   async fetch(request,env) {
     const url=new URL(request.url);
-    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"task-manager-restoration-v2"});
+    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"rich-task-table-panel-order-v3"});
     if(request.method==="GET"&&url.pathname==="/calculator") return Response.redirect(new URL("/calculator/",request.url),301);
     if(request.method==="GET"&&url.pathname.startsWith("/calculator/")) return env.ASSETS.fetch(request);
     if(request.method==="GET"&&url.pathname==="/health/db") {
