@@ -32,30 +32,32 @@ async function telegram(env, method, payload) {
   }
   return data.result;
 }
-async function sendMessage(env, chatId, text, replyMarkup) {
+async function sendMessage(env, chatId, text, replyMarkup, parseMode = null) {
   const payload = { chat_id: chatId, text, disable_web_page_preview: true };
   if (replyMarkup) payload.reply_markup = replyMarkup;
+  if (parseMode) payload.parse_mode = parseMode;
   return telegram(env, "sendMessage", payload);
 }
-async function editMessage(env, chatId, messageId, text, replyMarkup) {
+async function editMessage(env, chatId, messageId, text, replyMarkup, parseMode = null) {
   const payload = { chat_id: chatId, message_id: messageId, text, disable_web_page_preview: true };
   if (replyMarkup) payload.reply_markup = replyMarkup;
+  if (parseMode) payload.parse_mode = parseMode;
   try { return await telegram(env, "editMessageText", payload); }
   catch (error) {
     if (/message is not modified/i.test(error.message || "")) return null;
-    return sendMessage(env, chatId, text, replyMarkup);
+    return sendMessage(env, chatId, text, replyMarkup, parseMode);
   }
 }
-async function showPanel(env,chatId,userId,text,replyMarkup) {
+async function showPanel(env,chatId,userId,text,replyMarkup,parseMode=null) {
   const row=await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
     .bind(String(userId)).first();
   if(row?.message_id) {
-    const result=await editMessage(env,chatId,Number(row.message_id),text,replyMarkup);
+    const result=await editMessage(env,chatId,Number(row.message_id),text,replyMarkup,parseMode);
     if(result?.message_id) await env.DB.prepare("UPDATE hs_user_panels SET chat_id=?,message_id=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?")
       .bind(String(chatId),result.message_id,String(userId)).run();
     return result;
   }
-  const result=await sendMessage(env,chatId,text,replyMarkup);
+  const result=await sendMessage(env,chatId,text,replyMarkup,parseMode);
   if(result?.message_id) await env.DB.prepare(`INSERT INTO hs_user_panels(telegram_user_id,chat_id,message_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)
     ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,message_id=excluded.message_id,updated_at=CURRENT_TIMESTAMP`)
     .bind(String(userId),String(chatId),result.message_id).run();
@@ -64,9 +66,10 @@ async function showPanel(env,chatId,userId,text,replyMarkup) {
 async function answerCallback(env, id, text = "") {
   return telegram(env, "answerCallbackQuery", { callback_query_id: id, ...(text ? { text } : {}) });
 }
-function homeKeyboard(env) {
+function homeKeyboard(env, workerOrigin) {
+  const calculatorUrl = `${workerOrigin}/calculator/`;
   return { inline_keyboard: [
-    [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: env.CALCULATOR_URL || "https://hard-study-bot.aaa062066.workers.dev/calculator/" } }],
+    [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: calculatorUrl } }],
     [{ text: "🎓 المنصة التعليمية", web_app: { url: PLATFORM_URL } }]
   ] };
 }
@@ -237,17 +240,22 @@ function taskIsInCategory(task,category) {
   if (category.startsWith("priority:")) return Number(task.priority||0)===Number(category.split(":")[1]);
   return true;
 }
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
 async function taskScreen(env,chatId,userId,options={},messageId=null) {
   const category=options.category||"all", search=(options.search||"").trim();
   const result=await env.DB.prepare("SELECT id,title,due_text,priority,is_done FROM hs_tasks WHERE telegram_user_id=? ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 100")
     .bind(String(userId)).all();
   const all=result.results||[], rows=all.filter(t=>taskIsInCategory(t,category)&&(!search||t.title.toLowerCase().includes(search.toLowerCase()))).slice(0,12);
   const pending=all.filter(t=>!t.is_done).length;
-  const lines=[`📝 قائمة المهام · ${categoryLabel(category)}`,`غير المكتملة: ${pending} | المعروضة: ${rows.length}`,search?`🔎 البحث: ${search}`:"",""];
+  const lines=[`📝 قائمة المهام · ${categoryLabel(category)}`,`غير المكتملة: ${pending} | المعروضة: ${rows.length}`,search?`🔎 البحث: ${escapeHtml(search)}`:""];
+  const table=["الحالة | المهمة | الموعد | الأهمية"];
   const keyboard=[];
   for(const t of rows) {
-    const due=t.due_text ? `📅 ${t.due_text}` : "📭 بلا موعد";
-    lines.push(`${t.is_done?"✅":"⏳"} #${t.id}  ${t.title}\n   ${due}   ${priorityLabel(t.priority)}`);
+    const due=t.due_text ? t.due_text : "بلا موعد";
+    const title=String(t.title||"").slice(0,54);
+    table.push(`${t.is_done?"✅":"⏳"} | ${escapeHtml(title)} | ${escapeHtml(due)} | ${priorityLabel(t.priority)}`);
     keyboard.push([
       {text:t.is_done?"↩️":"✓",callback_data:`task:toggle:${t.id}`},
       {text:"✏️",callback_data:`task:edit:${t.id}`},
@@ -256,13 +264,14 @@ async function taskScreen(env,chatId,userId,options={},messageId=null) {
       {text:"🗑️",callback_data:`task:delete:${t.id}`}
     ]);
   }
-  if(!rows.length) lines.push("لا توجد مهام تطابق هذا العرض.");
+  if(!rows.length) table.push("لا توجد مهام تطابق هذا العرض.");
+  lines.push(`<pre>${table.join("\n")}</pre>`);
   keyboard.push([{text:"➕ إضافة",callback_data:"task:add"},{text:"🔎 بحث",callback_data:"task:search"},{text:"📊 إحصائيات",callback_data:"task:stats"}]);
   keyboard.push([{text:"🏷️ التصنيفات",callback_data:"task:categories"},{text:"🔄 تحديث",callback_data:`task:filter:${category}`}]);
   keyboard.push([{text:"🏠 الرئيسية",callback_data:"nav:home"}]);
-  const text=lines.filter((x,i)=>x!==""||i===2).join("\n");
-  if(messageId) return editMessage(env,chatId,messageId,text,{inline_keyboard:keyboard});
-  return showPanel(env,chatId,userId,text,{inline_keyboard:keyboard});
+  const text=lines.join("\n");
+  if(messageId) return editMessage(env,chatId,messageId,text,{inline_keyboard:keyboard},"HTML");
+  return showPanel(env,chatId,userId,text,{inline_keyboard:keyboard},"HTML");
 }
 async function categoriesMenu(env,chatId,messageId=null) {
   const keyboard=[
@@ -371,8 +380,9 @@ async function finishTaskInput(env,message,state) {
   }
   return false;
 }
-async function handleMessage(env,message) {
+async function handleMessage(env,message,requestUrl) {
   if(!message?.chat?.id||!message?.from?.id) return;
+  const workerOrigin=new URL(requestUrl).origin;
   const chatId=message.chat.id,userId=message.from.id,text=message.text||"";
   await rememberUser(env.DB,message.from);
   const parsed=commandOf(text);
@@ -382,13 +392,13 @@ async function handleMessage(env,message) {
       try { if(await finishTaskInput(env,message,state)) return; }
       catch(error) { await showPanel(env,chatId,userId,`⚠️ ${error.message}\n\nأرسل القيمة مرة أخرى أو /cancel للإلغاء.`); return; }
     }
-    await showPanel(env,chatId,userId,homeText(),homeKeyboard(env));
+    await showPanel(env,chatId,userId,homeText(),homeKeyboard(env,workerOrigin));
     return;
   }
   switch(parsed.command) {
     case "start": case "menu":
       await setState(env.DB,userId,"");
-      await showPanel(env,chatId,userId,homeText(),homeKeyboard(env)); break;
+      await showPanel(env,chatId,userId,homeText(),homeKeyboard(env,workerOrigin)); break;
     case "help":
       await showPanel(env,chatId,userId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة · إضافة مهمة\n/tasks · قائمة المهام\n/completed · المكتملة\n/done رقم · إكمال\n/restore رقم · استعادة\n/delete رقم · حذف\n/search كلمة · بحث\n/stats · إحصائيات\n/ping · فحص الاتصال\n/cancel · إلغاء الإدخال",{inline_keyboard:homeButton()}); break;
     case "ping":
@@ -423,14 +433,15 @@ async function handleMessage(env,message) {
       await showPanel(env,chatId,userId,parsed.command==="delete"?"🗑️ تم حذف المهمة.":parsed.command==="done"?"✅ تم إكمال المهمة.":"↩️ تمت إعادة المهمة إلى غير المكتملة.",{inline_keyboard:[[{text:"📝 قائمة المهام",callback_data:"nav:tasks"}]]});
       break;
     }
-    default: await showPanel(env,chatId,userId,"الأمر غير معروف. أرسل /help أو استخدم القائمة الرئيسية.",homeKeyboard(env));
+    default: await showPanel(env,chatId,userId,"الأمر غير معروف. أرسل /help أو استخدم القائمة الرئيسية.",homeKeyboard(env,workerOrigin));
   }
 }
-async function handleCallback(env,callback) {
+async function handleCallback(env,callback,requestUrl) {
   if(!callback?.id||!callback?.from?.id||!callback?.message?.chat?.id) return;
+  const workerOrigin=new URL(requestUrl).origin;
   const chatId=callback.message.chat.id,userId=callback.from.id,data=callback.data||"",mid=callback.message.message_id;
   await answerCallback(env,callback.id);
-  if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env)); return; }
+  if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
   if(data==="nav:tasks"||data==="task:filter:open") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"open"},mid); return; }
   if(data==="task:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); return; }
   if(data==="task:add") { await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال: مراجعة نظرية السيطرة / 2027-01-07 / 4",mid); return; }
@@ -489,9 +500,9 @@ async function handleCallback(env,callback) {
   }
   await editMessage(env,chatId,mid,"هذا الإجراء غير متاح.",{inline_keyboard:homeButton()});
 }
-async function handleUpdate(env,update) {
-  if(update.message) return handleMessage(env,update.message);
-  if(update.callback_query) return handleCallback(env,update.callback_query);
+async function handleUpdate(env,update,requestUrl) {
+  if(update.message) return handleMessage(env,update.message,requestUrl);
+  if(update.callback_query) return handleCallback(env,update.callback_query,requestUrl);
 }
 async function claimUpdate(db,updateId) {
   const claim=await db.prepare(`INSERT INTO hs_processed_updates(update_id,status,started_at) VALUES(?,'processing',CURRENT_TIMESTAMP)
@@ -581,7 +592,7 @@ export default {
       await ensureTables(env.DB);
       claimed=await claimUpdate(env.DB,update.update_id);
       if(!claimed) return json({ok:true,duplicate:true});
-      await handleUpdate(env,update);
+      await handleUpdate(env,update,request.url);
       await env.DB.prepare("UPDATE hs_processed_updates SET status='processed',processed_at=CURRENT_TIMESTAMP WHERE update_id=?").bind(update.update_id).run();
       return json({ok:true});
     } catch(error) {
