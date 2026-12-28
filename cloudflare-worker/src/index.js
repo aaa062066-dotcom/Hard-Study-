@@ -48,6 +48,67 @@ async function editMessage(env, chatId, messageId, text, replyMarkup, parseMode 
     return sendMessage(env, chatId, text, replyMarkup, parseMode);
   }
 }
+async function sendRichMessage(env, chatId, richMessage, replyMarkup) {
+  const payload = { chat_id: chatId, rich_message: richMessage };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
+  return telegram(env, "sendRichMessage", payload);
+}
+async function editRichMessage(env, chatId, messageId, richMessage, replyMarkup) {
+  const payload = { chat_id: chatId, message_id: messageId, rich_message: richMessage };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
+  try {
+    return await telegram(env, "editMessageText", payload);
+  } catch (error) {
+    const message = String(error?.telegram?.description || error?.message || "").toLowerCase();
+    if (message.includes("message is not modified")) return null;
+    if (message.includes("message to edit not found") || message.includes("message can't be edited") || message.includes("message_id_invalid")) {
+      return sendRichMessage(env, chatId, richMessage, replyMarkup);
+    }
+    throw error;
+  }
+}
+async function showRichPanel(env, chatId, userId, richMessage, replyMarkup) {
+  const row = await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
+    .bind(String(userId)).first();
+  if (row?.message_id) {
+    const result = await editRichMessage(env, chatId, Number(row.message_id), richMessage, replyMarkup);
+    if (result?.message_id) {
+      await env.DB.prepare("UPDATE hs_user_panels SET chat_id=?,message_id=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?")
+        .bind(String(chatId), result.message_id, String(userId)).run();
+    }
+    return result;
+  }
+  const result = await sendRichMessage(env, chatId, richMessage, replyMarkup);
+  if (result?.message_id) {
+    await env.DB.prepare("INSERT INTO hs_user_panels(telegram_user_id,chat_id,message_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,message_id=excluded.message_id,updated_at=CURRENT_TIMESTAMP")
+      .bind(String(userId), String(chatId), result.message_id).run();
+  }
+  return result;
+}
+async function movePanelToBottom(env, chatId, userId) {
+  const row = await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
+    .bind(String(userId)).first();
+  if (!row?.message_id) return;
+  try {
+    await telegram(env, "deleteMessage", { chat_id: chatId, message_id: Number(row.message_id) });
+  } catch (error) {
+    const description = String(error?.telegram?.description || error?.message || "").toLowerCase();
+    if (!description.includes("message to delete not found") && !description.includes("message can't be deleted")) {
+      console.error("Panel relocation failed:", error?.message || "Unknown error");
+    }
+  }
+  await env.DB.prepare("DELETE FROM hs_user_panels WHERE telegram_user_id=?").bind(String(userId)).run();
+}
+async function clearBotCommandMenu(env, chatId = null) {
+  const base = chatId == null ? {} : { scope: { type: "chat", chat_id: chatId } };
+  await telegram(env, "deleteMyCommands", base);
+  for (const language_code of ["ar", "en"]) {
+    await telegram(env, "deleteMyCommands", { ...base, language_code });
+  }
+  const menu = { menu_button: { type: "default" } };
+  if (chatId != null) menu.chat_id = chatId;
+  await telegram(env, "setChatMenuButton", menu);
+}
 async function showPanel(env,chatId,userId,text,replyMarkup,parseMode=null) {
   const row=await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
     .bind(String(userId)).first();
@@ -247,31 +308,59 @@ async function taskScreen(env,chatId,userId,options={},messageId=null) {
   const category=options.category||"all", search=(options.search||"").trim();
   const result=await env.DB.prepare("SELECT id,title,due_text,priority,is_done FROM hs_tasks WHERE telegram_user_id=? ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 100")
     .bind(String(userId)).all();
-  const all=result.results||[], rows=all.filter(t=>taskIsInCategory(t,category)&&(!search||t.title.toLowerCase().includes(search.toLowerCase()))).slice(0,12);
+  const all=result.results||[];
+  const rows=all.filter(t=>taskIsInCategory(t,category)&&(!search||t.title.toLowerCase().includes(search.toLowerCase()))).slice(0,20);
   const pending=all.filter(t=>!t.is_done).length;
-  const lines=[`📝 قائمة المهام · ${categoryLabel(category)}`,`غير المكتملة: ${pending} | المعروضة: ${rows.length}`,search?`🔎 البحث: ${escapeHtml(search)}`:""];
-  const table=["الحالة | المهمة | الموعد | الأهمية"];
-  const keyboard=[];
-  for(const t of rows) {
-    const due=t.due_text ? t.due_text : "بلا موعد";
-    const title=String(t.title||"").slice(0,54);
-    table.push(`${t.is_done?"✅":"⏳"} | ${escapeHtml(title)} | ${escapeHtml(due)} | ${priorityLabel(t.priority)}`);
-    keyboard.push([
-      {text:t.is_done?"↩️":"✓",callback_data:`task:toggle:${t.id}`},
-      {text:"✏️",callback_data:`task:edit:${t.id}`},
-      {text:"⏭️",callback_data:`task:postpone:${t.id}`},
-      {text:"🔔",callback_data:`task:reminders:${t.id}`},
-      {text:"🗑️",callback_data:`task:delete:${t.id}`}
+  const weekdays=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  const header=[
+    {text:"المهمة",align:"right",valign:"middle",is_header:true},
+    {text:"التاريخ",align:"center",valign:"middle",is_header:true},
+    {text:"الأهمية",align:"center",valign:"middle",is_header:true},
+    {text:"الإجراءات",align:"center",valign:"middle",is_header:true}
+  ];
+  const cells=[header];
+  for(const task of rows) {
+    const due=String(task.due_text||"");
+    const dueDate=due.slice(0,10);
+    const isOverdue=!task.is_done&&!!dueDate&&dueDate<isoDate(...Object.values(baghdadToday()));
+    let dueLabel="بلا موعد محدد";
+    if(dueDate) {
+      const dateObj=new Date(dueDate+"T00:00:00+03:00");
+      const weekday=weekdays[dateObj.getUTCDay()];
+      dueLabel=weekday+"\n"+dueDate+(due.length>=16?"\n"+due.slice(11,16):"");
+      if(isOverdue) dueLabel="🔴 متأخرة\n"+dueLabel;
+    }
+    const title=String(task.title||"").replace(/[\r\n]+/g," ").trim().slice(0,160);
+    const taskLabel=(isOverdue?"🚨\n":"")+(task.is_done?"✅":"⏳")+"\n"+title;
+    const actions=[
+      {type:"button",button:{text:task.is_done?"↩️":"✓",style:"success",callback_data:"task:toggle:"+task.id}},
+      {type:"button",button:{text:"✏️",style:"primary",callback_data:"task:edit:"+task.id}},
+      {type:"button",button:{text:"⏭️",style:"primary",callback_data:"task:postpone:"+task.id}},
+      {type:"button",button:{text:"🗑️",style:"danger",callback_data:"task:delete:"+task.id}}
+    ];
+    cells.push([
+      {text:taskLabel,align:"right",valign:"middle"},
+      {text:dueLabel,align:"center",valign:"middle"},
+      {text:priorityLabel(task.priority),align:"center",valign:"middle"},
+      {text:actions,align:"center",valign:"middle"}
     ]);
   }
-  if(!rows.length) table.push("لا توجد مهام تطابق هذا العرض.");
-  lines.push(`<pre>${table.join("\n")}</pre>`);
-  keyboard.push([{text:"➕ إضافة",callback_data:"task:add"},{text:"🔎 بحث",callback_data:"task:search"},{text:"📊 إحصائيات",callback_data:"task:stats"}]);
-  keyboard.push([{text:"🏷️ التصنيفات",callback_data:"task:categories"},{text:"🔄 تحديث",callback_data:`task:filter:${category}`}]);
-  keyboard.push([{text:"🏠 الرئيسية",callback_data:"nav:home"}]);
-  const text=lines.join("\n");
-  if(messageId) return editMessage(env,chatId,messageId,text,{inline_keyboard:keyboard},"HTML");
-  return showPanel(env,chatId,userId,text,{inline_keyboard:keyboard},"HTML");
+  if(!rows.length) cells.push([{text:"لا توجد مهام حالياً",align:"center",valign:"middle",colspan:4}]);
+  const blocks=[
+    {type:"heading",text:"📝 قائمة المهام",size:3},
+    {type:"paragraph",text:"المهام غير المكتملة: "+pending+" | المعروضة: "+rows.length+(search?" | البحث: "+search:"")+(category!=="all"?" | التصنيف: "+categoryLabel(category):"")},
+    {type:"table",cells,is_bordered:true,is_striped:true,is_compact:false}
+  ];
+  const richMessage={blocks,is_rtl:true};
+  const keyboard=[
+    [{text:"➕ إضافة مهمة",callback_data:"task:add"},{text:"🔄 تحديث",callback_data:"task:filter:"+category}],
+    [{text:"📊 الإحصائيات",callback_data:"task:stats"},{text:"🔎 البحث",callback_data:"task:search"}],
+    [{text:"🏷️ التصنيفات",callback_data:"task:categories"},{text:"⬅️ الرئيسية",callback_data:"nav:home"}]
+  ];
+  if(search||category!=="all") keyboard.push([{text:"✖️ مسح البحث والتصنيف",callback_data:"task:filter:all"}]);
+  const markup={inline_keyboard:keyboard};
+  if(messageId) return editRichMessage(env,chatId,messageId,richMessage,markup);
+  return showRichPanel(env,chatId,userId,richMessage,markup);
 }
 async function categoriesMenu(env,chatId,messageId=null) {
   const keyboard=[
@@ -384,6 +473,8 @@ async function handleMessage(env,message,requestUrl) {
   if(!message?.chat?.id||!message?.from?.id) return;
   const workerOrigin=new URL(requestUrl).origin;
   const chatId=message.chat.id,userId=message.from.id,text=message.text||"";
+  await movePanelToBottom(env,chatId,userId);
+  await clearBotCommandMenu(env,chatId);
   await rememberUser(env.DB,message.from);
   const parsed=commandOf(text);
   if(!parsed) {
@@ -566,7 +657,8 @@ export default {
       if(!safeEqual(body?.key||"",env.WEBHOOK_SETUP_SECRET)) return json({ok:false,error:"رمز الإعداد غير صحيح"},403);
       try {
         const result=await telegram(env,"setWebhook",{url:new URL("/telegram/webhook",request.url).toString(),ip_address:"104.21.17.253",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"],drop_pending_updates:false});
-        return json({ok:true,webhook_registered:result,message:"Webhook registered successfully"});
+        await clearBotCommandMenu(env);
+        return json({ok:true,webhook_registered:result,command_menu_cleared:true,message:"Webhook registered and bot command list cleared"});
       } catch(error) {
         const telegramError = error?.telegram || null;
         console.error("Webhook setup failed:", JSON.stringify({
