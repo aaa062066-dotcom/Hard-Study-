@@ -1166,7 +1166,24 @@ def text_messages(m):
         show(m.chat.id,HOME_TEXT,home_kb(),uid)
 
 
+def clear_bot_command_menu():
+    """Remove Telegram's command list/menu shortcut for the demo bot."""
+    for language_code in (None, "ar", "en"):
+        try:
+            if language_code is None:
+                bot.delete_my_commands()
+            else:
+                bot.delete_my_commands(language_code=language_code)
+        except Exception as exc:
+            admin_control.log_error("delete_bot_commands", exc)
+    try:
+        bot.set_chat_menu_button(menu_button=telebot.types.MenuButtonDefault())
+    except Exception as exc:
+        admin_control.log_error("reset_bot_menu_button", exc)
+
+
 def main():
+    clear_bot_command_menu()
     init_db()
     pdf_tools.setup(bot, states, show, home_kb, admin_control.get_setting, admin_control.log_error)
     admin_control.setup(bot, DB_PATH, OWNER_ID, home_kb, show)
