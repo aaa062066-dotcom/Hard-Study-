@@ -133,7 +133,8 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.deepEqual(table.cells[0].map(cell => cell.text), ["المهمة", "التاريخ", "الأهمية", "الإجراءات"]);
     assert.ok(table.cells[1][3].text.some(item => item.type === "button" && item.button.callback_data === "task:toggle:1"));
     assert.ok(taskCalls.some(call => call.method === "deleteMessage"), "previous panel should be removed before a new user-facing panel");
-    assert.ok(taskCalls.some(call => call.method === "setChatMenuButton"));
+    assert.ok(taskCalls.some(call => call.method === "deleteMyCommands"), "bot command scopes should be cleared");
+    assert.ok(!taskCalls.some(call => call.method === "setChatMenuButton"), "do not restore Telegram's default command menu button");
 
     assert.deepEqual(await sendUpdate(callback(4, "task:toggle:1")), { ok: true });
     assert.equal(DB.database.prepare("SELECT is_done FROM hs_tasks WHERE id=1").get().is_done, 1);
