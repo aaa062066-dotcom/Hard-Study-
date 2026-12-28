@@ -4,12 +4,14 @@ on:
   push:
     branches:
       - hard-study-cloudflare-webhook
+      - hard-study-restore-main-menu
     paths:
       - "cloudflare-worker/**"
       - ".github/workflows/cloudflare-worker-checks.yml"
   pull_request:
     branches:
       - hard-study-cloudflare-webhook
+      - hard-study-restore-main-menu
     paths:
       - "cloudflare-worker/**"
       - ".github/workflows/cloudflare-worker-checks.yml"
