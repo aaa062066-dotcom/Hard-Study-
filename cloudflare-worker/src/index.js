@@ -89,37 +89,45 @@ async function showRichPanel(env, chatId, userId, richMessage, replyMarkup) {
 async function movePanelToBottom(env, chatId, userId) {
   const row = await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
     .bind(String(userId)).first();
-  if (!row?.message_id) return;
+  if (!row?.message_id) return true;
   try {
     await telegram(env, "deleteMessage", { chat_id: chatId, message_id: Number(row.message_id) });
+    await env.DB.prepare("DELETE FROM hs_user_panels WHERE telegram_user_id=?").bind(String(userId)).run();
+    return true;
   } catch (error) {
     const description = String(error?.telegram?.description || error?.message || "").toLowerCase();
-    if (!description.includes("message to delete not found") && !description.includes("message can't be deleted")) {
-      console.error("Panel relocation failed:", error?.message || "Unknown error");
+    if (description.includes("message to delete not found")) {
+      await env.DB.prepare("DELETE FROM hs_user_panels WHERE telegram_user_id=?").bind(String(userId)).run();
+      return true;
     }
+    console.error("Panel relocation failed; keeping its database reference:", JSON.stringify({
+      message: error?.message || "Unknown error",
+      description: error?.telegram?.description || null
+    }));
+    return false;
   }
-  await env.DB.prepare("DELETE FROM hs_user_panels WHERE telegram_user_id=?").bind(String(userId)).run();
 }
 async function clearBotCommandMenu(env, chatId = null) {
   const scopes = chatId == null
     ? [{}, { scope: { type: "all_private_chats" } }]
     : [{ scope: { type: "chat", chat_id: chatId } }];
+  let allSucceeded = true;
   for (const base of scopes) {
     for (const language_code of [null, "ar", "en"]) {
       try {
         await telegram(env, "deleteMyCommands", language_code ? { ...base, language_code } : base);
       } catch (error) {
-        console.error("Could not clear bot commands:", error?.message || "Unknown error");
+        allSucceeded = false;
+        console.error("Could not clear bot commands:", JSON.stringify({
+          message: error?.message || "Unknown error",
+          description: error?.telegram?.description || null
+        }));
       }
     }
   }
-  const menu = { menu_button: { type: "default" } };
-  if (chatId != null) menu.chat_id = chatId;
-  try {
-    await telegram(env, "setChatMenuButton", menu);
-  } catch (error) {
-    console.error("Could not reset chat menu button:", error?.message || "Unknown error");
-  }
+  // Telegram always displays a menu control in bot chats. Do not reset it to
+  // MenuButtonDefault here, because the default behavior opens the command list.
+  return allSucceeded;
 }
 async function showPanel(env,chatId,userId,text,replyMarkup,parseMode=null) {
   const row=await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
