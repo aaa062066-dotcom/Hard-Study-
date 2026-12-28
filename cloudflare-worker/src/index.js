@@ -100,10 +100,13 @@ async function movePanelToBottom(env, chatId, userId) {
   await env.DB.prepare("DELETE FROM hs_user_panels WHERE telegram_user_id=?").bind(String(userId)).run();
 }
 async function clearBotCommandMenu(env, chatId = null) {
-  if (chatId == null) {
+  const scopes = chatId == null
+    ? [{}, { scope: { type: "all_private_chats" } }]
+    : [{ scope: { type: "chat", chat_id: chatId } }];
+  for (const base of scopes) {
     for (const language_code of [null, "ar", "en"]) {
       try {
-        await telegram(env, "deleteMyCommands", language_code ? { language_code } : {});
+        await telegram(env, "deleteMyCommands", language_code ? { ...base, language_code } : base);
       } catch (error) {
         console.error("Could not clear bot commands:", error?.message || "Unknown error");
       }
