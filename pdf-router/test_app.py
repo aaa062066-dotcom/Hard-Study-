@@ -64,7 +64,7 @@ class PdfRouterProviderTests(unittest.IsolatedAsyncioTestCase):
             with patch("app._pdfbear_call", new=AsyncMock(return_value=b"%PDF-test")) as provider:
                 result = await _run_remote("ocr", "scan.pdf", sample_pdf())
                 self.assertEqual(result, b"%PDF-test")
-                provider.assert_awaited_once_with("ocr-pdf", "scan.pdf", provider.call_args.args[2])
+                provider.assert_awaited_once_with("scan-to-pdfa", "scan.pdf", sample_pdf())
 
 
 if __name__ == "__main__":
