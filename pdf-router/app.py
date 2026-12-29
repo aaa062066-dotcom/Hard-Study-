@@ -353,7 +353,9 @@ async def root():
 async def health():
     return {"status": "online", "version": APP_VERSION,
             "engines": {"local": "ready", "stirling_configured": bool(_urls("STIRLING_URLS")),
-                        "gotenberg_configured": bool(_urls("GOTENBERG_URLS")),\n                        "pdfconversionapi_configured": bool(os.getenv("PDFCONVERSIONAPI_KEY")),\n                        "pdfbear_configured": bool(os.getenv("PDFBEAR_API_KEY"))},
+                        "gotenberg_configured": bool(_urls("GOTENBERG_URLS")),
+                        "pdfconversionapi_configured": bool(os.getenv("PDFCONVERSIONAPI_KEY")),
+                        "pdfbear_configured": bool(os.getenv("PDFBEAR_API_KEY"))},
             "limits": {"max_upload_mb": MAX_UPLOAD_MB, "max_concurrent_jobs": MAX_CONCURRENT_JOBS}}
 
 
