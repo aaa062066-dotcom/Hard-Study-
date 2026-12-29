@@ -1,4 +1,3 @@
-import { runILovePdf, getTelegramFile, sendTelegramDocument } from "./ilovepdf.js";
 const TELEGRAM_API = "https://api.telegram.org";
 const CALCULATOR_URL = "https://hard-study-bot.aaa062066.workers.dev/calculator/";
 const PLATFORM_URL = "https://aaa062066-dotcom-production.up.railway.app";
@@ -175,159 +174,8 @@ function homeKeyboard(env, workerOrigin) {
   const calculatorUrl = `${workerOrigin}/calculator/`;
   return { inline_keyboard: [
     [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: calculatorUrl } }],
-    [{ text: "📄 أدوات PDF", callback_data: "nav:pdf" }],
-    [{ text: "🎓 المنصة التعليمية", web_app: { url: PLATFORM_URL } }]
+    [{ text: "منصة UASE التعليمية ✈️", web_app: { url: PLATFORM_URL } }]
   ] };
-}
-
-const PDF_OPS = new Set(["officepdf","extract","compress","pdfocr","pdfjpg","imagepdf","merge","split","delete","rotate","watermark","pagenumber"]);
-function pdfMenuKeyboard() {
-  return { inline_keyboard: [
-    [{text:"📘 Word إلى PDF",callback_data:"pdf:op:officepdf"},{text:"📄 PDF إلى نص",callback_data:"pdf:op:extract"}],
-    [{text:"🗜️ ضغط PDF",callback_data:"pdf:op:compress"},{text:"🔍 OCR عربي وإنجليزي",callback_data:"pdf:op:pdfocr"}],
-    [{text:"📚 دمج ملفات PDF",callback_data:"pdf:op:merge"},{text:"✂️ تقسيم PDF",callback_data:"pdf:op:split"}],
-    [{text:"🧹 حذف صفحات",callback_data:"pdf:op:delete"},{text:"🔄 تدوير PDF",callback_data:"pdf:op:rotate"}],
-    [{text:"🖼️ صور إلى PDF",callback_data:"pdf:op:imagepdf"},{text:"📸 PDF إلى صور",callback_data:"pdf:op:pdfjpg"}],
-    [{text:"🖋️ علامة مائية",callback_data:"pdf:op:watermark"},{text:"🔢 أرقام الصفحات",callback_data:"pdf:op:pagenumber"}],
-    [{text:"📕 PDF إلى Word عبر موقع iLovePDF",url:"https://www.ilovepdf.com/pdf_to_word"}],
-    [{text:"⬅️ الرئيسية",callback_data:"nav:home"}]
-  ]};
-}
-function pdfOperationPrompt(op) {
-  const prompts = {
-    officepdf:"📘 أرسل ملف Word بصيغة DOCX أو DOC لتحويله إلى PDF.",
-    extract:"📄 أرسل PDF لاستخراج النص القابل للتحديد.",
-    compress:"🗜️ أرسل PDF لضغطه مع أفضل توازن بين الحجم والجودة.",
-    pdfocr:"🔍 أرسل PDF مصوراً لإضافة نص قابل للبحث والتحديد بالعربية والإنجليزية.",
-    pdfjpg:"📸 أرسل PDF لتحويل صفحاته إلى صور JPG.",
-    imagepdf:"🖼️ أرسل الصور كملفات أو صور. يمكنك إرسال عدة صور ثم الضغط على إنشاء PDF.",
-    merge:"📚 أرسل ملفات PDF واحداً تلو الآخر، ثم اضغط إنهاء الدمج.",
-    split:"✂️ أرسل PDF، ثم اكتب نطاقات الصفحات، مثال: 1-3,5-7.",
-    delete:"🧹 أرسل PDF، ثم اكتب الصفحات المراد حذفها، مثال: 2,4-6.",
-    rotate:"🔄 أرسل PDF، ثم اكتب زاوية التدوير 90 أو 180 أو 270.",
-    watermark:"🖋️ أرسل PDF، ثم اكتب نص العلامة المائية.",
-    pagenumber:"🔢 أرسل PDF لإضافة أرقام الصفحات."
-  };
-  return prompts[op] || "اختر أداة PDF.";
-}
-async function startPdfOperation(env,chatId,userId,op,messageId=null) {
-  if (!PDF_OPS.has(op)) return;
-  if (op === "merge" || op === "imagepdf") {
-    await setState(env.DB,userId,JSON.stringify({kind:"pdf_batch",op,files:[]}));
-  } else {
-    await setState(env.DB,userId,"pdf_upload:"+op);
-  }
-  const markup = {inline_keyboard:[
-    ...(op === "merge" || op === "imagepdf" ? [[{text:op==="merge"?"✅ إنهاء الدمج":"✅ إنشاء PDF",callback_data:"pdf:finish"}]] : []),
-    [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة PDF",callback_data:"nav:pdf"}]
-  ]};
-  const text = pdfOperationPrompt(op) + "\n\nالحد الأقصى للملف الواحد 18 MB.";
-  if (messageId) await editMessage(env,chatId,messageId,text,markup);
-  else await showPanel(env,chatId,userId,text,markup);
-}
-function getPdfIncomingFile(message) {
-  if (message?.document?.file_id) {
-    const d=message.document;
-    return {file_id:d.file_id,name:(d.file_name||"document").replace(/[\\/\r\n]/g,"_").slice(0,120),type:d.mime_type||"application/octet-stream",size:Number(d.file_size||0)};
-  }
-  if (Array.isArray(message?.photo)&&message.photo.length) {
-    const p=message.photo[message.photo.length-1];
-    return {file_id:p.file_id,name:"image_"+message.message_id+".jpg",type:"image/jpeg",size:Number(p.file_size||0)};
-  }
-  return null;
-}
-function pdfFileExtension(name) { return String(name||"").split(".").pop().toLowerCase(); }
-function validatePdfInput(op,file) {
-  const ext=pdfFileExtension(file.name);
-  if (file.size>18*1024*1024) throw new Error("حجم الملف يتجاوز 18 MB، وهو الحد الآمن لهذه الخدمة.");
-  if (op==="officepdf" && !["doc","docx"].includes(ext)) throw new Error("أرسل ملف Word بصيغة DOC أو DOCX.");
-  if (op==="imagepdf" && !["jpg","jpeg","png","tif","tiff"].includes(ext)) throw new Error("صور PDF تقبل JPG وPNG وTIFF.");
-  if (op!=="officepdf"&&op!=="imagepdf"&&op!=="merge"&&ext!=="pdf") throw new Error("هذه الأداة تتطلب ملف PDF.");
-}
-async function runPdfJob(env,chatId,op,files,options={}) {
-  const tool = op==="delete" ? "split" : op;
-  const apiOptions = op==="delete" ? {split_mode:"remove_pages",remove_pages:options.pages} :
-    op==="split" ? {split_mode:"ranges",ranges:options.pages} :
-    op==="watermark" ? {text:options.text} :
-    op==="compress" ? {compression_level:"recommended"} :
-    op==="pdfocr" ? {ocr_languages:["ara","eng"]} : {};
-  try {
-    const inputs=[];
-    for (const file of files) {
-      const bytes=await getTelegramFile(env,file.file_id);
-      inputs.push({name:file.name,bytes,type:file.type,rotate:op==="rotate"?Number(options.rotate||90):undefined});
-    }
-    const result=await runILovePdf(env,tool,inputs,apiOptions);
-    const names={officepdf:"converted",extract:"extracted_text",compress:"compressed",pdfocr:"searchable",pdfjpg:"pages",imagepdf:"images",merge:"merged",split:"split",delete:"pages_updated",rotate:"rotated",watermark:"watermarked",pagenumber:"numbered"};
-    const captions={officepdf:"📘 تم تحويل Word إلى PDF عبر iLovePDF.",extract:"📄 تم استخراج النص من PDF.",compress:"🗜️ اكتمل ضغط PDF عبر iLovePDF.",pdfocr:"🔍 اكتمل OCR وأصبح الملف قابلاً للبحث والتحديد.",pdfjpg:"📸 تم تحويل صفحات PDF إلى صور.",imagepdf:"🖼️ تم جمع الصور في ملف PDF واحد.",merge:"📚 تم دمج ملفات PDF بنجاح.",split:"✂️ تم استخراج نطاقات الصفحات المطلوبة.",delete:"🧹 تمت معالجة حذف الصفحات.",rotate:"🔄 اكتمل تدوير PDF.",watermark:"🖋️ تمت إضافة العلامة المائية.",pagenumber:"🔢 تمت إضافة أرقام الصفحات."};
-    await sendTelegramDocument(env,chatId,result.bytes,"hard-study_"+names[op]+"."+result.ext,captions[op]||"اكتملت المعالجة.");
-  } catch(error) {
-    console.error("PDF processing failed:",JSON.stringify({op,message:String(error?.message||"Unknown error").slice(0,240)}));
-    await sendMessage(env,chatId,"⚠️ تعذرت معالجة الملف.\n"+String(error?.message||"حدث خطأ غير متوقع").slice(0,500),{inline_keyboard:[[{text:"📄 أدوات PDF",callback_data:"nav:pdf"}]]});
-  }
-}
-async function receivePdfFile(env,message,ctx,state) {
-  const chatId=message.chat.id,userId=message.from.id,file=getPdfIncomingFile(message);
-  if (!file) return false;
-  if (file.size>18*1024*1024) {
-    await showPanel(env,chatId,userId,"⚠️ حجم الملف يتجاوز 18 MB. أرسل ملفاً أصغر.",{inline_keyboard:[[{text:"📄 أدوات PDF",callback_data:"nav:pdf"}]]});
-    return true;
-  }
-  if (state.startsWith("pdf_upload:")) {
-    const op=state.slice("pdf_upload:".length);
-    validatePdfInput(op,file);
-    if (["split","delete","rotate","watermark"].includes(op)) {
-      await setState(env.DB,userId,JSON.stringify({kind:"pdf_params",op,file}));
-      const extra=op==="split"?"أدخل نطاقات الصفحات، مثال: 1-3,5-7.":op==="delete"?"أدخل الصفحات المراد حذفها، مثال: 2,4-6.":op==="rotate"?"أدخل زاوية التدوير: 90 أو 180 أو 270.":"أرسل نص العلامة المائية.";
-      await showPanel(env,chatId,userId,extra,{inline_keyboard:[[{text:"❌ إلغاء",callback_data:"pdf:cancel"}]]});
-      return true;
-    }
-    await setState(env.DB,userId,"");
-    await showPanel(env,chatId,userId,"⏳ وصل الملف. بدأت المعالجة عبر iLovePDF...");
-    const work=runPdfJob(env,chatId,op,[file]);
-    if (ctx?.waitUntil) ctx.waitUntil(work); else await work;
-    return true;
-  }
-  if (state.startsWith("{")) {
-    let data; try { data=JSON.parse(state); } catch { return false; }
-    if (data.kind==="pdf_batch") {
-      validatePdfInput(data.op,file);
-      if (data.files.length>=10) throw new Error("الحد الأقصى 10 ملفات في العملية الواحدة.");
-      const batchBytes=data.files.reduce((sum,item)=>sum+Number(item.size||0),0)+file.size;
-      if (batchBytes>30*1024*1024) throw new Error("الحجم الإجمالي للملفات تجاوز 30 MB.");
-      data.files.push(file);
-      await setState(env.DB,userId,JSON.stringify(data));
-      await showPanel(env,chatId,userId,"✅ تم استلام "+data.files.length+" ملف(ات). أرسل المزيد أو اضغط إنهاء.",{inline_keyboard:[
-        [{text:data.op==="merge"?"✅ إنهاء الدمج":"✅ إنشاء PDF",callback_data:"pdf:finish"}],
-        [{text:"❌ إلغاء",callback_data:"pdf:cancel"}]
-      ]});
-      return true;
-    }
-  }
-  return false;
-}
-async function finishPdfParameters(env,message,state,ctx) {
-  let data; try { data=JSON.parse(state); } catch { return false; }
-  if (data.kind!=="pdf_params") return false;
-  const raw=normalizeDigits(String(message.text||"").trim());
-  let options={};
-  if (data.op==="split"||data.op==="delete") {
-    const pages=raw.replace(/[؛،\s]+/g,",");
-    if (!/^\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$/.test(pages)) throw new Error("صيغة الصفحات غير صحيحة. مثال: 1-3,5-7.");
-    options.pages=pages;
-  } else if (data.op==="rotate") {
-    const angle=Number(raw);
-    if (![90,180,270].includes(angle)) throw new Error("اكتب زاوية صحيحة: 90 أو 180 أو 270.");
-    options.rotate=angle;
-  } else if (data.op==="watermark") {
-    if (!raw||raw.length>120) throw new Error("اكتب نص العلامة المائية بحد أقصى 120 حرفاً.");
-    options.text=raw;
-  }
-  await setState(env.DB,message.from.id,"");
-  await showPanel(env,message.chat.id,message.from.id,"⏳ بدأت معالجة الملف عبر iLovePDF...");
-  const work=runPdfJob(env,message.chat.id,data.op,[data.file],options);
-  if (ctx?.waitUntil) ctx.waitUntil(work); else await work;
-  return true;
 }
 
 function homeText() {
@@ -689,14 +537,6 @@ async function handleMessage(env,message,requestUrl,ctx) {
   await rememberUser(env.DB,message.from);
   const parsed=commandOf(text);
   const currentState=await getState(env.DB,userId);
-  if (message.document || message.photo) {
-    try { if (await receivePdfFile(env,message,ctx,currentState)) return; }
-    catch(error) { await showPanel(env,chatId,userId,"⚠️ "+String(error?.message||"تعذر استلام الملف"),{inline_keyboard:[[{text:"📄 أدوات PDF",callback_data:"nav:pdf"}]]}); return; }
-  }
-  if (!parsed && message.text && currentState.startsWith("{")) {
-    try { if (await finishPdfParameters(env,message,currentState,ctx)) return; }
-    catch(error) { await showPanel(env,chatId,userId,"⚠️ "+String(error?.message||"قيمة غير صحيحة")+"\nأرسل القيمة مرة أخرى أو ألغِ العملية."); return; }
-  }
   if(!parsed) {
     const state=await getState(env.DB,userId);
     if(state) {
@@ -752,19 +592,6 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   const workerOrigin=new URL(requestUrl).origin;
   const chatId=callback.message.chat.id,userId=callback.from.id,data=callback.data||"",mid=callback.message.message_id;
   await answerCallback(env,callback.id);
-  if(data==="nav:pdf") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات PDF\n\nتحويل ومعالجة الملفات بجودة iLovePDF.",pdfMenuKeyboard()); return; }
-  if(data.startsWith("pdf:op:")) { await startPdfOperation(env,chatId,userId,data.slice(7),mid); return; }
-  if(data==="pdf:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء عملية PDF.",pdfMenuKeyboard()); return; }
-  if(data==="pdf:finish") {
-    const state=await getState(env.DB,userId);
-    let batch; try { batch=JSON.parse(state); } catch {}
-    if(batch?.kind!=="pdf_batch"||!batch.files?.length) { await editMessage(env,chatId,mid,"أرسل ملفاً واحداً على الأقل أولاً.",pdfMenuKeyboard()); return; }
-    await setState(env.DB,userId,"");
-    await editMessage(env,chatId,mid,"⏳ تم استلام الملفات. بدأت المعالجة عبر iLovePDF.");
-    const work=runPdfJob(env,chatId,batch.op,batch.files);
-    if(ctx?.waitUntil) ctx.waitUntil(work); else await work;
-    return;
-  }
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
   if(data==="nav:tasks"||data==="task:filter:open") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"open"},mid); return; }
   if(data==="task:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); return; }
@@ -863,7 +690,7 @@ export default {
   },
   async fetch(request,env,ctx) {
     const url=new URL(request.url);
-    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"preview-pdf-diagnostics-v6"});
+    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"hard-study-release-no-pdf-v1"});
     if(request.method==="GET"&&url.pathname==="/health/telegram") {
       try {
         const [hook,commands,menu] = await Promise.all([
@@ -891,10 +718,6 @@ export default {
     }
     if(request.method==="GET"&&url.pathname==="/calculator") return Response.redirect(new URL("/calculator/",request.url),301);
     if(request.method==="GET"&&url.pathname.startsWith("/calculator/")) return env.ASSETS.fetch(request);
-    if(request.method==="GET"&&url.pathname==="/health/pdf") {
-      const configured=Boolean(env.ILOVEAPI_SECRET_KEY||env.ILOVEPDF_SECRET_KEY);
-      return json({service:"Hard Study PDF",provider:"iLovePDF",status:configured?"configured":"needs_secret",secret_configured:configured});
-    }
     if(request.method==="GET"&&url.pathname==="/health/db") {
       try {
         await ensureTables(env.DB);
