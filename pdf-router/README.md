@@ -9,7 +9,7 @@ This service is isolated from the Telegram Worker. It is not wired into the bot 
 - Optional Gotenberg providers: Word/Office-to-PDF.
 - Multiple provider URLs are comma-separated. The router tracks recent latency in memory, tries the fastest known provider first, and falls back to the next provider after an error.
 - One heavy job at a time by default, a 40 MB upload limit, bounded provider timeouts, and no persistent document storage.
-- No paid API or Stirling Cloud dependency is configured. Only self-hosted provider URLs are accepted.
+- Optional no-card free API fallbacks: PDFConversionAPI (250 conversions/month, 10 MB per file; stops at the free limit) and PDFBEAR (100 jobs/month, 50 MB per file, 30 pages; free PDF outputs carry a badge, while DOCX outputs do not). API keys are optional and must be added by the account owner. The router never enables a paid plan or sends payment details.
 
 ## API
 
@@ -30,7 +30,7 @@ Send `X-PDF-Router-Token` on every processing request. Health and capabilities a
 - `PDF_ROUTER_TOKEN`: required shared secret.
 - `STIRLING_URLS`: comma-separated URLs for self-hosted Stirling PDF servers.
 - `STIRLING_API_KEY`: optional API key for the self-hosted Stirling server.
-- `GOTENBERG_URLS`: comma-separated Gotenberg server URLs.
+- `GOTENBERG_URLS`: comma-separated Gotenberg server URLs.\n- `PDFCONVERSIONAPI_KEY`: optional free API key, no card required.\n- `PDFBEAR_API_KEY`: optional free API key, no card required.
 - `PDF_MAX_UPLOAD_MB`: default 40.
 - `PDF_MAX_CONCURRENT_JOBS`: default 1.
 - `PDF_PROVIDER_TIMEOUT`: default 45 seconds.
