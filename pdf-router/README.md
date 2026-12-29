@@ -37,7 +37,7 @@ Send `X-PDF-Router-Token` on every processing request. Health and capabilities a
 - `STIRLING_API_KEY`: optional API key for the self-hosted Stirling server.
 - `GOTENBERG_URLS`: comma-separated Gotenberg server URLs.
 - `PDFCONVERSIONAPI_KEY`: optional free API key, no card required.
-- `PDFBEAR_API_KEY`: optional free API key, no card required.
+- `PDFBEAR_API_KEY`: optional free API key, no card required; enables PDF-to-Word, Word-to-PDF, OCR, and remote compression fallbacks.
 - `PDF_MAX_UPLOAD_MB`: default 40 per file in the app; Render overrides it to 30.
 - `PDF_MAX_BATCH_MB`: default 60 across multi-file requests; Render overrides it to 40.
 - `PDF_MAX_CONCURRENT_JOBS`: default 1.
