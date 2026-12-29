@@ -67,8 +67,10 @@ def _folder(uid):
 
 
 def _clean(uid, force=False):
-    pending = UPLOADS.get(uid, {}).get("pending_output")
-    if not force and STATES.get(uid) == "pdf:filename" and pending and Path(pending).exists():
+    record = UPLOADS.get(uid, {})
+    pending = record.get("pending_output")
+    if (not force and STATES.get(uid) == "pdf:filename" and pending
+            and Path(pending).exists() and record.pop("pending_cleanup_hold", False)):
         return
     shutil.rmtree(_folder(uid), ignore_errors=True)
     UPLOADS.pop(uid, None)
@@ -108,6 +110,7 @@ def _send(uid, chat, path, caption):
         UPLOADS.setdefault(uid, {})["pending_output"] = str(path)
         UPLOADS[uid]["pending_caption"] = caption
         UPLOADS[uid]["pending_original_name"] = path.stem
+        UPLOADS[uid]["pending_cleanup_hold"] = True
         STATES[uid] = "pdf:filename"
         SHOW(chat,
              "📝 تم تجهيز الملف بنجاح.\n\nأرسل اسماً للملف إذا أردت تغيير اسمه قبل الإرسال، أو اختر «استخدم الاسم الأصلي».\n\nلن تحتاج إلى كتابة امتداد الملف.",
