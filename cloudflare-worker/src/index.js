@@ -688,11 +688,11 @@ async function handleMessage(env,message,requestUrl,ctx) {
   if (!parsed && currentState === "pdf:split_range") {
     const rangeParts = normalizeDigits(text).trim().split(/[-–]/).map(value => Number(value.trim()));
     const range = rangeParts.length === 2 && rangeParts.every(Number.isInteger) ? rangeParts : null;
-    if (!range || Number(range[1]) < 1 || Number(range[2]) < Number(range[1])) {
+    if (!range || Number(range[0]) < 1 || Number(range[1]) < Number(range[0])) {
       await showPanel(env, chatId, userId, "أرسل نطاقاً صحيحاً مثل 1-5 أو 3-3.");
     } else {
-      await setState(env.DB, userId, "pdf:split:" + Number(range[1]) + ":" + Number(range[2]));
-      await showPanel(env, chatId, userId, "أرسل الآن ملف PDF لتقسيم الصفحات " + range[1] + " إلى " + range[2] + ".", { inline_keyboard: [[{ text: "❌ إلغاء", callback_data: "pdf:cancel" }]] });
+      await setState(env.DB, userId, "pdf:split:" + Number(range[0]) + ":" + Number(range[1]));
+      await showPanel(env, chatId, userId, "أرسل الآن ملف PDF لتقسيم الصفحات " + range[0] + " إلى " + range[1] + ".", { inline_keyboard: [[{ text: "❌ إلغاء", callback_data: "pdf:cancel" }]] });
     }
     return;
   }
