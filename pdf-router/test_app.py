@@ -1,20 +1,23 @@
 import io
 import unittest
 
-import fitz
+from docx import Document
 from PIL import Image
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfReader
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
 
-from app import _compress, _extract_text, _images_to_pdf, _merge, _split, _text_to_pdf
+from app import (
+    _compress, _extract_text, _images_to_pdf, _merge, _split,
+    _text_to_docx, _text_to_pdf,
+)
 
 
 def sample_pdf(text="sample"):
     output = io.BytesIO()
-    writer = PdfWriter()
-    page = writer.add_blank_page(width=300, height=300)
-    page.extract_text = lambda: text
-    writer.add_metadata({"/Title": text})
-    writer.write(output)
+    page = canvas.Canvas(output, pagesize=A4)
+    page.drawString(40, 780, text)
+    page.save()
     return output.getvalue()
 
 
@@ -27,7 +30,7 @@ class PdfRouterUnitTests(unittest.TestCase):
 
     def test_compress_returns_valid_pdf(self):
         result = _compress(sample_pdf())
-        self.assertGreaterEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
+        self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
 
     def test_images_to_pdf_combines_images(self):
         image_a = io.BytesIO()
@@ -41,6 +44,12 @@ class PdfRouterUnitTests(unittest.TestCase):
         result = _text_to_pdf("Hard Study PDF Router")
         self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
         self.assertIn("Hard Study", _extract_text(result).decode("utf-8"))
+
+    def test_text_to_word_creates_docx_and_recognizes_headings(self):
+        result = _text_to_docx("# Main heading\nBody text", "Arial", 12)
+        document = Document(io.BytesIO(result))
+        self.assertEqual(document.paragraphs[0].style.name, "Heading 1")
+        self.assertEqual(document.paragraphs[1].text, "Body text")
 
 
 if __name__ == "__main__":
