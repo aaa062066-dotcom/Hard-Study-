@@ -32,6 +32,7 @@ jobs:
           from pathlib import Path
           from tempfile import TemporaryDirectory
           from docx import Document
+          from reportlab.pdfgen import canvas
           import smart_word
 
           source = [
