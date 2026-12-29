@@ -179,13 +179,20 @@ def _arabic_line(text):
 
 
 def _pdf_from_text(text, path, title=""):
+    """Create a clean, language-aware PDF from plain text.
+
+    Leading spaces in chat messages are treated as accidental formatting,
+    not as horizontal page positioning. English is left-aligned and Arabic
+    is right-aligned. Numbered headings and bullet lines receive structure.
+    """
     from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.enums import TA_RIGHT
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.enums import TA_LEFT, TA_RIGHT, TA_CENTER
     from reportlab.lib.units import mm
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, KeepTogether
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
+
     font_name = "Helvetica"
     for candidate in (
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -198,23 +205,92 @@ def _pdf_from_text(text, path, title=""):
                 break
             except Exception:
                 pass
-    doc = SimpleDocTemplate(str(path), pagesize=A4, rightMargin=20*mm,
-                            leftMargin=20*mm, topMargin=18*mm, bottomMargin=18*mm)
-    style = ParagraphStyle("HSBody", fontName=font_name, fontSize=11,
-                           leading=17, alignment=TA_RIGHT, spaceAfter=7)
-    story = []
-    if title:
-        story.append(Paragraph(_arabic_line(title), style))
-        story.append(Spacer(1, 8))
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line:
-            story.append(Spacer(1, 5))
-        else:
-            safe = (line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
-            story.append(Paragraph(_arabic_line(safe), style))
-    doc.build(story)
 
+    doc = SimpleDocTemplate(
+        str(path), pagesize=A4, rightMargin=20 * mm, leftMargin=20 * mm,
+        topMargin=18 * mm, bottomMargin=18 * mm,
+        title=(title or "مستند نصي"),
+    )
+    base = dict(fontName=font_name, textColor="#202124", leading=17)
+    body_left = ParagraphStyle(
+        "HSBodyLeft", **base, fontSize=11, alignment=TA_LEFT,
+        spaceAfter=7, wordWrap="LTR",
+    )
+    body_right = ParagraphStyle(
+        "HSBodyRight", **base, fontSize=11, alignment=TA_RIGHT,
+        spaceAfter=7, wordWrap="RTL",
+    )
+    title_left = ParagraphStyle(
+        "HSTitleLeft", **base, fontSize=17, leading=22,
+        alignment=TA_CENTER, spaceAfter=15, wordWrap="LTR",
+    )
+    title_right = ParagraphStyle(
+        "HSTitleRight", **base, fontSize=17, leading=22,
+        alignment=TA_CENTER, spaceAfter=15, wordWrap="RTL",
+    )
+    heading_left = ParagraphStyle(
+        "HSHeadingLeft", **base, fontSize=13, leading=18,
+        alignment=TA_LEFT, spaceBefore=9, spaceAfter=5,
+        wordWrap="LTR",
+    )
+    heading_right = ParagraphStyle(
+        "HSHeadingRight", **base, fontSize=13, leading=18,
+        alignment=TA_RIGHT, spaceBefore=9, spaceAfter=5,
+        wordWrap="RTL",
+    )
+    bullet_left = ParagraphStyle(
+        "HSBulletLeft", parent=body_left, leftIndent=14, firstLineIndent=-9,
+        spaceAfter=4,
+    )
+    bullet_right = ParagraphStyle(
+        "HSBulletRight", parent=body_right, rightIndent=14, firstLineIndent=9,
+        spaceAfter=4,
+    )
+
+    story = []
+    raw_lines = str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    content_lines = [line.strip() for line in raw_lines]
+    content_lines = [line for line in content_lines if line]
+    first_content = True
+
+    def escape_paragraph(value):
+        return (value.replace("&", "&amp;")
+                     .replace("<", "&lt;")
+                     .replace(">", "&gt;"))
+
+    numbered_heading = re.compile(r"^(?:\d+|[٠-٩]+)[.)]\s+(.+)$")
+    bullet_line = re.compile(r"^[-*•▪●]\s*(.+)$")
+
+    for line in content_lines:
+        rtl = bool(re.search(r"[\u0600-\u06ff]", line))
+        safe = escape_paragraph(_arabic_line(line))
+        if first_content:
+            story.append(Paragraph(safe, title_right if rtl else title_left))
+            first_content = False
+            continue
+
+        heading_match = numbered_heading.match(line)
+        is_heading = bool(
+            heading_match
+            and len(heading_match.group(1)) <= 90
+            and not re.search(r"[.!؟،؛]\s*$", heading_match.group(1))
+        )
+        if is_heading:
+            story.append(Paragraph(safe, heading_right if rtl else heading_left))
+            continue
+
+        bullet_match = bullet_line.match(line)
+        if bullet_match:
+            bullet_text = "• " + escape_paragraph(_arabic_line(bullet_match.group(1)))
+            story.append(Paragraph(bullet_text, bullet_right if rtl else bullet_left))
+            continue
+
+        style = body_right if rtl else body_left
+        story.append(Paragraph(safe, style))
+
+    if not story:
+        story.append(Paragraph("مستند نصي", title_right))
+    doc.build(story)
 
 def _make_docx(text, path, prefs=None):
     from docx import Document
