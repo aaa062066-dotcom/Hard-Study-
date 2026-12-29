@@ -5,7 +5,7 @@ This service is isolated from the Telegram Worker. It is not wired into the bot 
 ## Current design
 
 - Local lightweight operations: merge, split, compress, image-to-PDF, text-to-PDF, and text extraction.
-- Optional PDFBEAR free API fallback: PDF-to-Word, Word-to-PDF, OCR, and stronger compression (100 jobs/month, no card; output links may remain available for 30 days).
+- Optional PDFBEAR free API fallback: PDF-to-Word, Word-to-PDF, OCR, and stronger compression (100 jobs/month, no card; output links may remain available for 30 days). Its OCR is optimized for printed English and Chinese, not Arabic; use an Arabic-enabled Stirling instance for Arabic scans.
 - Optional self-hosted Stirling PDF providers: PDF-to-Word, OCR, Word-to-PDF fallback, and stronger compression.
 - Optional Gotenberg providers: Word/Office-to-PDF.
 - Multiple provider URLs are comma-separated. The router tracks recent latency in memory, tries the fastest known provider first, and falls back to the next provider after an error.
