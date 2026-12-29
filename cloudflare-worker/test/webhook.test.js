@@ -122,6 +122,10 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.ok(String(pdfMenuCall?.payload.text || "").includes("أدوات PDF"), "PDF callback must open its menu");
     assert.ok(pdfMenuCall?.payload.reply_markup?.inline_keyboard?.flat().some(button => button.callback_data === "pdf:op:compress"),
       "PDF menu must expose the compression action");
+    assert.ok(pdfMenuCall?.payload.reply_markup?.inline_keyboard?.flat().some(button => button.callback_data === "pdf:op:merge"),
+      "PDF menu must expose the merge action");
+    assert.ok(pdfMenuCall?.payload.reply_markup?.inline_keyboard?.flat().some(button => button.callback_data === "pdf:op:split"),
+      "PDF menu must expose the split action");
 
     const add = message(3, "/add مراجعة نظرية السيطرة / 2027-01-07 09:00 / 4");
     assert.deepEqual(await sendUpdate(add), { ok: true });
