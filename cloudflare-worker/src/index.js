@@ -293,6 +293,8 @@ async function receivePdfFile(env,message,ctx,state) {
     if (data.kind==="pdf_batch") {
       validatePdfInput(data.op,file);
       if (data.files.length>=10) throw new Error("الحد الأقصى 10 ملفات في العملية الواحدة.");
+      const batchBytes=data.files.reduce((sum,item)=>sum+Number(item.size||0),0)+file.size;
+      if (batchBytes>30*1024*1024) throw new Error("الحجم الإجمالي للملفات تجاوز 30 MB.");
       data.files.push(file);
       await setState(env.DB,userId,JSON.stringify(data));
       await showPanel(env,chatId,userId,"✅ تم استلام "+data.files.length+" ملف(ات). أرسل المزيد أو اضغط إنهاء.",{inline_keyboard:[
@@ -307,7 +309,7 @@ async function receivePdfFile(env,message,ctx,state) {
 async function finishPdfParameters(env,message,state,ctx) {
   let data; try { data=JSON.parse(state); } catch { return false; }
   if (data.kind!=="pdf_params") return false;
-  const raw=String(message.text||"").trim();
+  const raw=normalizeDigits(String(message.text||"").trim());
   let options={};
   if (data.op==="split"||data.op==="delete") {
     const pages=raw.replace(/[؛،\s]+/g,",");
@@ -691,7 +693,7 @@ async function handleMessage(env,message,requestUrl,ctx) {
     try { if (await receivePdfFile(env,message,ctx,currentState)) return; }
     catch(error) { await showPanel(env,chatId,userId,"⚠️ "+String(error?.message||"تعذر استلام الملف"),{inline_keyboard:[[{text:"📄 أدوات PDF",callback_data:"nav:pdf"}]]}); return; }
   }
-  if (!parsed && currentState.startsWith("{")) {
+  if (!parsed && message.text && currentState.startsWith("{")) {
     try { if (await finishPdfParameters(env,message,currentState,ctx)) return; }
     catch(error) { await showPanel(env,chatId,userId,"⚠️ "+String(error?.message||"قيمة غير صحيحة")+"\nأرسل القيمة مرة أخرى أو ألغِ العملية."); return; }
   }
@@ -861,7 +863,7 @@ export default {
   },
   async fetch(request,env,ctx) {
     const url=new URL(request.url);
-    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"preview-rich-table-menu-diagnostics-v4"});
+    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"preview-rich-table-pdf-iloveapi-v5"});
     if(request.method==="GET"&&url.pathname==="/health/telegram") {
       try {
         const [hook,commands,menu] = await Promise.all([

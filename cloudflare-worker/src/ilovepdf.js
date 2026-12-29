@@ -4,7 +4,7 @@ async function parseResponse(response) {
   let data;
   try { data = await response.json(); }
   catch { throw new Error("استجابة iLovePDF غير مفهومة (HTTP " + response.status + ")."); }
-  if (!response.ok) throw new Error(String(data.message || data.error || data.status_message || "فشل اتصال iLovePDF (HTTP " + response.status + ").").slice(0,400));
+  if (!response.ok || data.ok === false) throw new Error(String(data.description || data.message || data.error || data.status_message || "فشل اتصال الخدمة (HTTP " + response.status + ").").slice(0,400));
   return data;
 }
 
@@ -46,6 +46,7 @@ export async function runILovePdf(env, tool, inputFiles, options = {}) {
   if (!download.ok) throw new Error("تعذر تنزيل الملف الناتج من iLovePDF (HTTP " + download.status + ").");
   const bytes = new Uint8Array(await download.arrayBuffer());
   if (!bytes.length) throw new Error("أعاد iLovePDF ملفاً فارغاً.");
+  if (bytes.length > 30 * 1024 * 1024) throw new Error("حجم الناتج أكبر من الحد الآمن للإرسال عبر البوت (30 MB).");
   const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   const isPdf = bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
   if (!isZip && !isPdf && tool !== "extract") throw new Error("صيغة الملف الناتج من iLovePDF غير متوقعة.");
@@ -66,6 +67,7 @@ export async function getTelegramFile(env, fileId) {
   if (!response.ok) throw new Error("تعذر تنزيل الملف من تيليجرام.");
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (!bytes.length) throw new Error("الملف المستلم فارغ.");
+  if (bytes.length > 18 * 1024 * 1024) throw new Error("حجم الملف أكبر من الحد الآمن 18 MB.");
   return bytes;
 }
 
