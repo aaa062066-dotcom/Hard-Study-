@@ -34,7 +34,7 @@ Send `X-PDF-Router-Token` on every processing request. Health and capabilities a
 - `GOTENBERG_URLS`: comma-separated Gotenberg server URLs.
 - `PDFCONVERSIONAPI_KEY`: optional free API key, no card required.
 - `PDFBEAR_API_KEY`: optional free API key, no card required.
-- `PDF_MAX_UPLOAD_MB`: default 40.
+- `PDF_MAX_UPLOAD_MB`: default 40 per file.\n- `PDF_MAX_BATCH_MB`: default 60 across multi-file requests.
 - `PDF_MAX_CONCURRENT_JOBS`: default 1.
 - `PDF_PROVIDER_TIMEOUT`: default 45 seconds.
 - `PDF_OCR_LANGUAGES`: default `ara,eng`.
