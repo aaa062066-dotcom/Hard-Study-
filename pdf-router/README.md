@@ -37,7 +37,8 @@ Send `X-PDF-Router-Token` on every processing request. Health and capabilities a
 - `PDF_MAX_UPLOAD_MB`: default 30 per file.
 - `PDF_MAX_BATCH_MB`: default 40 across multi-file requests.
 - `PDF_MAX_CONCURRENT_JOBS`: default 1.
-- `PDF_PROVIDER_TIMEOUT`: default 45 seconds.\n- `PDF_COMPRESSION_PRESET`: default `ebook` for balanced size reduction.
+- `PDF_PROVIDER_TIMEOUT`: default 45 seconds.
+- `PDF_COMPRESSION_PRESET`: default `ebook` for balanced size reduction.
 - `PDF_OCR_LANGUAGES`: default `ara,eng`.
 
 ## Free-hosting constraints
