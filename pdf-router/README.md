@@ -19,7 +19,7 @@ This service is isolated from the Telegram Worker. It is not wired into the bot 
 - `POST /v1/split` with `file`, `start_page`, `end_page`
 - `POST /v1/compress` with `file`
 - `POST /v1/images-to-pdf` with repeated `files`
-- `POST /v1/text-to-pdf` with `text`, optional `font_size`
+- `POST /v1/text-to-pdf` with `text`, optional `font_size`\n- `POST /v1/text-to-word` with `text`, optional `font_name` and `font_size` (recognises Markdown-style headings)
 - `POST /v1/extract-text` with `file`
 - `POST /v1/word-to-pdf`, `/v1/pdf-to-word`, and `/v1/ocr` with `file`
 
