@@ -269,12 +269,19 @@ async def _pdfconversion_call(operation: str, filename: str, data: bytes) -> byt
         source, target = 'pdf', 'docx'
     elif operation == 'word_to_pdf' and extension in {'doc', 'docx', 'odt', 'rtf'}:
         source, target = extension, 'pdf'
+    elif operation == 'compress':
+        source, target = 'pdf', 'compress'
     else:
         raise RuntimeError('Unsupported conversion for PDFConversionAPI')
-    url = 'https://api.pdfconversionapi.com/v2/convert/' + source + '/to/' + target
+    if target == 'compress':
+        url = 'https://api.pdfconversionapi.com/v2/convert/pdf/to/compress'
+        fields = {'Preset': os.getenv('PDF_COMPRESSION_PRESET', 'ebook')}
+    else:
+        url = 'https://api.pdfconversionapi.com/v2/convert/' + source + '/to/' + target
+        fields = {}
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=True) as client:
         response = await client.post(url, headers={'Authorization': 'Bearer ' + key},
-                                     files=[('File', (filename, data, 'application/octet-stream'))])
+                                     files=[('File', (filename, data, 'application/octet-stream'))], data=fields)
         response.raise_for_status()
         payload = response.json()
     files = payload.get('Files') or []
@@ -283,7 +290,7 @@ async def _pdfconversion_call(operation: str, filename: str, data: bytes) -> byt
     result = base64.b64decode(files[0]['FileData'], validate=True)
     if not result:
         raise RuntimeError('PDFConversionAPI returned an empty file')
-    if target == 'pdf' and not result.startswith(b'%PDF'):
+    if target in {'pdf', 'compress'} and not result.startswith(b'%PDF'):
         raise RuntimeError('PDFConversionAPI returned a non-PDF file')
     if target == 'docx' and not result.startswith(b'PK'):
         raise RuntimeError('PDFConversionAPI returned a non-DOCX file')
@@ -336,6 +343,8 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
     api_key = os.getenv('STIRLING_API_KEY', '')
     if operation in {'pdf_to_word', 'word_to_pdf'} and os.getenv('PDFCONVERSIONAPI_KEY'):
         candidates.append(('pdfconversionapi', lambda: _pdfconversion_call(operation, filename, data)))
+    if operation == 'remote_compress' and os.getenv('PDFCONVERSIONAPI_KEY'):
+        candidates.append(('pdfconversionapi', lambda: _pdfconversion_call('compress', filename, data)))
     if operation == 'pdf_to_word' and os.getenv('PDFBEAR_API_KEY'):
         candidates.append(('pdfbear', lambda: _pdfbear_call('pdf-to-word', filename, data)))
     if operation == 'word_to_pdf':
@@ -428,7 +437,7 @@ async def compress(file: UploadFile = File(...), x_pdf_router_token: str | None 
     data = await _read_upload(file)
     async with JOB_SEMAPHORE:
         result = _compress(data)
-    if len(result) >= len(data) and _urls("STIRLING_URLS"):
+    if len(result) >= len(data) and (_urls("STIRLING_URLS") or os.getenv("PDFCONVERSIONAPI_KEY")):
         try:
             result = await _run_remote("remote_compress", file.filename or "document.pdf", data)
         except HTTPException:
