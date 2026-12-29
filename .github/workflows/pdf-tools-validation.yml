@@ -93,6 +93,45 @@ jobs:
 
           print("Smart Word structure and DOCX smoke tests passed.")
           PY
+      - name: Smoke test optional PDF and Word filenames
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          import pdf_tools
+
+          class FakeBot:
+              def __init__(self):
+                  self.sent = []
+              def send_document(self, chat, handle, caption=None):
+                  self.sent.append((chat, Path(handle.name).name, handle.read(), caption))
+
+          with TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              pdf_tools._folder = lambda uid: root
+              pdf_tools.BOT = FakeBot()
+              messages = []
+              pdf_tools.SHOW = lambda chat, message, keyboard, uid: messages.append(message)
+              pdf_tools.UPLOADS = {}
+              pdf_tools.STATES = {}
+              output = root / "generated.pdf"
+              output.write_bytes(b"%PDF-test")
+
+              pdf_tools._send(9, 42, output, "created")
+              assert pdf_tools.STATES[9] == "pdf:filename"
+              assert not pdf_tools.BOT.sent
+              assert any("استخدم الاسم الأصلي" in message for message in messages)
+              pdf_tools._clean(9)
+              assert output.exists() and pdf_tools.STATES[9] == "pdf:filename"
+
+              pdf_tools._deliver_pending(9, 42, "تقرير المختبر")
+              assert pdf_tools.BOT.sent[0][1] == "تقرير المختبر.pdf"
+              assert pdf_tools.BOT.sent[0][2] == b"%PDF-test"
+              assert 9 not in pdf_tools.STATES
+              assert not output.exists()
+
+          print("Optional output filename flow passed.")
+          PY
       - name: Smoke test PDF operations
         run: |
           python - <<'PY'
