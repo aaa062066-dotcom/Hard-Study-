@@ -6,7 +6,7 @@ services:
     dockerfilePath: ./pdf-router/Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    autoDeploy: false
+    autoDeployTrigger: off
     envVars:
       - key: REQUIRE_PDF_ROUTER_TOKEN
         value: "true"
@@ -23,14 +23,4 @@ services:
       - key: PDF_OCR_LANGUAGES
         value: "ara,eng"
       - key: PDF_ROUTER_TOKEN
-        sync: false
-      - key: STIRLING_URLS
-        sync: false
-      - key: STIRLING_API_KEY
-        sync: false
-      - key: GOTENBERG_URLS
-        sync: false
-      - key: PDFCONVERSIONAPI_KEY
-        sync: false
-      - key: PDFBEAR_API_KEY
-        sync: false
+        generateValue: true
