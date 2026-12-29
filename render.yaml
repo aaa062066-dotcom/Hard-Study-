@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: hard-study-pdf-router-experiment
+    runtime: docker
+    plan: free
+    dockerfilePath: ./pdf-router/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: REQUIRE_PDF_ROUTER_TOKEN
+        value: "true"
+      - key: PDF_MAX_UPLOAD_MB
+        value: "40"
+      - key: PDF_MAX_CONCURRENT_JOBS
+        value: "1"
+      - key: PDF_PROVIDER_TIMEOUT
+        value: "45"
+      - key: PDF_OCR_LANGUAGES
+        value: "ara,eng"
+      - key: PDF_ROUTER_TOKEN
+        sync: false
+      - key: STIRLING_URLS
+        sync: false
+      - key: STIRLING_API_KEY
+        sync: false
+      - key: GOTENBERG_URLS
+        sync: false
