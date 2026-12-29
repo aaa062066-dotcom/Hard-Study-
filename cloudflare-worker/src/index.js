@@ -295,7 +295,7 @@ async function processPdfMessage(env, message, operation) {
     if (Number(file.file_size || 0) > 10 * 1024 * 1024) throw new Error("الحد الأقصى للملف 10 MB.");
     let filename = isPhoto ? "image.jpg" : String(file.file_name || "upload.bin");
     const lower = filename.toLowerCase();
-    if (["compress", "extract_text", "pdf_to_word", "ocr"].includes(operation) && !lower.endsWith(".pdf")) throw new Error("هذه العملية تقبل ملفات PDF فقط.");
+    if (["compress", "extract_text", "pdf_to_word", "ocr", "split"].includes(operation) && !lower.endsWith(".pdf")) throw new Error("هذه العملية تقبل ملفات PDF فقط.");
     if (operation === "word_to_pdf" && ![".doc", ".docx", ".odt", ".rtf"].some(ext => lower.endsWith(ext))) throw new Error("أرسل ملف Word بصيغة DOC أو DOCX أو ODT أو RTF.");
     if (operation === "images_to_pdf" && !isPhoto && !String(file.mime_type || "").startsWith("image/") && ![".png", ".jpg", ".jpeg", ".webp"].some(ext => lower.endsWith(ext))) throw new Error("أرسل صورة JPG أو PNG أو WEBP.");
     const bytes = await telegramFileBytes(env, file.file_id);
@@ -311,7 +311,7 @@ async function processPdfMessage(env, message, operation) {
       const disposition = response.headers.get("content-disposition") || "";
       const match = disposition.match(/filename="?([^";]+)"?/i);
       const outputName = match?.[1] || (operation === "images_to_pdf" ? "images.pdf" : "processed.pdf");
-      const mime = operation === "word_to_pdf" || operation === "compress" || operation === "images_to_pdf" || operation === "ocr"
+      const mime = operation === "word_to_pdf" || operation === "compress" || operation === "split" || operation === "images_to_pdf" || operation === "ocr"
         ? "application/pdf" : "application/octet-stream";
       await sendTelegramDocument(env, chatId, result, outputName, mime);
     }
@@ -450,7 +450,7 @@ async function ensureTables(db) {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
     db.prepare(`CREATE TABLE IF NOT EXISTS hs_pdf_merge_sessions (
-      telegram_user_id TEXT PRIMARY KEY, files_json TEXT NOT NULL DEFAULT "[]", updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      telegram_user_id TEXT PRIMARY KEY, files_json TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`)
   ]);
 }
