@@ -199,7 +199,8 @@ const PDF_PROMPTS = {
   ocr: "🔎 أرسل ملف PDF ممسوحاً ضوئياً لإجراء OCR. تتطلب هذه العملية محرك OCR مجاني مضبوط."
 };
 async function callPdfRouter(env, operation, fields, upload) {
-  const base = String(env.PDF_ROUTER_URL || "").replace(/\\/+$/, "");
+  let base = String(env.PDF_ROUTER_URL || "");
+  while (base.endsWith("/")) base = base.slice(0, -1);
   if (!base || !env.PDF_ROUTER_TOKEN) throw new Error("خدمة PDF غير مربوطة بالكامل. تحقق من إعدادات Preview.");
   const form = new FormData();
   for (const [key, value] of Object.entries(fields || {})) form.append(key, String(value));
@@ -271,8 +272,8 @@ async function processPdfMessage(env, message, operation) {
     let filename = isPhoto ? "image.jpg" : String(file.file_name || "upload.bin");
     const lower = filename.toLowerCase();
     if (["compress", "extract_text", "pdf_to_word", "ocr"].includes(operation) && !lower.endsWith(".pdf")) throw new Error("هذه العملية تقبل ملفات PDF فقط.");
-    if (operation === "word_to_pdf" && !/\\.(doc|docx|odt|rtf)$/i.test(filename)) throw new Error("أرسل ملف Word بصيغة DOC أو DOCX أو ODT أو RTF.");
-    if (operation === "images_to_pdf" && !isPhoto && !/^image\\//i.test(file.mime_type || "") && !/\\.(png|jpe?g|webp)$/i.test(filename)) throw new Error("أرسل صورة JPG أو PNG أو WEBP.");
+    if (operation === "word_to_pdf" && ![".doc", ".docx", ".odt", ".rtf"].some(ext => lower.endsWith(ext))) throw new Error("أرسل ملف Word بصيغة DOC أو DOCX أو ODT أو RTF.");
+    if (operation === "images_to_pdf" && !isPhoto && !String(file.mime_type || "").startsWith("image/") && ![".png", ".jpg", ".jpeg", ".webp"].some(ext => lower.endsWith(ext))) throw new Error("أرسل صورة JPG أو PNG أو WEBP.");
     const bytes = await telegramFileBytes(env, file.file_id);
     await showPanel(env, chatId, userId, "⏳ وصل الملف. بدأت المعالجة...");
     const upload = { field: operation === "images_to_pdf" ? "files" : "file", bytes, name: filename,
