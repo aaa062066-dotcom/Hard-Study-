@@ -11,9 +11,9 @@ services:
       - key: REQUIRE_PDF_ROUTER_TOKEN
         value: "true"
       - key: PDF_MAX_UPLOAD_MB
-        value: "40"
+        value: "30"
       - key: PDF_MAX_BATCH_MB
-        value: "60"
+        value: "40"
       - key: PDF_MAX_CONCURRENT_JOBS
         value: "1"
       - key: PDF_PROVIDER_TIMEOUT
