@@ -174,8 +174,128 @@ function homeKeyboard(env, workerOrigin) {
   const calculatorUrl = `${workerOrigin}/calculator/`;
   return { inline_keyboard: [
     [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: calculatorUrl } }],
+    [{ text: "📄 أدوات PDF", callback_data: "pdf:menu" }],
     [{ text: "منصة UASE التعليمية ✈️", web_app: { url: PLATFORM_URL } }]
   ] };
+}
+function pdfKeyboard() {
+  return { inline_keyboard: [
+    [{ text: "🗜️ ضغط PDF", callback_data: "pdf:op:compress" }, { text: "📃 استخراج النص", callback_data: "pdf:op:extract_text" }],
+    [{ text: "🖼️ صور إلى PDF", callback_data: "pdf:op:images_to_pdf" }],
+    [{ text: "✍️ نص إلى PDF", callback_data: "pdf:op:text_to_pdf" }, { text: "📝 نص إلى Word", callback_data: "pdf:op:text_to_word" }],
+    [{ text: "📕 PDF إلى Word", callback_data: "pdf:op:pdf_to_word" }, { text: "📘 Word إلى PDF", callback_data: "pdf:op:word_to_pdf" }],
+    [{ text: "🔎 OCR للملفات الممسوحة", callback_data: "pdf:op:ocr" }],
+    [{ text: "🏠 الرئيسية", callback_data: "nav:home" }]
+  ] };
+}
+const PDF_PROMPTS = {
+  compress: "🗜️ أرسل ملف PDF الذي تريد ضغطه. الحد الأقصى 10 MB.",
+  extract_text: "📃 أرسل ملف PDF لاستخراج النص منه. الحد الأقصى 10 MB.",
+  images_to_pdf: "🖼️ أرسل صورة بصيغة JPG أو PNG لتحويلها إلى PDF. الحد الأقصى 10 MB.",
+  text_to_pdf: "✍️ أرسل النص مباشرةً، أو أرسل ملف TXT لتحويله إلى PDF.",
+  text_to_word: "📝 أرسل النص مباشرةً، أو أرسل ملف TXT لتحويله إلى Word.",
+  pdf_to_word: "📕 أرسل ملف PDF لتحويله إلى Word. تتطلب هذه العملية محرك تحويل خارجي مجاني مضبوط.",
+  word_to_pdf: "📘 أرسل ملف Word لتحويله إلى PDF. تتطلب هذه العملية محرك تحويل خارجي مجاني مضبوط.",
+  ocr: "🔎 أرسل ملف PDF ممسوحاً ضوئياً لإجراء OCR. تتطلب هذه العملية محرك OCR مجاني مضبوط."
+};
+async function callPdfRouter(env, operation, fields, upload) {
+  const base = String(env.PDF_ROUTER_URL || "").replace(/\\/+$/, "");
+  if (!base || !env.PDF_ROUTER_TOKEN) throw new Error("خدمة PDF غير مربوطة بالكامل. تحقق من إعدادات Preview.");
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields || {})) form.append(key, String(value));
+  if (upload) form.append(upload.field || "file", new Blob([upload.bytes], { type: upload.type || "application/octet-stream" }), upload.name || "file.bin");
+  const response = await fetch(base + "/v1/" + operation, {
+    method: "POST",
+    headers: { "X-PDF-Router-Token": env.PDF_ROUTER_TOKEN },
+    body: form
+  });
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const body = await response.json();
+      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
+    } catch { detail = await response.text().catch(() => ""); }
+    if (response.status === 503) throw new Error("هذه العملية تحتاج محركاً خارجياً مجانياً غير مضبوط حالياً.");
+    if (response.status === 401 || response.status === 403) throw new Error("فشل التحقق من اتصال خدمة PDF. تحقق من Secret الخاص بالنسخة التجريبية.");
+    throw new Error((detail || ("تعذرت المعالجة (HTTP " + response.status + ").")).slice(0, 350));
+  }
+  return { response, bytes: await response.arrayBuffer() };
+}
+async function sendTelegramDocument(env, chatId, bytes, filename, mimeType) {
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  form.append("document", new Blob([bytes], { type: mimeType || "application/octet-stream" }), filename || "result.bin");
+  const response = await fetch(`${TELEGRAM_API}/bot${env.TELEGRAM_BOT_TOKEN}/sendDocument`, { method: "POST", body: form });
+  let data;
+  try { data = await response.json(); } catch { throw new Error("تعذر إرسال الملف الناتج إلى تيليجرام."); }
+  if (!response.ok || !data.ok) throw new Error(data.description || "تعذر إرسال الملف الناتج.");
+  return data.result;
+}
+async function telegramFileBytes(env, fileId) {
+  const info = await telegram(env, "getFile", { file_id: fileId });
+  if (!info?.file_path) throw new Error("تعذر العثور على الملف في تيليجرام.");
+  const response = await fetch(`${TELEGRAM_API}/file/bot${env.TELEGRAM_BOT_TOKEN}/${info.file_path`);
+  if (!response.ok) throw new Error("تعذر تنزيل الملف من تيليجرام.");
+  return response.arrayBuffer();
+}
+async function processPdfMessage(env, message, operation) {
+  const chatId = message.chat.id, userId = message.from.id;
+  try {
+    if (operation === "text_to_pdf" || operation === "text_to_word") {
+      let textValue = message.text || "";
+      if (!textValue && message.document) {
+        const doc = message.document;
+        if (!String(doc.file_name || "").toLowerCase().endsWith(".txt")) throw new Error("أرسل ملف TXT فقط أو أرسل النص مباشرةً.");
+        if (Number(doc.file_size || 0) > 10 * 1024 * 1024) throw new Error("الحد الأقصى 10 MB.");
+        const bytes = await telegramFileBytes(env, doc.file_id);
+        textValue = new TextDecoder("utf-8").decode(bytes);
+      }
+      if (!textValue.trim()) throw new Error("لم يصل نص صالح. أرسل النص أو ملف TXT.");
+      const { bytes } = await callPdfRouter(env, operation, { text: textValue, font_size: 12 }, null);
+      const isWord = operation === "text_to_word";
+      await sendTelegramDocument(env, chatId, bytes, isWord ? "text.docx" : "text.pdf",
+        isWord ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf");
+      await setState(env.DB, userId, "");
+      await showPanel(env, chatId, userId, "✅ اكتملت المعالجة وأرسلت الملف الناتج.", pdfKeyboard());
+      return;
+    }
+
+    let file = message.document || null;
+    let isPhoto = false;
+    if (operation === "images_to_pdf" && Array.isArray(message.photo) && message.photo.length) {
+      file = message.photo[message.photo.length - 1];
+      isPhoto = true;
+    }
+    if (!file?.file_id) throw new Error("أرفق الملف المطلوب كمستند أو صورة.");
+    if (Number(file.file_size || 0) > 10 * 1024 * 1024) throw new Error("الحد الأقصى للملف 10 MB.");
+    let filename = isPhoto ? "image.jpg" : String(file.file_name || "upload.bin");
+    const lower = filename.toLowerCase();
+    if (["compress", "extract_text", "pdf_to_word", "ocr"].includes(operation) && !lower.endsWith(".pdf")) throw new Error("هذه العملية تقبل ملفات PDF فقط.");
+    if (operation === "word_to_pdf" && !/\\.(doc|docx|odt|rtf)$/i.test(filename)) throw new Error("أرسل ملف Word بصيغة DOC أو DOCX أو ODT أو RTF.");
+    if (operation === "images_to_pdf" && !isPhoto && !/^image\\//i.test(file.mime_type || "") && !/\\.(png|jpe?g|webp)$/i.test(filename)) throw new Error("أرسل صورة JPG أو PNG أو WEBP.");
+    const bytes = await telegramFileBytes(env, file.file_id);
+    await showPanel(env, chatId, userId, "⏳ وصل الملف. بدأت المعالجة...");
+    const upload = { field: operation === "images_to_pdf" ? "files" : "file", bytes, name: filename,
+      type: isPhoto ? "image/jpeg" : (file.mime_type || "application/octet-stream") };
+    const { response, bytes: result } = await callPdfRouter(env, operation, {}, upload);
+    if (operation === "extract_text") {
+      const extracted = new TextDecoder("utf-8").decode(result).trim();
+      if (!extracted) throw new Error("لم يُعثر على نص داخل الملف.");
+      for (let i = 0; i < extracted.length; i += 3500) await sendMessage(env, chatId, extracted.slice(i, i + 3500));
+    } else {
+      const disposition = response.headers.get("content-disposition") || "";
+      const match = disposition.match(/filename="?([^";]+)"?/i);
+      const outputName = match?.[1] || (operation === "images_to_pdf" ? "images.pdf" : "processed.pdf");
+      const mime = operation === "word_to_pdf" || operation === "compress" || operation === "images_to_pdf" || operation === "ocr"
+        ? "application/pdf" : "application/octet-stream";
+      await sendTelegramDocument(env, chatId, result, outputName, mime);
+    }
+    await setState(env.DB, userId, "");
+    await showPanel(env, chatId, userId, "✅ اكتملت المعالجة بنجاح.", pdfKeyboard());
+  } catch (error) {
+    await setState(env.DB, userId, "");
+    await showPanel(env, chatId, userId, "⚠️ " + (error?.message || "تعذرت معالجة الملف."), pdfKeyboard());
+  }
 }
 
 function homeText() {
@@ -537,6 +657,17 @@ async function handleMessage(env,message,requestUrl,ctx) {
   await rememberUser(env.DB,message.from);
   const parsed=commandOf(text);
   const currentState=await getState(env.DB,userId);
+  if (!parsed && currentState.startsWith("pdf:")) {
+    const operation = currentState.slice(4);
+    if (operation === "text_to_pdf" || operation === "text_to_word" || message.document || message.photo) {
+      await processPdfMessage(env, message, operation);
+    } else {
+      await showPanel(env, chatId, userId, "أرسل النص أو الملف المطلوب لإكمال العملية، أو اضغط إلغاء.", {
+        inline_keyboard: [[{ text: "❌ إلغاء", callback_data: "pdf:cancel" }, { text: "📄 قائمة PDF", callback_data: "pdf:menu" }]]
+      });
+    }
+    return;
+  }
   if(!parsed) {
     const state=await getState(env.DB,userId);
     if(state) {
@@ -593,6 +724,19 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   const chatId=callback.message.chat.id,userId=callback.from.id,data=callback.data||"",mid=callback.message.message_id;
   await answerCallback(env,callback.id);
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
+  if(data==="pdf:menu") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات PDF\n\nاختر العملية المطلوبة. الحد الأقصى للملف 10 MB. بعض التحويلات تحتاج محركاً خارجياً مجانياً غير مضبوط حالياً.",pdfKeyboard()); return; }
+  if(data==="pdf:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء عملية PDF.",pdfKeyboard()); return; }
+  if(data.startsWith("pdf:op:")) {
+    const operation=data.slice("pdf:op:".length);
+    if (!Object.prototype.hasOwnProperty.call(PDF_PROMPTS, operation)) {
+      await editMessage(env,chatId,mid,"هذه العملية غير متاحة.",pdfKeyboard()); return;
+    }
+    await setState(env.DB,userId,"pdf:"+operation);
+    await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
+      [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة PDF",callback_data:"pdf:menu"}]
+    ]});
+    return;
+  }
   if(data==="nav:tasks"||data==="task:filter:open") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"open"},mid); return; }
   if(data==="task:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); return; }
   if(data==="task:add") { await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال: مراجعة نظرية السيطرة / 2027-01-07 / 4",mid); return; }
