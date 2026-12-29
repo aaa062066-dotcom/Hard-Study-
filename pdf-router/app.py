@@ -360,9 +360,9 @@ async def health():
 @app.get("/v1/capabilities")
 async def capabilities():
     return {
-        "local": ["merge", "split", "compress", "images_to_pdf", "text_to_pdf", "extract_text"],
+        "local": ["merge", "split", "compress", "images_to_pdf", "text_to_pdf", "text_to_word", "extract_text"],
         "remote": ["word_to_pdf", "pdf_to_word", "ocr", "remote_compress"],
-        "configured": {"stirling": len(_urls("STIRLING_URLS")), "gotenberg": len(_urls("GOTENBERG_URLS"))},
+        "configured": {"stirling": len(_urls("STIRLING_URLS")), "gotenberg": len(_urls("GOTENBERG_URLS")),\n                       "pdfconversionapi": bool(os.getenv("PDFCONVERSIONAPI_KEY")), "pdfbear": bool(os.getenv("PDFBEAR_API_KEY"))},
         "note": "Remote operations are enabled only when a self-hosted provider URL is configured."
     }
 
