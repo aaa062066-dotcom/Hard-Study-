@@ -36,6 +36,7 @@ JOB_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENT_JOBS)
 app = FastAPI(title="Hard Study PDF Smart Router", version=APP_VERSION)
 provider_latency: dict[str, float] = {}
 provider_failures: dict[str, int] = defaultdict(int)
+provider_cooldown_until: dict[str, float] = {}
 
 
 def _urls(name: str) -> list[str]:
@@ -341,7 +342,8 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
             candidates.append(('stirling:' + url, lambda u=url: _post_provider(u, '/api/v1/misc/compress-pdf', filename, data, {'optimizeLevel': '5'}, api_key)))
     if not candidates:
         raise HTTPException(503, 'لا يوجد محرك مجاني مضبوط لهذه العملية.')
-    candidates.sort(key=lambda item: provider_latency.get(item[0], 999999))
+    now = time.monotonic()
+    candidates.sort(key=lambda item: (provider_cooldown_until.get(item[0], 0) > now, provider_latency.get(item[0], 999999)))
     errors = []
     for name, call in candidates:
         started = time.perf_counter()
@@ -350,9 +352,12 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
             elapsed = time.perf_counter() - started
             provider_latency[name] = elapsed if name not in provider_latency else provider_latency[name] * 0.7 + elapsed * 0.3
             provider_failures[name] = 0
+            provider_cooldown_until.pop(name, None)
             return result
         except Exception as exc:
             provider_failures[name] += 1
+            delay = min(180, 10 * (2 ** min(provider_failures[name] - 1, 4)))
+            provider_cooldown_until[name] = time.monotonic() + delay
             errors.append(name + ': ' + type(exc).__name__)
     raise HTTPException(502, 'تعذرت المعالجة عبر المحركات المتاحة: ' + '; '.join(errors))
 
@@ -455,6 +460,10 @@ async def extract_text(file: UploadFile = File(...), x_pdf_router_token: str | N
     _auth(x_pdf_router_token)
     data = await _read_upload(file)
     result = _extract_text(data)
+    if not result.strip() and _urls("STIRLING_URLS"):
+        async with JOB_SEMAPHORE:
+            searchable_pdf = await _run_remote("ocr", file.filename or "scan.pdf", data)
+        result = _extract_text(searchable_pdf)
     return Response(result, media_type="text/plain; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="extracted.txt"'})
 
