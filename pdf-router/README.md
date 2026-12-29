@@ -11,6 +11,10 @@ This service is isolated from the Telegram Worker. It is not wired into the bot 
 - One heavy job at a time by default, a 40 MB upload limit, and bounded provider timeouts. The router itself does not persist uploads; PDFBEAR's provider stores completed result files for up to 30 days.
 - Optional no-card free API fallbacks: PDFConversionAPI (250 conversions/month, 10 MB per request; supports DOCX/PDF conversion and compression, then stops at the free limit) and PDFBEAR (100 jobs/month, provider limit 50 MB / 30 pages; this router currently caps uploads at 30 MB. Free PDF outputs carry a badge, while DOCX outputs do not). API keys are optional and must be added by the account owner. The router never enables a paid plan or sends payment details. PDFConversionAPI deletes inputs after each conversion unless storage is explicitly requested; this router does not request storage. PDFBEAR results may remain available for up to 30 days, so use it only for files you are comfortable sending to that provider.
 
+## Provider matrix
+
+See [`PROVIDERS.md`](./PROVIDERS.md) for each operation's preferred engine, free quotas, fallback order, and limitations.
+
 ## API
 
 - `GET /health`
