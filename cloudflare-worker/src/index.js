@@ -3,6 +3,7 @@ const CALCULATOR_URL = "https://hard-study-bot.aaa062066.workers.dev/calculator/
 const PLATFORM_URL = "https://aaa062066-dotcom-production.up.railway.app";
 const BAGHDAD_OFFSET_MINUTES = 180;
 let commandMenuCleaned = false;
+const replyKeyboardRemoved = new Set();
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
@@ -128,6 +129,28 @@ async function clearBotCommandMenu(env, chatId = null) {
   // Telegram always displays a menu control in bot chats. Do not reset it to
   // MenuButtonDefault here, because the default behavior opens the command list.
   return allSucceeded;
+}
+async function removeLegacyReplyKeyboard(env, chatId) {
+  const key = String(chatId);
+  if (replyKeyboardRemoved.has(key)) return;
+  try {
+    const notice = await telegram(env, "sendMessage", {
+      chat_id: chatId,
+      text: "\u2063",
+      disable_notification: true,
+      reply_markup: { remove_keyboard: true }
+    });
+    if (notice?.message_id) {
+      try {
+        await telegram(env, "deleteMessage", { chat_id: chatId, message_id: notice.message_id });
+      } catch (error) {
+        console.error("Could not delete temporary keyboard-removal message:", error?.message || "Unknown error");
+      }
+    }
+    replyKeyboardRemoved.add(key);
+  } catch (error) {
+    console.error("Could not remove legacy reply keyboard:", error?.message || "Unknown error");
+  }
 }
 async function showPanel(env,chatId,userId,text,replyMarkup,parseMode=null) {
   const row=await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
@@ -504,6 +527,7 @@ async function handleMessage(env,message,requestUrl) {
   if(!message?.chat?.id||!message?.from?.id) return;
   const workerOrigin=new URL(requestUrl).origin;
   const chatId=message.chat.id,userId=message.from.id,text=message.text||"";
+  await removeLegacyReplyKeyboard(env,chatId);
   await movePanelToBottom(env,chatId,userId);
   if (!commandMenuCleaned) {
     commandMenuCleaned = await clearBotCommandMenu(env);
