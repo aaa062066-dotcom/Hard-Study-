@@ -3,13 +3,13 @@ name: PDF Router Experimental Tests
 on:
   push:
     branches:
-      - hard-study-restore-main-menu
+      - hard-study-pdf-smart-router-experiment
     paths:
       - "pdf-router/**"
       - ".github/workflows/pdf-router-tests.yml"
   pull_request:
     branches:
-      - hard-study-pdf-smart-router-experiment
+      - hard-study-restore-main-menu
     paths:
       - "pdf-router/**"
       - ".github/workflows/pdf-router-tests.yml"
