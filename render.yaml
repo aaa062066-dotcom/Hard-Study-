@@ -26,3 +26,7 @@ services:
         sync: false
       - key: GOTENBERG_URLS
         sync: false
+      - key: PDFCONVERSIONAPI_KEY
+        sync: false
+      - key: PDFBEAR_API_KEY
+        sync: false
