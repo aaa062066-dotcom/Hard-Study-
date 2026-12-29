@@ -6,19 +6,19 @@ This file describes the current experimental routing policy. Free quotas are lim
 |---|---|---|---|
 | Merge PDF | Local pypdf | None configured yet | Keeps source pages; no external quota used. |
 | Split PDF | Local pypdf | None configured yet | Current endpoint returns one selected page range. |
-| Compress PDF | Local PyMuPDF | PDFConversionAPI, then Stirling | PDFConversionAPI uses the configured preset (default: ebook); compression can soften images. |
+| Compress PDF | Local PyMuPDF | PDFConversionAPI, PDFBEAR, then Stirling | PDFConversionAPI uses the configured preset (default: ebook); compression can soften images. |
 | Images to PDF | Local Pillow | None configured yet | Multiple images become one PDF in upload order. |
 | Text to PDF | ReportLab + Arabic shaping | None | Uses DejaVu font in the Docker image. |
 | Text to Word | python-docx | None | Supports font/size settings and Markdown-style heading recognition. |
-| Word to PDF | PDFConversionAPI | Gotenberg, then Stirling | PDFConversionAPI free quota: 250 conversions/month, up to 10 MB per request. |
+| Word to PDF | PDFConversionAPI | PDFBEAR, Gotenberg, then Stirling | PDFConversionAPI free quota: 250 conversions/month, up to 10 MB per request. |
 | PDF to Word | PDFConversionAPI | PDFBEAR, then Stirling | PDFBEAR free quota: 100 jobs/month, up to 50 MB and 30 pages. DOCX results are not watermarked. |
-| OCR Arabic/English | Self-hosted Stirling | Additional self-hosted Stirling URLs | Requires a self-hosted instance with Arabic and English Tesseract language packs. |
+| OCR | PDFBEAR free API | Self-hosted Stirling | PDFBEAR OCR is available on its free tier; validate Arabic recognition quality on sample documents. Stirling can be configured with Arabic and English Tesseract packs. |
 | Extract text | Local PyMuPDF | Stirling OCR if no text layer exists | Scanned documents use the OCR fallback only when Stirling is configured. |
 
 ## Free-tier controls
 
 - PDFConversionAPI: 250 conversions/month, up to 10 MB per request. The free plan stops at its limit; no paid overage is configured.
-- PDFBEAR: 100 jobs/month, up to 50 MB and 30 pages. The router uses it only for PDF-to-DOCX, where its free output is not watermarked. Completed result files may remain available for up to 30 days.
+- PDFBEAR: 100 jobs/month, up to 50 MB and 30 pages, no credit card. The router can use it for PDF-to-DOCX, Word-to-PDF, OCR, and compression. Free PDF outputs carry a small badge; DOCX outputs do not. Completed result files may remain available for up to 30 days.
 - Render Free: 0.1 CPU, 512 MB RAM, 750 instance hours per workspace/month. Services sleep after 15 minutes idle and may take about one minute to wake. This is a test host, not a guaranteed always-on service.
 - The router's own limits are 30 MB per file and 40 MB total for multi-file operations. One heavy job runs at a time by default.
 
@@ -33,7 +33,7 @@ This file describes the current experimental routing policy. Free quotas are lim
 ## Known limitations
 
 - PDFConversionAPI's OCR route is English-only, so it is deliberately not used for Arabic OCR.
-- PDFBEAR is opt-in because its result files may remain available for up to 30 days.
+- PDFBEAR is opt-in because its result files may remain available for up to 30 days. Arabic OCR quality must be verified before relying on it for Arabic scans.
 - PDF-to-Word layout fidelity depends on the source PDF and conversion engine; output must be checked before being returned.
 - OCR quality depends on scan resolution, rotation, noise, and language packs.
 - Render Free is not suitable for always-on low-latency service. The bot integration must show a clear processing state and tolerate a cold start.
