@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "pdf_tools.py"
+      - "smart_word.py"
+      - "main.py"
       - "assistant_app.py"
       - "requirements.txt"
       - ".github/workflows/pdf-tools-validation.yml"
@@ -23,7 +25,59 @@ jobs:
           python -m pip install -r requirements.txt
       - name: Compile bot and PDF modules
         run: |
-          python -m py_compile assistant_app.py pdf_tools.py main.py
+          python -m py_compile assistant_app.py pdf_tools.py smart_word.py main.py
+      - name: Smoke test document structure analysis and Word output
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from docx import Document
+          import smart_word
+
+          source = [
+              "Steps to Write an Ideal Laboratory Report",
+              "1. Title Page",
+              "- Experiment title.",
+              "- Your name.",
+              "2. Signed paper",
+              "- Signed paper which contain the readings of the experiment.",
+              "3. Introduction",
+              "- Background information about the topic.",
+              "- Objective or purpose of the experiment.",
+              "4. Materials and Methods",
+              "- List all equipment and materials used.",
+              "5. Results",
+              "- Present raw data (tables, charts, graphs, or figures).",
+              "6. Discussion",
+              "- Interpret and analyze the results.",
+          ]
+          items = smart_word.classify_lines(source)
+          assert items[0]["kind"] == "title", items[0]
+          assert items[1]["kind"] == "h1", items[1]
+          assert items[2]["kind"] == "bullet", items[2]
+          assert any(item["kind"] == "h1" and item["text"] == "3. Introduction" for item in items)
+
+          with TemporaryDirectory() as tmp:
+              output = Path(tmp) / "lab_report.docx"
+              # Exercise the actual writer with a minimal fake PDF-tools adapter.
+              class FakePdfTools:
+                  UPLOADS = {7: {"smart_items": items, "smart_template": "lab", "smart_filename": "lab_report"}}
+                  _folder = staticmethod(lambda uid: Path(tmp))
+                  _send = staticmethod(lambda *args, **kwargs: None)
+                  _clean = staticmethod(lambda uid: None)
+              smart_word._create_docx(FakePdfTools, 7, 1)
+              generated = Path(tmp) / "lab_report_formatted.docx"
+              assert generated.exists() and generated.stat().st_size > 1000
+              doc = Document(str(generated))
+              texts = [p.text for p in doc.paragraphs]
+              assert "Steps to Write an Ideal Laboratory Report" in texts
+              assert "3. Introduction" in texts
+              assert any(p.style.name == "List Bullet" for p in doc.paragraphs)
+              assert doc.sections[0].top_margin.cm == 2
+              assert doc.styles["Normal"].font.size.pt == 12
+
+          print("Smart Word structure and DOCX smoke tests passed.")
+          PY
       - name: Smoke test PDF operations
         run: |
           python - <<'PY'
