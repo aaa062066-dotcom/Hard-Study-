@@ -88,7 +88,7 @@ jobs:
               assert doc.paragraphs[0].alignment == 1
               assert any(p.style.name == "List Bullet" for p in doc.paragraphs)
               assert len(doc.tables) == 1
-              assert doc.sections[0].top_margin.cm == 2
+              assert abs(doc.sections[0].top_margin.cm - 2) < 0.01
               assert doc.styles["Normal"].font.size.pt == 12
 
           print("Smart Word structure and DOCX smoke tests passed.")
