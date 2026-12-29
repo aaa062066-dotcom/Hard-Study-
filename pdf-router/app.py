@@ -302,7 +302,7 @@ async def _pdfbear_call(tool: str, filename: str, data: bytes) -> bytes:
         raise RuntimeError('PDFBEAR API key is not configured')
     if len(data) > 50 * 1024 * 1024:
         raise RuntimeError('PDFBEAR free tier accepts files up to 50 MB')
-    if tool == 'pdf-to-word':
+    if tool in {'pdf-to-word', 'ocr-pdf', 'compress-pdf'}:
         _verify_pdf(data)
         if len(PdfReader(io.BytesIO(data), strict=False).pages) > 30:
             raise RuntimeError('PDFBEAR free tier is limited to 30 pages')
@@ -329,6 +329,8 @@ async def _pdfbear_call(tool: str, filename: str, data: bytes) -> bytes:
                     raise RuntimeError('PDFBEAR returned an empty result')
                 if tool == 'pdf-to-word' and not downloaded.content.startswith(b'PK'):
                     raise RuntimeError('PDFBEAR returned a non-DOCX file')
+                if tool in {'word-to-pdf', 'ocr-pdf', 'compress-pdf'} and not downloaded.content.startswith(b'%PDF'):
+                    raise RuntimeError('PDFBEAR returned a non-PDF file')
                 return downloaded.content
             if status.get('status') in {'failed', 'needs_action'}:
                 message = (status.get('error') or {}).get('message', 'job failed')
@@ -347,6 +349,12 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
         candidates.append(('pdfconversionapi', lambda: _pdfconversion_call('compress', filename, data)))
     if operation == 'pdf_to_word' and os.getenv('PDFBEAR_API_KEY'):
         candidates.append(('pdfbear', lambda: _pdfbear_call('pdf-to-word', filename, data)))
+    if operation == 'word_to_pdf' and os.getenv('PDFBEAR_API_KEY'):
+        candidates.append(('pdfbear', lambda: _pdfbear_call('word-to-pdf', filename, data)))
+    if operation == 'ocr' and os.getenv('PDFBEAR_API_KEY'):
+        candidates.append(('pdfbear', lambda: _pdfbear_call('ocr-pdf', filename, data)))
+    if operation == 'remote_compress' and os.getenv('PDFBEAR_API_KEY'):
+        candidates.append(('pdfbear', lambda: _pdfbear_call('compress-pdf', filename, data)))
     if operation == 'word_to_pdf':
         for url in gotenberg_urls:
             candidates.append(('gotenberg:' + url, lambda u=url: _gotenberg_convert(u, filename, data)))
