@@ -66,7 +66,10 @@ def _folder(uid):
     return p
 
 
-def _clean(uid):
+def _clean(uid, force=False):
+    pending = UPLOADS.get(uid, {}).get("pending_output")
+    if not force and STATES.get(uid) == "pdf:filename" and pending and Path(pending).exists():
+        return
     shutil.rmtree(_folder(uid), ignore_errors=True)
     UPLOADS.pop(uid, None)
     STATES.pop(uid, None)
@@ -98,11 +101,47 @@ def _download(message, file_id, filename):
 
 
 def _send(uid, chat, path, caption):
+    path = Path(path)
     if path.stat().st_size > 45 * 1024 * 1024:
         raise ValueError("حجم الملف الناتج تجاوز 45 MB، لذلك لم أرسله. جرّب ملفاً أصغر أو صفحات أقل.")
+    if path.suffix.lower() in {".pdf", ".docx"}:
+        UPLOADS.setdefault(uid, {})["pending_output"] = str(path)
+        UPLOADS[uid]["pending_caption"] = caption
+        UPLOADS[uid]["pending_original_name"] = path.stem
+        STATES[uid] = "pdf:filename"
+        SHOW(chat,
+             "📝 تم تجهيز الملف بنجاح.\n\nأرسل اسماً للملف إذا أردت تغيير اسمه قبل الإرسال، أو اختر «استخدم الاسم الأصلي».\n\nلن تحتاج إلى كتابة امتداد الملف.",
+             _kb([[("استخدم الاسم الأصلي", "pdf:filename:keep")],
+                  [("❌ إلغاء الإرسال", "pdf:filename:cancel")]]), uid)
+        return
     with open(path, "rb") as f:
         BOT.send_document(chat, f, caption=caption)
     SHOW(chat, "✅ اكتملت العملية بنجاح.\n\nيمكنك اختيار أداة أخرى:", _back_kb(), uid)
+
+
+def _deliver_pending(uid, chat, requested_name=None):
+    record = UPLOADS.get(uid, {})
+    raw_path = record.get("pending_output")
+    if not raw_path or not Path(raw_path).exists():
+        raise ValueError("انتهت جلسة تسمية الملف. أعد تنفيذ العملية.")
+    source = Path(raw_path)
+    extension = source.suffix.lower()
+    raw = (requested_name or record.get("pending_original_name") or source.stem).strip()
+    base = Path(_safe_name(Path(raw).stem, source.stem)).stem
+    target = source.with_name(base + extension)
+    counter = 2
+    while target.exists() and target != source:
+        target = source.with_name(f"{base}_{counter}{extension}")
+        counter += 1
+    if target != source:
+        source.rename(target)
+    caption = record.get("pending_caption", "✅ اكتملت العملية بنجاح.")
+    if target.stat().st_size > 45 * 1024 * 1024:
+        raise ValueError("حجم الملف الناتج تجاوز 45 MB.")
+    with open(target, "rb") as f:
+        BOT.send_document(chat, f, caption=caption)
+    _clean(uid, force=True)
+    SHOW(chat, "✅ تم إرسال الملف بالاسم المطلوب.\n\nيمكنك اختيار أداة أخرى:", _back_kb(), uid)
 
 
 def _back_kb():
@@ -656,6 +695,11 @@ def handle_callback(q):
         elif data == "pdf:home":
             _clean(uid)
             SHOW(chat, "هلا بيك في بوت مُساعد المهندس", HOME(), uid)
+        elif data == "pdf:filename:keep":
+            _deliver_pending(uid, chat)
+        elif data == "pdf:filename:cancel":
+            _clean(uid, force=True)
+            SHOW(chat, "تم إلغاء إرسال الملف.", _back_kb(), uid)
         elif data == "pdf:batch:merge":
             STATES[uid] = "pdf:upload:merge"
             UPLOADS[uid] = []
@@ -809,6 +853,20 @@ def _finish_decoration(uid, chat, value):
 def handle_text(m):
     uid, chat, txt = m.from_user.id, m.chat.id, (m.text or "").strip()
     state = STATES.get(uid, "")
+    if state == "pdf:filename":
+        try:
+            if not txt:
+                SHOW(chat, "أرسل اسماً للملف أو اختر «استخدم الاسم الأصلي».", _kb([
+                    [("استخدم الاسم الأصلي", "pdf:filename:keep")],
+                    [("❌ إلغاء الإرسال", "pdf:filename:cancel")],
+                ]), uid)
+            else:
+                _deliver_pending(uid, chat, txt)
+        except Exception as exc:
+            if ERROR_LOG:
+                ERROR_LOG("pdf_filename", exc)
+            SHOW(chat, "تعذر إرسال الملف: " + str(exc)[:250], _back_kb(), uid)
+        return True
     if state.startswith("pdf:pages:"):
         try:
             _finish_page_edit(uid, chat, txt)
