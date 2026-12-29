@@ -318,7 +318,7 @@ async function processPdfMessage(env, message, operation) {
     await setState(env.DB, userId, "");
     await showPanel(env, chatId, userId, "✅ اكتملت المعالجة بنجاح.", pdfKeyboard());
   } catch (error) {
-    await setState(env.DB, userId, "");
+    await setState(env.DB, userId, operation === "merge" ? "pdf:merge" : "");
     await showPanel(env, chatId, userId, "⚠️ " + (error?.message || "تعذرت معالجة الملف."), pdfKeyboard());
   }
 }
@@ -686,7 +686,8 @@ async function handleMessage(env,message,requestUrl,ctx) {
   const parsed=commandOf(text);
   const currentState=await getState(env.DB,userId);
   if (!parsed && currentState === "pdf:split_range") {
-    const range = normalizeDigits(text).trim().match(/^(\\d+)\\s*[-–]\\s*(\\d+)$/);
+    const rangeParts = normalizeDigits(text).trim().split(/[-–]/).map(value => Number(value.trim()));
+    const range = rangeParts.length === 2 && rangeParts.every(Number.isInteger) ? rangeParts : null;
     if (!range || Number(range[1]) < 1 || Number(range[2]) < Number(range[1])) {
       await showPanel(env, chatId, userId, "أرسل نطاقاً صحيحاً مثل 1-5 أو 3-3.");
     } else {
@@ -788,6 +789,9 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     const operation=data.slice("pdf:op:".length);
     if (!Object.prototype.hasOwnProperty.call(PDF_PROMPTS, operation)) {
       await editMessage(env,chatId,mid,"هذه العملية غير متاحة.",pdfKeyboard()); return;
+    }
+    if (["pdf_to_word", "word_to_pdf", "ocr"].includes(operation)) {
+      await editMessage(env,chatId,mid,"⏸️ هذه العملية تحتاج محركاً خارجياً مجانياً، ولا يوجد محرك مضبوط حالياً. أبقيناها متوقفة حتى لا نرسل ملفاتك إلى خدمة مدفوعة.",pdfKeyboard()); return;
     }
     if (operation === "merge") {
       await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run();
