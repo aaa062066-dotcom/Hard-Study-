@@ -1,5 +1,7 @@
 import io
 import unittest
+from unittest.mock import AsyncMock, patch
+import os
 
 from docx import Document
 from PIL import Image
@@ -9,7 +11,7 @@ from reportlab.pdfgen import canvas
 
 from app import (
     _compress, _extract_text, _images_to_pdf, _merge, _split,
-    _text_to_docx, _text_to_pdf,
+    _text_to_docx, _text_to_pdf, _run_remote,
 )
 
 
@@ -54,6 +56,15 @@ class PdfRouterUnitTests(unittest.TestCase):
         document = Document(io.BytesIO(result))
         self.assertEqual(document.paragraphs[0].style.name, "Heading 1")
         self.assertEqual(document.paragraphs[1].text, "Body text")
+
+
+class PdfRouterProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pdfbear_is_used_for_arabic_ocr_when_configured(self):
+        with patch.dict(os.environ, {"PDFBEAR_API_KEY": "test-key"}, clear=True):
+            with patch("app._pdfbear_call", new=AsyncMock(return_value=b"%PDF-test")) as provider:
+                result = await _run_remote("ocr", "scan.pdf", sample_pdf())
+                self.assertEqual(result, b"%PDF-test")
+                provider.assert_awaited_once_with("ocr-pdf", "scan.pdf", provider.call_args.args[2])
 
 
 if __name__ == "__main__":
