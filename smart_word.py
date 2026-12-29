@@ -180,9 +180,6 @@ def _show_preview(pdf_tools, chat, uid):
     items = record.get("smart_items", [])
     template = record.get("smart_template", "general")
     settings = _template_settings(template)
-    counts = {}
-    for item in items:
-        counts[item["kind"]] = counts.get(item["kind"], 0) + 1
     uncertain = sum(1 for item in items if item["confidence"] == "review")
     lines = [
         "🧠 معاينة التنسيق الذكي إلى Word",
