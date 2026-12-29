@@ -374,7 +374,16 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
     if not candidates:
         raise HTTPException(503, 'لا يوجد محرك مجاني مضبوط لهذه العملية.')
     now = time.monotonic()
-    candidates.sort(key=lambda item: (provider_cooldown_until.get(item[0], 0) > now, provider_latency.get(item[0], 999999)))
+    def _provider_order(item: tuple[str, Callable[[], object]]) -> tuple[bool, int, float]:
+        name = item[0]
+        cooling_down = provider_cooldown_until.get(name, 0) > now
+        # Arabic OCR quality takes precedence over raw speed: prefer configured
+        # Stirling instances (with Arabic language packs) before PDFBEAR OCR.
+        priority = 0
+        if operation == 'ocr' and name == 'pdfbear':
+            priority = 1
+        return (cooling_down, priority, provider_latency.get(name, 999999))
+    candidates.sort(key=_provider_order)
     errors = []
     for name, call in candidates:
         started = time.perf_counter()
