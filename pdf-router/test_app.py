@@ -45,6 +45,10 @@ class PdfRouterUnitTests(unittest.TestCase):
         self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
         self.assertIn("Hard Study", _extract_text(result).decode("utf-8"))
 
+    def test_arabic_text_to_pdf_generates_a_valid_pdf(self):
+        result = _text_to_pdf("اختبار تحويل النص العربي إلى PDF")
+        self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
+
     def test_text_to_word_creates_docx_and_recognizes_headings(self):
         result = _text_to_docx("# Main heading\nBody text", "Arial", 12)
         document = Document(io.BytesIO(result))
