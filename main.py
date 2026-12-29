@@ -85,6 +85,9 @@ def main():
     base_path = str(BASE_DIR)
     if base_path not in sys.path:
         sys.path.insert(0, base_path)
+    import pdf_tools
+    import smart_word
+    smart_word.install(pdf_tools)
     from assistant_app import main as run_assistant
     run_assistant()
 
