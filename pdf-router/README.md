@@ -9,7 +9,7 @@ This service is isolated from the Telegram Worker. It is not wired into the bot 
 - Optional Gotenberg providers: Word/Office-to-PDF.
 - Multiple provider URLs are comma-separated. The router tracks recent latency in memory, tries the fastest known provider first, and falls back to the next provider after an error.
 - One heavy job at a time by default, a 40 MB upload limit, and bounded provider timeouts. The router itself does not persist uploads; PDFBEAR's provider stores completed result files for up to 30 days.
-- Optional no-card free API fallbacks: PDFConversionAPI (250 conversions/month, 10 MB per file; stops at the free limit) and PDFBEAR (100 jobs/month, 50 MB per file, 30 pages; free PDF outputs carry a badge, while DOCX outputs do not). API keys are optional and must be added by the account owner. The router never enables a paid plan or sends payment details. PDFConversionAPI deletes inputs after each conversion unless storage is explicitly requested; this router does not request storage. PDFBEAR results may remain available for up to 30 days, so use it only for files you are comfortable sending to that provider.
+- Optional no-card free API fallbacks: PDFConversionAPI (250 conversions/month, 10 MB per file; stops at the free limit) and PDFBEAR (100 jobs/month, provider limit 50 MB / 30 pages; this router currently caps uploads at 30 MB. Free PDF outputs carry a badge, while DOCX outputs do not). API keys are optional and must be added by the account owner. The router never enables a paid plan or sends payment details. PDFConversionAPI deletes inputs after each conversion unless storage is explicitly requested; this router does not request storage. PDFBEAR results may remain available for up to 30 days, so use it only for files you are comfortable sending to that provider.
 
 ## API
 
@@ -42,7 +42,7 @@ Send `X-PDF-Router-Token` on every processing request. Health and capabilities a
 
 ## Free-hosting constraints
 
-The Render Blueprint is configured for the free web-service plan and manual deployment only (`autoDeploy: false`). Render free services sleep after inactivity, have no persistent disk, and are for testing rather than production. A free container is not sufficient to host every heavy PDF engine reliably. The router therefore starts without embedded OCR/Office engines and uses optional providers only when their URLs or free-tier API keys are configured. Do not add paid providers or payment details.
+The Render Blueprint is configured for the free web-service plan and manual deployment only (`autoDeploy: false`). Render Free provides 0.1 CPU and 512 MB RAM, sleeps after 15 minutes without inbound traffic, and can take about a minute to wake. It has no persistent disk and is for testing rather than always-on production. A free container is not sufficient to host every heavy PDF engine reliably. The router therefore starts without embedded OCR/Office engines and uses optional providers only when their URLs or free-tier API keys are configured. Do not add paid providers or payment details.
 
 ## Safety and rollout
 
