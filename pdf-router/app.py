@@ -17,7 +17,7 @@ from docx.shared import Pt
 import fitz
 import httpx
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import Response
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 from reportlab.lib.pagesizes import A4
@@ -75,10 +75,6 @@ def _verify_pdf(data: bytes) -> None:
             raise ValueError("empty PDF")
     except Exception as exc:
         raise HTTPException(422, "الملف ليس PDF صالحاً أو أنه تالف.") from exc
-
-
-def _local_merge(data: bytes) -> bytes:
-    raise NotImplementedError
 
 
 def _merge(files: list[bytes]) -> bytes:
@@ -213,7 +209,7 @@ def _extract_text(data: bytes) -> bytes:
 
 
 async def _post_provider(url: str, path: str, filename: str, data: bytes,
-                         fields: dict[str, str], api_key: str = "") -> bytes:
+                         fields: dict[str, str] | list[tuple[str, str]], api_key: str = "") -> bytes:
     headers = {"X-API-KEY": api_key} if api_key else {}
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=True) as client:
         response = await client.post(
