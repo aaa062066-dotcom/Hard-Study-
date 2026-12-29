@@ -8,8 +8,8 @@ This service is isolated from the Telegram Worker. It is not wired into the bot 
 - Optional self-hosted Stirling PDF providers: PDF-to-Word, OCR, Word-to-PDF fallback, and stronger compression.
 - Optional Gotenberg providers: Word/Office-to-PDF.
 - Multiple provider URLs are comma-separated. The router tracks recent latency in memory, tries the fastest known provider first, and falls back to the next provider after an error.
-- One heavy job at a time by default, a 40 MB upload limit, bounded provider timeouts, and no persistent document storage.
-- Optional no-card free API fallbacks: PDFConversionAPI (250 conversions/month, 10 MB per file; stops at the free limit) and PDFBEAR (100 jobs/month, 50 MB per file, 30 pages; free PDF outputs carry a badge, while DOCX outputs do not). API keys are optional and must be added by the account owner. The router never enables a paid plan or sends payment details.
+- One heavy job at a time by default, a 40 MB upload limit, and bounded provider timeouts. The router itself does not persist uploads; PDFBEAR's provider stores completed result files for up to 30 days.
+- Optional no-card free API fallbacks: PDFConversionAPI (250 conversions/month, 10 MB per file; stops at the free limit) and PDFBEAR (100 jobs/month, 50 MB per file, 30 pages; free PDF outputs carry a badge, while DOCX outputs do not). API keys are optional and must be added by the account owner. The router never enables a paid plan or sends payment details. PDFConversionAPI deletes inputs after each conversion unless storage is explicitly requested; this router does not request storage. PDFBEAR results may remain available for up to 30 days, so use it only for files you are comfortable sending to that provider.
 
 ## API
 
@@ -19,7 +19,8 @@ This service is isolated from the Telegram Worker. It is not wired into the bot 
 - `POST /v1/split` with `file`, `start_page`, `end_page`
 - `POST /v1/compress` with `file`
 - `POST /v1/images-to-pdf` with repeated `files`
-- `POST /v1/text-to-pdf` with `text`, optional `font_size`\n- `POST /v1/text-to-word` with `text`, optional `font_name` and `font_size` (recognises Markdown-style headings)
+- `POST /v1/text-to-pdf` with `text`, optional `font_size`
+- `POST /v1/text-to-word` with `text`, optional `font_name` and `font_size` (recognises Markdown-style headings)
 - `POST /v1/extract-text` with `file`
 - `POST /v1/word-to-pdf`, `/v1/pdf-to-word`, and `/v1/ocr` with `file`
 
@@ -30,7 +31,9 @@ Send `X-PDF-Router-Token` on every processing request. Health and capabilities a
 - `PDF_ROUTER_TOKEN`: required shared secret.
 - `STIRLING_URLS`: comma-separated URLs for self-hosted Stirling PDF servers.
 - `STIRLING_API_KEY`: optional API key for the self-hosted Stirling server.
-- `GOTENBERG_URLS`: comma-separated Gotenberg server URLs.\n- `PDFCONVERSIONAPI_KEY`: optional free API key, no card required.\n- `PDFBEAR_API_KEY`: optional free API key, no card required.
+- `GOTENBERG_URLS`: comma-separated Gotenberg server URLs.
+- `PDFCONVERSIONAPI_KEY`: optional free API key, no card required.
+- `PDFBEAR_API_KEY`: optional free API key, no card required.
 - `PDF_MAX_UPLOAD_MB`: default 40.
 - `PDF_MAX_CONCURRENT_JOBS`: default 1.
 - `PDF_PROVIDER_TIMEOUT`: default 45 seconds.
@@ -38,7 +41,7 @@ Send `X-PDF-Router-Token` on every processing request. Health and capabilities a
 
 ## Free-hosting constraints
 
-The Render Blueprint is configured for the free web-service plan and manual deployment only (`autoDeploy: false`). Render free services sleep after inactivity, have no persistent disk, and are for testing rather than production. A free container is not sufficient to host every heavy PDF engine reliably. The router therefore starts without embedded OCR/Office engines and uses optional self-hosted providers only when their URLs are configured. Do not add paid providers or payment details.
+The Render Blueprint is configured for the free web-service plan and manual deployment only (`autoDeploy: false`). Render free services sleep after inactivity, have no persistent disk, and are for testing rather than production. A free container is not sufficient to host every heavy PDF engine reliably. The router therefore starts without embedded OCR/Office engines and uses optional providers only when their URLs or free-tier API keys are configured. Do not add paid providers or payment details.
 
 ## Safety and rollout
 
