@@ -181,6 +181,7 @@ function homeKeyboard(env, workerOrigin) {
 function pdfKeyboard() {
   return { inline_keyboard: [
     [{ text: "🗜️ ضغط PDF", callback_data: "pdf:op:compress" }, { text: "📃 استخراج النص", callback_data: "pdf:op:extract_text" }],
+    [{ text: "📎 دمج ملفات PDF", callback_data: "pdf:op:merge" }, { text: "✂️ تقسيم PDF", callback_data: "pdf:op:split" }],
     [{ text: "🖼️ صور إلى PDF", callback_data: "pdf:op:images_to_pdf" }],
     [{ text: "✍️ نص إلى PDF", callback_data: "pdf:op:text_to_pdf" }, { text: "📝 نص إلى Word", callback_data: "pdf:op:text_to_word" }],
     [{ text: "📕 PDF إلى Word", callback_data: "pdf:op:pdf_to_word" }, { text: "📘 Word إلى PDF", callback_data: "pdf:op:word_to_pdf" }],
@@ -190,6 +191,8 @@ function pdfKeyboard() {
 }
 const PDF_PROMPTS = {
   compress: "🗜️ أرسل ملف PDF الذي تريد ضغطه. الحد الأقصى 10 MB.",
+  merge: "📎 أرسل ملفي PDF أو أكثر واحداً تلو الآخر، ثم اضغط دمج الملفات.",
+  split: "✂️ أرسل نطاق الصفحات أولاً، مثل 1-5 أو 3-3.",
   extract_text: "📃 أرسل ملف PDF لاستخراج النص منه. الحد الأقصى 10 MB.",
   images_to_pdf: "🖼️ أرسل صورة بصيغة JPG أو PNG لتحويلها إلى PDF. الحد الأقصى 10 MB.",
   text_to_pdf: "✍️ أرسل النص مباشرةً، أو أرسل ملف TXT لتحويله إلى PDF.",
@@ -204,7 +207,9 @@ async function callPdfRouter(env, operation, fields, upload) {
   if (!base || !env.PDF_ROUTER_TOKEN) throw new Error("خدمة PDF غير مربوطة بالكامل. تحقق من إعدادات Preview.");
   const form = new FormData();
   for (const [key, value] of Object.entries(fields || {})) form.append(key, String(value));
-  if (upload) form.append(upload.field || "file", new Blob([upload.bytes], { type: upload.type || "application/octet-stream" }), upload.name || "file.bin");
+  if (Array.isArray(upload)) {
+    for (const item of upload) form.append(item.field || "files", new Blob([item.bytes], { type: item.type || "application/pdf" }), item.name || "file.pdf");
+  } else if (upload) form.append(upload.field || "file", new Blob([upload.bytes], { type: upload.type || "application/octet-stream" }), upload.name || "file.bin");
   const response = await fetch(base + "/v1/" + operation, {
     method: "POST",
     headers: { "X-PDF-Router-Token": env.PDF_ROUTER_TOKEN },
@@ -242,6 +247,25 @@ async function telegramFileBytes(env, fileId) {
 async function processPdfMessage(env, message, operation) {
   const chatId = message.chat.id, userId = message.from.id;
   try {
+    if (operation === "merge") {
+      const file = message.document;
+      if (!file?.file_id || !String(file.file_name || "").toLowerCase().endsWith(".pdf")) throw new Error("أرسل ملف PDF كمستند.");
+      if (Number(file.file_size || 0) > 10 * 1024 * 1024) throw new Error("الحد الأقصى لكل ملف 10 MB.");
+      const row = await env.DB.prepare("SELECT files_json FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).first();
+      const files = JSON.parse(row?.files_json || "[]");
+      const total = files.reduce((sum, item) => sum + Number(item.file_size || 0), 0) + Number(file.file_size || 0);
+      if (total > 15 * 1024 * 1024) throw new Error("مجموع ملفات الدمج يجب ألا يتجاوز 15 MB.");
+      files.push({ file_id: file.file_id, file_name: file.file_name, file_size: Number(file.file_size || 0) });
+      await env.DB.prepare("INSERT INTO hs_pdf_merge_sessions(telegram_user_id,files_json,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET files_json=excluded.files_json,updated_at=CURRENT_TIMESTAMP").bind(String(userId), JSON.stringify(files)).run();
+      await showPanel(env, chatId, userId, "✅ تمت إضافة الملف رقم " + files.length + ". أرسل ملفاً آخر أو اضغط دمج الملفات.", { inline_keyboard: [[{ text: "📎 دمج الملفات", callback_data: "pdf:merge:finish" }, { text: "❌ إلغاء", callback_data: "pdf:cancel" }]] });
+      return;
+    }
+    let splitRange = null;
+    if (operation.startsWith("split:")) {
+      const parts = operation.split(":");
+      splitRange = { start_page: Number(parts[1]), end_page: Number(parts[2]) };
+      operation = "split";
+    }
     if (operation === "text_to_pdf" || operation === "text_to_word") {
       let textValue = message.text || "";
       if (!textValue && message.document) {
@@ -278,7 +302,7 @@ async function processPdfMessage(env, message, operation) {
     await showPanel(env, chatId, userId, "⏳ وصل الملف. بدأت المعالجة...");
     const upload = { field: operation === "images_to_pdf" ? "files" : "file", bytes, name: filename,
       type: isPhoto ? "image/jpeg" : (file.mime_type || "application/octet-stream") };
-    const { response, bytes: result } = await callPdfRouter(env, operation, {}, upload);
+    const { response, bytes: result } = await callPdfRouter(env, operation, splitRange || {}, upload);
     if (operation === "extract_text") {
       const extracted = new TextDecoder("utf-8").decode(result).trim();
       if (!extracted) throw new Error("لم يُعثر على نص داخل الملف.");
@@ -424,6 +448,9 @@ async function ensureTables(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS hs_user_panels (
       telegram_user_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, message_id INTEGER NOT NULL,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_pdf_merge_sessions (
+      telegram_user_id TEXT PRIMARY KEY, files_json TEXT NOT NULL DEFAULT "[]", updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`)
   ]);
 }
@@ -658,6 +685,16 @@ async function handleMessage(env,message,requestUrl,ctx) {
   await rememberUser(env.DB,message.from);
   const parsed=commandOf(text);
   const currentState=await getState(env.DB,userId);
+  if (!parsed && currentState === "pdf:split_range") {
+    const range = normalizeDigits(text).trim().match(/^(\\d+)\\s*[-–]\\s*(\\d+)$/);
+    if (!range || Number(range[1]) < 1 || Number(range[2]) < Number(range[1])) {
+      await showPanel(env, chatId, userId, "أرسل نطاقاً صحيحاً مثل 1-5 أو 3-3.");
+    } else {
+      await setState(env.DB, userId, "pdf:split:" + Number(range[1]) + ":" + Number(range[2]));
+      await showPanel(env, chatId, userId, "أرسل الآن ملف PDF لتقسيم الصفحات " + range[1] + " إلى " + range[2] + ".", { inline_keyboard: [[{ text: "❌ إلغاء", callback_data: "pdf:cancel" }]] });
+    }
+    return;
+  }
   if (!parsed && currentState.startsWith("pdf:")) {
     const operation = currentState.slice(4);
     if (operation === "text_to_pdf" || operation === "text_to_word" || message.document || message.photo) {
@@ -695,7 +732,7 @@ async function handleMessage(env,message,requestUrl,ctx) {
       } else await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال:\nفاينل ديناميك الطيران / 2027-01-07 / 5\n\nالتاريخ اختياري، والأهمية من 1 إلى 5. إذا لم تحدد الأهمية فستكون ⚪ بلا أهمية.");
       break;
     case "cancel":
-      await setState(env.DB,userId,""); await showPanel(env,chatId,userId,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); break;
+      await setState(env.DB,userId,""); await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run(); await showPanel(env,chatId,userId,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); break;
     case "tasks": await taskScreen(env,chatId,userId,{category:"open"}); break;
     case "completed": await taskScreen(env,chatId,userId,{category:"done"}); break;
     case "search":
@@ -726,13 +763,41 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   await answerCallback(env,callback.id);
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
   if(data==="pdf:menu") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات PDF\n\nاختر العملية المطلوبة. الحد الأقصى للملف 10 MB. بعض التحويلات تحتاج محركاً خارجياً مجانياً غير مضبوط حالياً.",pdfKeyboard()); return; }
-  if(data==="pdf:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء عملية PDF.",pdfKeyboard()); return; }
+  if(data==="pdf:cancel") { await setState(env.DB,userId,""); await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run(); await editMessage(env,chatId,mid,"تم إلغاء عملية PDF.",pdfKeyboard()); return; }
+  if(data==="pdf:merge:finish") {
+    const row = await env.DB.prepare("SELECT files_json FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).first();
+    const files = JSON.parse(row?.files_json || "[]");
+    if (files.length < 2) { await editMessage(env,chatId,mid,"أضف ملفي PDF على الأقل قبل الدمج.",{inline_keyboard:[[ {text:"❌ إلغاء",callback_data:"pdf:cancel"} ]]}); return; }
+    try {
+      await editMessage(env,chatId,mid,"⏳ جارٍ تنزيل الملفات ودمجها...");
+      const uploads = [];
+      for (const file of files) uploads.push({ field:"files", bytes:await telegramFileBytes(env,file.file_id), name:file.file_name, type:"application/pdf" });
+      const { response, bytes } = await callPdfRouter(env,"merge",{},uploads);
+      const disposition = response.headers.get("content-disposition") || "";
+      const match = disposition.match(/filename="?([^";]+)"?/i);
+      await sendTelegramDocument(env,chatId,bytes,match?.[1] || "merged.pdf","application/pdf");
+      await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run();
+      await setState(env.DB,userId,"");
+      await editMessage(env,chatId,mid,"✅ تم دمج " + files.length + " ملفات PDF بنجاح.",pdfKeyboard());
+    } catch(error) {
+      await editMessage(env,chatId,mid,"⚠️ " + (error?.message || "تعذر دمج الملفات."),pdfKeyboard());
+    }
+    return;
+  }
   if(data.startsWith("pdf:op:")) {
     const operation=data.slice("pdf:op:".length);
     if (!Object.prototype.hasOwnProperty.call(PDF_PROMPTS, operation)) {
       await editMessage(env,chatId,mid,"هذه العملية غير متاحة.",pdfKeyboard()); return;
     }
-    await setState(env.DB,userId,"pdf:"+operation);
+    if (operation === "merge") {
+      await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run();
+      await env.DB.prepare("INSERT INTO hs_pdf_merge_sessions(telegram_user_id,files_json) VALUES(?,?)").bind(String(userId), "[]").run();
+    }
+    if (operation === "split") {
+      await setState(env.DB,userId,"pdf:split_range");
+    } else {
+      await setState(env.DB,userId,"pdf:"+operation);
+    }
     await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
       [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة PDF",callback_data:"pdf:menu"}]
     ]});
