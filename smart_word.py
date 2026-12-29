@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
-BULLET_RE = re.compile(r"^\s*([\-*•▪●])\s+")
+BULLET_RE = re.compile(r"^\s*([\-*•▪●])\s*")
 NUMBER_RE = re.compile(r"^\s*(?:\d+|[٠-٩]+)[.)]\s+")
 EXPLICIT_H1 = re.compile(r"^\s*(?:#\s|عنوان رئيسي\s*[:：])", re.I)
 EXPLICIT_H2 = re.compile(r"^\s*(?:##\s|عنوان فرعي\s*[:：])", re.I)
@@ -135,11 +135,12 @@ def extract_pdf_lines(path, pdf_tools=None):
 
 
 def _template_settings(template):
-    return {
+    templates = {
         "lab": {"name": "تقرير مختبر", "font": "Times New Roman", "body": 12, "title": 18, "h1": 15, "h2": 13},
         "research": {"name": "بحث جامعي", "font": "Times New Roman", "body": 12, "title": 18, "h1": 16, "h2": 13},
         "general": {"name": "مستند عام", "font": "Arial", "body": 12, "title": 18, "h1": 16, "h2": 13},
-    }.get(template, _template_settings("general"))
+    }
+    return templates.get(template, templates["general"])
 
 
 def _category_label(kind):
