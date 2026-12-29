@@ -369,7 +369,7 @@ async function taskScreen(env,chatId,userId,options={},messageId=null) {
     const isOverdue=!task.is_done&&!!dueDate&&dueDate<isoDate(...Object.values(baghdadToday()));
     let dueLabel="بلا موعد محدد";
     if(dueDate) {
-      const dateObj=new Date(dueDate+"T00:00:00+03:00");
+      const dateObj=new Date(dueDate+"T00:00:00Z");
       const weekday=weekdays[dateObj.getUTCDay()];
       dueLabel=weekday+"\n"+dueDate+(due.length>=16?"\n"+due.slice(11,16):"");
       if(isOverdue) dueLabel="🔴 متأخرة\n"+dueLabel;
