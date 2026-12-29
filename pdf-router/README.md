@@ -9,7 +9,7 @@ This service is isolated from the Telegram Worker. It is not wired into the bot 
 - Optional Gotenberg providers: Word/Office-to-PDF.
 - Multiple provider URLs are comma-separated. The router tracks recent latency in memory, tries the fastest known provider first, and falls back to the next provider after an error.
 - One heavy job at a time by default, a 40 MB upload limit, and bounded provider timeouts. The router itself does not persist uploads; PDFBEAR's provider stores completed result files for up to 30 days.
-- Optional no-card free API fallbacks: PDFConversionAPI (250 conversions/month, 10 MB per file; stops at the free limit) and PDFBEAR (100 jobs/month, provider limit 50 MB / 30 pages; this router currently caps uploads at 30 MB. Free PDF outputs carry a badge, while DOCX outputs do not). API keys are optional and must be added by the account owner. The router never enables a paid plan or sends payment details. PDFConversionAPI deletes inputs after each conversion unless storage is explicitly requested; this router does not request storage. PDFBEAR results may remain available for up to 30 days, so use it only for files you are comfortable sending to that provider.
+- Optional no-card free API fallbacks: PDFConversionAPI (250 conversions/month, 10 MB per request; supports DOCX/PDF conversion and compression, then stops at the free limit) and PDFBEAR (100 jobs/month, provider limit 50 MB / 30 pages; this router currently caps uploads at 30 MB. Free PDF outputs carry a badge, while DOCX outputs do not). API keys are optional and must be added by the account owner. The router never enables a paid plan or sends payment details. PDFConversionAPI deletes inputs after each conversion unless storage is explicitly requested; this router does not request storage. PDFBEAR results may remain available for up to 30 days, so use it only for files you are comfortable sending to that provider.
 
 ## API
 
@@ -37,7 +37,7 @@ Send `X-PDF-Router-Token` on every processing request. Health and capabilities a
 - `PDF_MAX_UPLOAD_MB`: default 30 per file.
 - `PDF_MAX_BATCH_MB`: default 40 across multi-file requests.
 - `PDF_MAX_CONCURRENT_JOBS`: default 1.
-- `PDF_PROVIDER_TIMEOUT`: default 45 seconds.
+- `PDF_PROVIDER_TIMEOUT`: default 45 seconds.\n- `PDF_COMPRESSION_PRESET`: default `ebook` for balanced size reduction.
 - `PDF_OCR_LANGUAGES`: default `ara,eng`.
 
 ## Free-hosting constraints
