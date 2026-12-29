@@ -1,0 +1,49 @@
+# Hard Study PDF Smart Router (Experimental)
+
+This service is isolated from the Telegram Worker. It is not wired into the bot and does not change the production webhook, D1 database, or existing bot secrets.
+
+## Current design
+
+- Local lightweight operations: merge, split, compress, image-to-PDF, text-to-PDF, and text extraction.
+- Optional self-hosted Stirling PDF providers: PDF-to-Word, OCR, Word-to-PDF fallback, and stronger compression.
+- Optional Gotenberg providers: Word/Office-to-PDF.
+- Multiple provider URLs are comma-separated. The router tracks recent latency in memory, tries the fastest known provider first, and falls back to the next provider after an error.
+- One heavy job at a time by default, a 40 MB upload limit, bounded provider timeouts, and no persistent document storage.
+- No paid API or Stirling Cloud dependency is configured. Only self-hosted provider URLs are accepted.
+
+## API
+
+- `GET /health`
+- `GET /v1/capabilities`
+- `POST /v1/merge` with repeated `files`
+- `POST /v1/split` with `file`, `start_page`, `end_page`
+- `POST /v1/compress` with `file`
+- `POST /v1/images-to-pdf` with repeated `files`
+- `POST /v1/text-to-pdf` with `text`, optional `font_size`
+- `POST /v1/extract-text` with `file`
+- `POST /v1/word-to-pdf`, `/v1/pdf-to-word`, and `/v1/ocr` with `file`
+
+Send `X-PDF-Router-Token` on every processing request. Health and capabilities are read-only.
+
+## Environment
+
+- `PDF_ROUTER_TOKEN`: required shared secret.
+- `STIRLING_URLS`: comma-separated URLs for self-hosted Stirling PDF servers.
+- `STIRLING_API_KEY`: optional API key for the self-hosted Stirling server.
+- `GOTENBERG_URLS`: comma-separated Gotenberg server URLs.
+- `PDF_MAX_UPLOAD_MB`: default 40.
+- `PDF_MAX_CONCURRENT_JOBS`: default 1.
+- `PDF_PROVIDER_TIMEOUT`: default 45 seconds.
+- `PDF_OCR_LANGUAGES`: default `ara,eng`.
+
+## Free-hosting constraints
+
+The Render Blueprint is configured for the free web-service plan and manual deployment only (`autoDeploy: false`). Render free services sleep after inactivity, have no persistent disk, and are for testing rather than production. A free container is not sufficient to host every heavy PDF engine reliably. The router therefore starts without embedded OCR/Office engines and uses optional self-hosted providers only when their URLs are configured. Do not add paid providers or payment details.
+
+## Safety and rollout
+
+1. Deploy and test this service independently.
+2. Do not connect it to either Telegram bot until the PDF tests pass.
+3. Add a separate PDF service URL and token to the experimental bot only.
+4. Verify every requested operation, failure fallback, file integrity, latency, and memory use.
+5. Only after the user's explicit approval, prepare a separate production merge. Never alter production webhook settings as part of this work.
