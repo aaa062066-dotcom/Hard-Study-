@@ -835,7 +835,7 @@ export default {
   },
   async fetch(request,env,ctx) {
     const url=new URL(request.url);
-    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"hard-study-release-no-pdf-v1"});
+    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"hard-study-pdf-preview-v1"});
     if(request.method==="GET"&&url.pathname==="/health/telegram") {
       try {
         const [hook,commands,menu] = await Promise.all([
