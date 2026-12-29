@@ -1,10 +1,33 @@
 const API_BASE = "https://api.ilovepdf.com";
 
-async function parseResponse(response) {
+function errorText(value) {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") return String(value.message || value.description || value.code || JSON.stringify(value));
+  return "";
+}
+
+async function parseResponse(response, stage = "API", secret = "") {
   let data;
   try { data = await response.json(); }
-  catch { throw new Error("استجابة iLovePDF غير مفهومة (HTTP " + response.status + ")."); }
-  if (!response.ok || data.ok === false) throw new Error(String(data.description || data.message || data.error || data.status_message || "فشل اتصال الخدمة (HTTP " + response.status + ").").slice(0,400));
+  catch {
+    throw new Error("[" + stage + "] HTTP " + response.status + ": أعادت الخدمة استجابة غير JSON.");
+  }
+  if (!response.ok || data.ok === false) {
+    const nestedError = data.error;
+    const code = data.error_code || data.code || data.type ||
+      (nestedError && typeof nestedError === "object" ? nestedError.code : "");
+    const description = data.description || data.message || errorText(nestedError) || data.status_message || "رفضت الخدمة الطلب.";
+    const requestId = response.headers.get("x-request-id") || response.headers.get("x-correlation-id") || "";
+    let detail = String(description).slice(0, 260);
+    if (secret) detail = detail.split(secret).join("[REDACTED]");
+    const authHint = response.status === 401 || response.status === 403
+      ? " | تحقق من Project Secret Key وصلاحيته والمشروع المرتبط به."
+      : "";
+    throw new Error("[" + stage + "] HTTP " + response.status +
+      (code ? " | code: " + String(code).slice(0, 80) : "") +
+      (requestId ? " | request_id: " + String(requestId).slice(0, 100) : "") +
+      " | " + detail + authHint);
+  }
   return data;
 }
 
@@ -14,7 +37,7 @@ export async function runILovePdf(env, tool, inputFiles, options = {}) {
   if (!Array.isArray(inputFiles) || !inputFiles.length) throw new Error("لم يتم استلام أي ملف.");
   const headers = { "X-Api-Key": secret };
   const start = await fetch(API_BASE + "/v1/start/" + encodeURIComponent(tool), { headers });
-  const taskInfo = await parseResponse(start);
+  const taskInfo = await parseResponse(start, "START", secret);
   if (!taskInfo.server || !taskInfo.task) throw new Error("لم تُرجع iLovePDF بيانات المهمة المطلوبة.");
 
   const uploadedFiles = [];
@@ -23,7 +46,7 @@ export async function runILovePdf(env, tool, inputFiles, options = {}) {
     form.append("task", taskInfo.task);
     form.append("file", new Blob([file.bytes], { type: file.type || "application/octet-stream" }), file.name || "document");
     const response = await fetch("https://" + taskInfo.server + "/v1/upload", { method: "POST", headers, body: form });
-    const uploaded = await parseResponse(response);
+    const uploaded = await parseResponse(response, "UPLOAD", secret);
     if (!uploaded.server_filename) throw new Error("لم يؤكد iLovePDF استلام أحد الملفات.");
     uploadedFiles.push({
       server_filename: uploaded.server_filename,
@@ -37,13 +60,13 @@ export async function runILovePdf(env, tool, inputFiles, options = {}) {
     headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({ task: taskInfo.task, tool, files: uploadedFiles, ...options })
   });
-  const processed = await parseResponse(process);
+  const processed = await parseResponse(process, "PROCESS", secret);
   if (processed.status && !["TaskSuccess", "TaskSuccessWithWarnings"].includes(processed.status)) {
-    throw new Error(processed.status_message || "لم تكتمل معالجة الملف لدى iLovePDF.");
+    throw new Error("[PROCESS] " + String(processed.status_message || "لم تكتمل معالجة الملف لدى iLovePDF.").slice(0, 300));
   }
 
   const download = await fetch("https://" + taskInfo.server + "/v1/download/" + encodeURIComponent(taskInfo.task), { headers });
-  if (!download.ok) throw new Error("تعذر تنزيل الملف الناتج من iLovePDF (HTTP " + download.status + ").");
+  if (!download.ok) await parseResponse(download, "DOWNLOAD", secret);
   const bytes = new Uint8Array(await download.arrayBuffer());
   if (!bytes.length) throw new Error("أعاد iLovePDF ملفاً فارغاً.");
   if (bytes.length > 30 * 1024 * 1024) throw new Error("حجم الناتج أكبر من الحد الآمن للإرسال عبر البوت (30 MB).");
