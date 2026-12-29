@@ -1,279 +1,782 @@
 const TELEGRAM_API = "https://api.telegram.org";
+const CALCULATOR_URL = "https://hard-study-bot.aaa062066.workers.dev/calculator/";
+const PLATFORM_URL = "https://aaa062066-dotcom-production.up.railway.app";
+const BAGHDAD_OFFSET_MINUTES = 180;
+let commandMenuCleaned = false;
+const replyKeyboardRemoved = new Set();
 
 function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8" },
-  });
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 }
-
 function safeEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
-  const left = new TextEncoder().encode(a);
-  const right = new TextEncoder().encode(b);
-  if (left.length !== right.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < left.length; i++) mismatch |= left[i] ^ right[i];
-  return mismatch === 0;
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  if (x.length !== y.length) return false;
+  let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
+  return d === 0;
 }
-
 async function telegram(env, method, payload) {
   if (!env.TELEGRAM_BOT_TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is not configured");
-  const response = await fetch(`${TELEGRAM_API}/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(payload),
+  const r = await fetch(`${TELEGRAM_API}/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload)
   });
-  const result = await response.json();
-  if (!response.ok || !result.ok) {
-    throw new Error(`Telegram API request failed: ${method} (${response.status})`);
+  let data;
+  try { data = await r.json(); }
+  catch { throw new Error(`Telegram API returned a non-JSON response (HTTP ${r.status})`); }
+  if (!r.ok || !data.ok) {
+    const error = new Error(`Telegram API request failed: ${method} (${r.status})`);
+    error.telegram = {
+      http_status: r.status,
+      error_code: Number.isInteger(data.error_code) ? data.error_code : null,
+      description: typeof data.description === "string" ? data.description.slice(0, 300) : "No description returned"
+    };
+    throw error;
   }
-  return result.result;
+  return data.result;
 }
-
-async function sendMessage(env, chatId, text, replyMarkup) {
+async function sendMessage(env, chatId, text, replyMarkup, parseMode = null) {
   const payload = { chat_id: chatId, text, disable_web_page_preview: true };
   if (replyMarkup) payload.reply_markup = replyMarkup;
+  if (parseMode) payload.parse_mode = parseMode;
   return telegram(env, "sendMessage", payload);
 }
-
-async function answerCallback(env, callbackId, text = "") {
-  return telegram(env, "answerCallbackQuery", {
-    callback_query_id: callbackId,
-    ...(text ? { text } : {}),
-  });
+async function editMessage(env, chatId, messageId, text, replyMarkup, parseMode = null) {
+  const payload = { chat_id: chatId, message_id: messageId, text, disable_web_page_preview: true };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
+  if (parseMode) payload.parse_mode = parseMode;
+  try { return await telegram(env, "editMessageText", payload); }
+  catch (error) {
+    if (/message is not modified/i.test(error.message || "")) return null;
+    return sendMessage(env, chatId, text, replyMarkup, parseMode);
+  }
+}
+async function sendRichMessage(env, chatId, richMessage, replyMarkup) {
+  const payload = { chat_id: chatId, rich_message: richMessage };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
+  return telegram(env, "sendRichMessage", payload);
+}
+async function editRichMessage(env, chatId, messageId, richMessage, replyMarkup) {
+  const payload = { chat_id: chatId, message_id: messageId, rich_message: richMessage };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
+  try {
+    return await telegram(env, "editMessageText", payload);
+  } catch (error) {
+    const message = String(error?.telegram?.description || error?.message || "").toLowerCase();
+    if (message.includes("message is not modified")) return null;
+    if (message.includes("message to edit not found") || message.includes("message can't be edited") || message.includes("message_id_invalid")) {
+      return sendRichMessage(env, chatId, richMessage, replyMarkup);
+    }
+    throw error;
+  }
+}
+async function showRichPanel(env, chatId, userId, richMessage, replyMarkup) {
+  const row = await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
+    .bind(String(userId)).first();
+  if (row?.message_id) {
+    const result = await editRichMessage(env, chatId, Number(row.message_id), richMessage, replyMarkup);
+    if (result?.message_id) {
+      await env.DB.prepare("UPDATE hs_user_panels SET chat_id=?,message_id=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?")
+        .bind(String(chatId), result.message_id, String(userId)).run();
+    }
+    return result;
+  }
+  const result = await sendRichMessage(env, chatId, richMessage, replyMarkup);
+  if (result?.message_id) {
+    await env.DB.prepare("INSERT INTO hs_user_panels(telegram_user_id,chat_id,message_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,message_id=excluded.message_id,updated_at=CURRENT_TIMESTAMP")
+      .bind(String(userId), String(chatId), result.message_id).run();
+  }
+  return result;
+}
+async function movePanelToBottom(env, chatId, userId) {
+  const row = await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
+    .bind(String(userId)).first();
+  if (!row?.message_id) return true;
+  try {
+    await telegram(env, "deleteMessage", { chat_id: chatId, message_id: Number(row.message_id) });
+    await env.DB.prepare("DELETE FROM hs_user_panels WHERE telegram_user_id=?").bind(String(userId)).run();
+    return true;
+  } catch (error) {
+    const description = String(error?.telegram?.description || error?.message || "").toLowerCase();
+    if (description.includes("message to delete not found")) {
+      await env.DB.prepare("DELETE FROM hs_user_panels WHERE telegram_user_id=?").bind(String(userId)).run();
+      return true;
+    }
+    console.error("Panel relocation failed; keeping its database reference:", JSON.stringify({
+      message: error?.message || "Unknown error",
+      description: error?.telegram?.description || null
+    }));
+    return false;
+  }
+}
+async function clearBotCommandMenu(env, chatId = null) {
+  const scopes = chatId == null
+    ? [{}, { scope: { type: "all_private_chats" } }]
+    : [{ scope: { type: "chat", chat_id: chatId } }];
+  let allSucceeded = true;
+  for (const base of scopes) {
+    for (const language_code of [null, "ar", "en"]) {
+      try {
+        await telegram(env, "deleteMyCommands", language_code ? { ...base, language_code } : base);
+      } catch (error) {
+        allSucceeded = false;
+        console.error("Could not clear bot commands:", JSON.stringify({
+          message: error?.message || "Unknown error",
+          description: error?.telegram?.description || null
+        }));
+      }
+    }
+  }
+  // Telegram always displays a menu control in bot chats. Do not reset it to
+  // MenuButtonDefault here, because the default behavior opens the command list.
+  return allSucceeded;
+}
+async function removeLegacyReplyKeyboard(env, chatId) {
+  const key = String(chatId);
+  if (replyKeyboardRemoved.has(key)) return;
+  try {
+    const notice = await telegram(env, "sendMessage", {
+      chat_id: chatId,
+      text: "\u2063",
+      disable_notification: true,
+      reply_markup: { remove_keyboard: true }
+    });
+    if (notice?.message_id) {
+      try {
+        await telegram(env, "deleteMessage", { chat_id: chatId, message_id: notice.message_id });
+      } catch (error) {
+        console.error("Could not delete temporary keyboard-removal message:", error?.message || "Unknown error");
+      }
+    }
+    replyKeyboardRemoved.add(key);
+  } catch (error) {
+    console.error("Could not remove legacy reply keyboard:", error?.message || "Unknown error");
+  }
+}
+async function showPanel(env,chatId,userId,text,replyMarkup,parseMode=null) {
+  const row=await env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?")
+    .bind(String(userId)).first();
+  if(row?.message_id) {
+    const result=await editMessage(env,chatId,Number(row.message_id),text,replyMarkup,parseMode);
+    if(result?.message_id) await env.DB.prepare("UPDATE hs_user_panels SET chat_id=?,message_id=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?")
+      .bind(String(chatId),result.message_id,String(userId)).run();
+    return result;
+  }
+  const result=await sendMessage(env,chatId,text,replyMarkup,parseMode);
+  if(result?.message_id) await env.DB.prepare(`INSERT INTO hs_user_panels(telegram_user_id,chat_id,message_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)
+    ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,message_id=excluded.message_id,updated_at=CURRENT_TIMESTAMP`)
+    .bind(String(userId),String(chatId),result.message_id).run();
+  return result;
+}
+async function answerCallback(env, id, text = "") {
+  return telegram(env, "answerCallbackQuery", { callback_query_id: id, ...(text ? { text } : {}) });
+}
+function homeKeyboard(env, workerOrigin) {
+  const calculatorUrl = `${workerOrigin}/calculator/`;
+  return { inline_keyboard: [
+    [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: calculatorUrl } }],
+    [{ text: "منصة UASE التعليمية ✈️", web_app: { url: PLATFORM_URL } }]
+  ] };
 }
 
-async function rememberUser(db, user) {
-  if (!user?.id) return;
-  await db.prepare(
-    `INSERT INTO hs_users (telegram_user_id, username, first_name, last_seen)
-     VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-     ON CONFLICT(telegram_user_id) DO UPDATE SET
-       username = excluded.username,
-       first_name = excluded.first_name,
-       last_seen = CURRENT_TIMESTAMP`,
-  ).bind(
-    String(user.id),
-    (user.username || "").slice(0, 100),
-    (user.first_name || "").slice(0, 160),
-  ).run();
+function homeText() {
+  return "هلا بيك في بوت مُساعد المهندس ✈️\n\nمساعدك الدراسي في مكان واحد. اختر الخدمة التي تريدها من الأزرار أدناه.";
 }
-
+function homeButton() { return [[{ text: "🏠 الرئيسية", callback_data: "nav:home" }]]; }
 function commandOf(text = "") {
-  const trimmed = text.trim();
-  const match = trimmed.match(/^\/([a-z0-9_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
-  return match ? { command: match[1].toLowerCase(), argument: (match[2] || "").trim() } : null;
+  const m = text.trim().match(/^\/([a-z0-9_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
+  return m ? { command: m[1].toLowerCase(), argument: (m[2] || "").trim() } : null;
 }
-
-async function listTasks(env, chatId, userId) {
-  const result = await env.DB.prepare(
-    "SELECT id, title, due_text FROM hs_tasks WHERE telegram_user_id = ? AND is_done = 0 ORDER BY id DESC LIMIT 15",
-  ).bind(String(userId)).all();
-
-  if (!result.results.length) {
-    await sendMessage(env, chatId, "📝 لا توجد مهام غير مكتملة حالياً.\n\nلإضافة مهمة أرسل:\n/add عنوان المهمة");
+export function normalizeDigits(value) {
+  return String(value || "").replace(/[٠-٩۰-۹]/g, d => "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹".indexOf(d) < 10
+    ? String("٠١٢٣٤٥٦٧٨٩".indexOf(d)) : String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+}
+const MONTHS = {
+  "يناير":1,"كانون الثاني":1,"فبراير":2,"شباط":2,"مارس":3,"آذار":3,"اذار":3,
+  "ابريل":4,"أبريل":4,"نيسان":4,"مايو":5,"أيار":5,"ايار":5,"يونيو":6,"حزيران":6,
+  "يوليو":7,"تموز":7,"أغسطس":8,"اغسطس":8,"آب":8,"اب":8,"سبتمبر":9,"أيلول":9,"ايلول":9,
+  "أكتوبر":10,"اكتوبر":10,"تشرين الأول":10,"تشرين الاول":10,"نوفمبر":11,"تشرين الثاني":11,
+  "ديسمبر":12,"كانون الأول":12,"كانون الاول":12,
+  "january":1,"february":2,"march":3,"april":4,"may":5,"june":6,"july":7,"august":8,
+  "september":9,"october":10,"november":11,"december":12
+};
+function baghdadToday() {
+  const d = new Date(Date.now() + BAGHDAD_OFFSET_MINUTES * 60000);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth()+1, d: d.getUTCDate() };
+}
+function isoDate(y,m,d) {
+  const dt = new Date(Date.UTC(y,m-1,d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth()+1 !== m || dt.getUTCDate() !== d) throw new Error("التاريخ غير صحيح.");
+  return `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+}
+function nextDate(day, month, year) {
+  const t = baghdadToday(); let y = year || t.y;
+  let result = isoDate(y, month, day);
+  if (!year && result < isoDate(t.y,t.m,t.d)) result = isoDate(t.y+1,month,day);
+  return result;
+}
+export function parseTaskDetails(raw) {
+  let value = normalizeDigits(raw).trim(), due = "", priority = null, span = null, dateMatch = null;
+  const names = Object.keys(MONTHS).sort((a,b)=>b.length-a.length);
+  const monthAlt = names.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|");
+  const named = new RegExp(`(?<!\\w)(?:(\\d{1,2})\\s*(?:من\\s+)?(${monthAlt})|(${monthAlt})\\s*(\\d{1,2})?)(?:\\s+(\\d{4}))?(?!\\w)`,"i").exec(value);
+  if (named) {
+    const day = Number(named[1] || named[4] || 1), monthName = named[2] || named[3];
+    const month = MONTHS[monthName.toLowerCase()] || MONTHS[monthName];
+    dateMatch = { date: nextDate(day,month,named[5] ? Number(named[5]) : null), index:named.index, length:named[0].length };
+  } else {
+    const iso = /(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/.exec(value);
+    const numeric = /(?<!\d)(\d{1,2})[-/](\d{1,2})(?:[-/](\d{4}))?(?!\d)/.exec(value);
+    const m = iso || numeric;
+    if (m) {
+      const date = iso ? isoDate(Number(m[1]),Number(m[2]),Number(m[3])) : nextDate(Number(m[1]),Number(m[2]),m[3] ? Number(m[3]) : null);
+      dateMatch = { date,index:m.index,length:m[0].length };
+    }
+  }
+  if (dateMatch) {
+    due = dateMatch.date;
+    value = value.slice(0,dateMatch.index) + " " + value.slice(dateMatch.index+dateMatch.length);
+    const tm = /(?:الساعة\s*)?([01]?\d|2[0-3]):([0-5]\d)/.exec(value);
+    if (tm) {
+      due += ` ${String(Number(tm[1])).padStart(2,"0")}:${tm[2]}`;
+      value = value.slice(0,tm.index) + " " + value.slice(tm.index+tm[0].length);
+    }
+  }
+  let pm = /(?:الأهمية|اهمية|priority)\s*[:=]?\s*([1-5])|⭐{1,5}/i.exec(value);
+  if (!pm && due) pm = /(?:[/|،,;]\s*|\s+)([1-5])\s*$/.exec(value);
+  if (pm) {
+    priority = pm[0].includes("⭐") ? pm[0].match(/⭐/g).length : Number(pm[1] || pm[0].match(/[1-5]/)?.[0]);
+    value = value.slice(0,pm.index) + " " + value.slice(pm.index+pm[0].length);
+  }
+  const title = value.replace(/[/|،,;]+/g," ").replace(/\s+/g," ").trim().replace(/^[-_:]+|[-_:]+$/g,"");
+  if (!title) throw new Error("اسم المهمة مطلوب.");
+  return { title:title.slice(0,160), due, priority:priority ?? 0 };
+}
+export function parseDurationMinutes(raw) {
+  const value = normalizeDigits(raw).toLowerCase();
+  const m = /(\d+)?\s*(دقيقة|دقائق|دقيقه|دقايق|minute|minutes|min|ساعتين|ساعتان|ساعة|ساعات|ساعه|hour|hours|hr|يومين|يوم|أيام|ايام|day|days|أسبوعين|اسبوعين|أسبوع|اسبوع|أسابيع|اسابيع|week|weeks|شهرين|شهر|أشهر|اشهر|month|months|سنتين|سنة|سنوات|year|years)/i.exec(value);
+  if (!m || Number(m[1] || 1) < 1) throw new Error("اكتب مدة صحيحة، مثل 15 دقيقة أو ساعتين أو 3 أيام.");
+  const factors = {
+    "دقيقة":1,"دقائق":1,"دقيقه":1,"دقايق":1,"minute":1,"minutes":1,"min":1,
+    "ساعة":60,"ساعات":60,"ساعه":60,"ساعتين":120,"ساعتان":120,"hour":60,"hours":60,"hr":60,
+    "يوم":1440,"أيام":1440,"ايام":1440,"يومين":2880,"day":1440,"days":1440,
+    "أسبوع":10080,"اسبوع":10080,"أسابيع":10080,"اسابيع":10080,"أسبوعين":20160,"اسبوعين":20160,"week":10080,"weeks":10080,
+    "شهر":43200,"أشهر":43200,"اشهر":43200,"شهرين":86400,"month":43200,"months":43200,
+    "سنة":525600,"سنوات":525600,"سنتين":1051200,"year":525600,"years":525600
+  };
+  return Number(m[1] || 1) * factors[m[2].toLowerCase()];
+}
+async function ensureTables(db) {
+  // All schema creation is additive. Existing Production rows and tables are never dropped or rebuilt.
+  // Keeping the base schema self-healing also lets isolated Cloudflare Preview databases start empty.
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_users (
+      telegram_user_id TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT '', first_name TEXT NOT NULL DEFAULT '',
+      first_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, telegram_user_id TEXT NOT NULL, title TEXT NOT NULL,
+      due_text TEXT NOT NULL DEFAULT '', priority INTEGER NOT NULL DEFAULT 3 CHECK(priority BETWEEN 0 AND 5),
+      is_done INTEGER NOT NULL DEFAULT 0 CHECK(is_done IN (0,1)), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY(telegram_user_id) REFERENCES hs_users(telegram_user_id)
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_processed_updates (
+      update_id INTEGER PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('processing','processed','failed')),
+      started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, processed_at TEXT
+    )`),
+    db.prepare("CREATE INDEX IF NOT EXISTS hs_tasks_user_status ON hs_tasks(telegram_user_id,is_done,id DESC)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS hs_processed_updates_status_started ON hs_processed_updates(status,started_at)"),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_user_states (
+      telegram_user_id TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_task_reminder_settings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL, telegram_user_id TEXT NOT NULL,
+      offset_minutes INTEGER NOT NULL, disable_notification INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_task_reminder_queue (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, setting_id INTEGER NOT NULL, task_id INTEGER NOT NULL,
+      telegram_user_id TEXT NOT NULL, remind_at TEXT NOT NULL, sent_at TEXT NOT NULL DEFAULT '',
+      last_attempt_at TEXT NOT NULL DEFAULT '', attempts INTEGER NOT NULL DEFAULT 0,
+      UNIQUE(setting_id,remind_at)
+    )`),
+    db.prepare("CREATE INDEX IF NOT EXISTS hs_task_reminder_queue_due ON hs_task_reminder_queue(sent_at,remind_at,last_attempt_at)"),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hs_user_panels (
+      telegram_user_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, message_id INTEGER NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`)
+  ]);
+}
+async function setState(db,userId,state) {
+  if (state) await db.prepare(`INSERT INTO hs_user_states(telegram_user_id,state,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
+    ON CONFLICT(telegram_user_id) DO UPDATE SET state=excluded.state,updated_at=CURRENT_TIMESTAMP`).bind(String(userId),state).run();
+  else await db.prepare("DELETE FROM hs_user_states WHERE telegram_user_id=?").bind(String(userId)).run();
+}
+async function getState(db,userId) {
+  const row=await db.prepare("SELECT state FROM hs_user_states WHERE telegram_user_id=?").bind(String(userId)).first();
+  return row?.state || "";
+}
+async function rememberUser(db,user) {
+  await db.prepare(`INSERT INTO hs_users(telegram_user_id,username,first_name,last_seen) VALUES(?,?,?,CURRENT_TIMESTAMP)
+    ON CONFLICT(telegram_user_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_seen=CURRENT_TIMESTAMP`)
+    .bind(String(user.id),(user.username||"").slice(0,100),(user.first_name||"").slice(0,160)).run();
+}
+async function getTask(db,userId,id) {
+  return db.prepare("SELECT id,title,due_text,priority,is_done FROM hs_tasks WHERE id=? AND telegram_user_id=?").bind(id,String(userId)).first();
+}
+async function addTask(db,userId,details) {
+  const r=await db.prepare("INSERT INTO hs_tasks(telegram_user_id,title,due_text,priority) VALUES(?,?,?,?)")
+    .bind(String(userId),details.title,details.due,details.priority).run();
+  return r.meta.last_row_id;
+}
+function priorityLabel(n) { return Number(n||0)>0 ? "⭐".repeat(Math.min(5,Number(n))) : "⚪"; }
+function categoryLabel(category) {
+  return ({all:"الكل",open:"غير مكتملة",done:"مكتملة",overdue:"متأخرة",today:"اليوم",upcoming:"القادمة",no_date:"بلا موعد",no_priority:"بلا أهمية"})[category] || (category.startsWith("priority:") ? priorityLabel(category.split(":")[1]) : "الكل");
+}
+function taskIsInCategory(task,category) {
+  const today=isoDate(...Object.values(baghdadToday()));
+  const due=(task.due_text||"").slice(0,10);
+  if (category==="open") return !task.is_done;
+  if (category==="done") return !!task.is_done;
+  if (category==="overdue") return !task.is_done && !!due && due<today;
+  if (category==="today") return !task.is_done && due===today;
+  if (category==="upcoming") return !task.is_done && !!due && due>today;
+  if (category==="no_date") return !task.is_done && !due;
+  if (category==="no_priority") return Number(task.priority||0)===0;
+  if (category.startsWith("priority:")) return Number(task.priority||0)===Number(category.split(":")[1]);
+  return true;
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+async function taskScreen(env,chatId,userId,options={},messageId=null) {
+  const category=options.category||"all", search=(options.search||"").trim();
+  const result=await env.DB.prepare("SELECT id,title,due_text,priority,is_done FROM hs_tasks WHERE telegram_user_id=? ORDER BY is_done,CASE WHEN due_text='' THEN 1 ELSE 0 END,due_text ASC,id DESC LIMIT 100")
+    .bind(String(userId)).all();
+  const all=result.results||[];
+  const rows=all.filter(t=>taskIsInCategory(t,category)&&(!search||t.title.toLowerCase().includes(search.toLowerCase()))).slice(0,20);
+  const pending=all.filter(t=>!t.is_done).length;
+  const weekdays=["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+  const header=[
+    {text:"المهمة",align:"right",valign:"middle",is_header:true},
+    {text:"التاريخ",align:"center",valign:"middle",is_header:true},
+    {text:"الأهمية",align:"center",valign:"middle",is_header:true},
+    {text:"الإجراءات",align:"center",valign:"middle",is_header:true}
+  ];
+  const cells=[header];
+  for(const task of rows) {
+    const due=String(task.due_text||"");
+    const dueDate=due.slice(0,10);
+    const isOverdue=!task.is_done&&!!dueDate&&dueDate<isoDate(...Object.values(baghdadToday()));
+    let dueLabel="بلا موعد محدد";
+    if(dueDate) {
+      const dateObj=new Date(dueDate+"T00:00:00+03:00");
+      const weekday=weekdays[dateObj.getUTCDay()];
+      dueLabel=weekday+"\n"+dueDate+(due.length>=16?"\n"+due.slice(11,16):"");
+      if(isOverdue) dueLabel="🔴 متأخرة\n"+dueLabel;
+    }
+    const title=String(task.title||"").replace(/[\r\n]+/g," ").trim().slice(0,160);
+    const taskLabel=(isOverdue?"🚨\n":"")+(task.is_done?"✅":"⏳")+"\n"+title;
+    const actions=[
+      {type:"button",button:{text:task.is_done?"↩️":"✓",style:"success",callback_data:"task:toggle:"+task.id}},
+      {type:"button",button:{text:"✏️",style:"primary",callback_data:"task:edit:"+task.id}},
+      {type:"button",button:{text:"⏭️",style:"primary",callback_data:"task:postpone:"+task.id}},
+      {type:"button",button:{text:"🗑️",style:"danger",callback_data:"task:delete:"+task.id}}
+    ];
+    cells.push([
+      {text:taskLabel,align:"right",valign:"middle"},
+      {text:dueLabel,align:"center",valign:"middle"},
+      {text:priorityLabel(task.priority),align:"center",valign:"middle"},
+      {text:actions,align:"center",valign:"middle"}
+    ]);
+  }
+  if(!rows.length) cells.push([{text:"لا توجد مهام حالياً",align:"center",valign:"middle",colspan:4}]);
+  const blocks=[
+    {type:"heading",text:"📝 قائمة المهام",size:3},
+    {type:"paragraph",text:"المهام غير المكتملة: "+pending+" | المعروضة: "+rows.length+(search?" | البحث: "+search:"")+(category!=="all"?" | التصنيف: "+categoryLabel(category):"")},
+    {type:"table",cells,is_bordered:true,is_striped:true,is_compact:false}
+  ];
+  const richMessage={blocks,is_rtl:true};
+  const keyboard=[
+    [{text:"➕ إضافة مهمة",callback_data:"task:add"},{text:"🔄 تحديث",callback_data:"task:filter:"+category}],
+    [{text:"📊 الإحصائيات",callback_data:"task:stats"},{text:"🔎 البحث",callback_data:"task:search"}],
+    [{text:"🏷️ التصنيفات",callback_data:"task:categories"},{text:"⬅️ الرئيسية",callback_data:"nav:home"}]
+  ];
+  if(search||category!=="all") keyboard.push([{text:"✖️ مسح البحث والتصنيف",callback_data:"task:filter:all"}]);
+  const markup={inline_keyboard:keyboard};
+  try {
+    if(messageId) return await editRichMessage(env,chatId,messageId,richMessage,markup);
+    return await showRichPanel(env,chatId,userId,richMessage,markup);
+  } catch(error) {
+    const reason = String(error?.telegram?.description || error?.message || "Unknown Telegram API error").slice(0,220);
+    console.error("Rich task table delivery failed:", JSON.stringify({
+      method: error?.message?.match(/failed: ([^( ]+)/)?.[1] || "sendRichMessage/editMessageText",
+      description: error?.telegram?.description || reason
+    }));
+    const notice = "تعذر عرض جدول Rich Message من تيليجرام.\nسبب الرفض: " + reason;
+    if(messageId) return editMessage(env,chatId,messageId,notice,{inline_keyboard:keyboard});
+    return showPanel(env,chatId,userId,notice,{inline_keyboard:keyboard});
+  }
+}
+async function categoriesMenu(env,chatId,messageId=null) {
+  const keyboard=[
+    [{text:"📋 الكل",callback_data:"task:filter:all"},{text:"⏳ غير المكتملة",callback_data:"task:filter:open"}],
+    [{text:"✅ المكتملة",callback_data:"task:filter:done"},{text:"🚨 المتأخرة",callback_data:"task:filter:overdue"}],
+    [{text:"📅 اليوم",callback_data:"task:filter:today"},{text:"🗓️ القادمة",callback_data:"task:filter:upcoming"}],
+    [{text:"📭 بلا موعد",callback_data:"task:filter:no_date"},{text:"⚪ بلا أهمية",callback_data:"task:filter:no_priority"}],
+    ...[5,4,3,2,1].map(n=>[{text:priorityLabel(n),callback_data:`task:filter:priority:${n}`}]),
+    [{text:"⬅️ المهام",callback_data:"nav:tasks"}]
+  ];
+  const text="🏷️ تصنيفات المهام\n\nاختر العرض الذي تريد إظهاره.";
+  return messageId?editMessage(env,chatId,messageId,text,{inline_keyboard:keyboard}):showPanel(env,chatId,userId,text,{inline_keyboard:keyboard});
+}
+async function statsScreen(env,chatId,userId,messageId=null) {
+  const r=await env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN is_done=0 THEN 1 ELSE 0 END) pending,SUM(CASE WHEN is_done=1 THEN 1 ELSE 0 END) done,SUM(CASE WHEN is_done=0 AND due_text<>'' AND substr(due_text,1,10)<date('now','+3 hours') THEN 1 ELSE 0 END) overdue,SUM(CASE WHEN priority=0 THEN 1 ELSE 0 END) no_priority FROM hs_tasks WHERE telegram_user_id=?")
+    .bind(String(userId)).first();
+  const total=Number(r?.total||0), done=Number(r?.done||0), pending=Number(r?.pending||0);
+  const text=`📊 إحصائيات المهام\n\n🗂 الإجمالي: ${total}\n🟢 المكتملة: ${done}\n🟡 غير المكتملة: ${pending}\n🚨 المتأخرة: ${Number(r?.overdue||0)}\n⚪ بلا أهمية: ${Number(r?.no_priority||0)}\n\nنسبة الإنجاز: ${total?((done/total)*100).toFixed(1):"0.0"}%`;
+  const markup={inline_keyboard:[[{text:"⬅️ المهام",callback_data:"nav:tasks"},{text:"🏠 الرئيسية",callback_data:"nav:home"}]]};
+  return messageId?editMessage(env,chatId,messageId,text,markup):showPanel(env,chatId,userId,text,markup);
+}
+async function remindersMenu(env,chatId,userId,taskId,messageId=null) {
+  const task=await getTask(env.DB,userId,taskId);
+  if(!task) {
+    const text="لم أجد هذه المهمة.";
+    return messageId?editMessage(env,chatId,messageId,text,{inline_keyboard:homeButton()}):showPanel(env,chatId,userId,text,{inline_keyboard:homeButton()});
+  }
+  const r=await env.DB.prepare("SELECT id,offset_minutes,disable_notification FROM hs_task_reminder_settings WHERE task_id=? AND telegram_user_id=? ORDER BY offset_minutes")
+    .bind(taskId,String(userId)).all();
+  const lines=[`🔔 تذكيرات المهمة #${taskId}`,task.title,`الموعد: ${task.due_text||"بلا موعد"}`,""];
+  const keyboard=[];
+  for(const s of r.results||[]) {
+    lines.push(`• قبل ${s.offset_minutes} دقيقة · ${s.disable_notification?"صامت":"بإشعار"}`);
+    keyboard.push([{text:`🗑 حذف تذكير #${s.id}`,callback_data:`task:reminder-delete:${taskId}:${s.id}`}]);
+  }
+  if(!task.due_text||task.is_done) lines.push("لإضافة تذكير، يجب أن تكون المهمة غير مكتملة ولها موعد.");
+  else keyboard.push([{text:"➕ إضافة تذكير",callback_data:`task:reminder-add:${taskId}`}]);
+  keyboard.push([{text:"⬅️ المهام",callback_data:"nav:tasks"}]);
+  const text=lines.join("\n");
+  return messageId?editMessage(env,chatId,messageId,text,{inline_keyboard:keyboard}):showPanel(env,chatId,userId,text,{inline_keyboard:keyboard});
+}
+async function promptState(env,chatId,userId,state,text,messageId=null) {
+  await setState(env.DB,userId,state);
+  const markup={inline_keyboard:[[{text:"❌ إلغاء",callback_data:"task:cancel"},{text:"🏠 الرئيسية",callback_data:"nav:home"}]]};
+  return messageId?editMessage(env,chatId,messageId,text,markup):showPanel(env,chatId,userId,text,markup);
+}
+async function finishTaskInput(env,message,state) {
+  const chatId=message.chat.id,userId=message.from.id,text=(message.text||"").trim();
+  if(state==="awaiting_task_title") {
+    const details=parseTaskDetails(text),id=await addTask(env.DB,userId,details);
+    await setState(env.DB,userId,"");
+    await showPanel(env,chatId,userId,`✅ أُضيفت المهمة #${id}\n${details.title}\n📅 ${details.due||"بلا موعد"} · ${priorityLabel(details.priority)}`,
+      {inline_keyboard:[[{text:"📝 قائمة المهام",callback_data:"nav:tasks"},{text:"🏠 الرئيسية",callback_data:"nav:home"}]]});
+    return true;
+  }
+  if(state==="awaiting_task_search") {
+    await setState(env.DB,userId,"");
+    await taskScreen(env,chatId,userId,{category:"all",search:text});
+    return true;
+  }
+  let m=state.match(/^edit:(\d+):(title|date|priority)$/);
+  if(m) {
+    const id=Number(m[1]),field=m[2],task=await getTask(env.DB,userId,id);
+    if(!task) throw new Error("لم أجد هذه المهمة.");
+    if(field==="title") {
+      if(!text) throw new Error("اسم المهمة مطلوب.");
+      await env.DB.prepare("UPDATE hs_tasks SET title=? WHERE id=? AND telegram_user_id=?").bind(text.slice(0,160),id,String(userId)).run();
+    } else if(field==="date") {
+      const due=["بلا موعد","بدون موعد","لا يوجد","none","no date"].includes(text.toLowerCase())?"":parseTaskDetails("مهمة "+text).due;
+      if(text && !due && !["بلا موعد","بدون موعد","لا يوجد","none","no date"].includes(text.toLowerCase())) throw new Error("لم أتعرف على الموعد. أرسل 2027-01-07 أو 7 يناير 14:30.");
+      await env.DB.prepare("UPDATE hs_tasks SET due_text=? WHERE id=? AND telegram_user_id=?").bind(due,id,String(userId)).run();
+      await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
+    } else {
+      const p=Number(text);
+      if(!/^[0-5]$/.test(text)) throw new Error("أرسل رقماً من 1 إلى 5، أو 0 لبلا أهمية.");
+      await env.DB.prepare("UPDATE hs_tasks SET priority=? WHERE id=? AND telegram_user_id=?").bind(p,id,String(userId)).run();
+    }
+    await setState(env.DB,userId,"");
+    await showPanel(env,chatId,userId,"✅ تم تعديل المهمة.",{inline_keyboard:[[{text:"📝 عرض المهام",callback_data:"nav:tasks"}]]});
+    return true;
+  }
+  m=state.match(/^postpone:(\d+)$/);
+  if(m) {
+    const id=Number(m[1]),minutes=parseDurationMinutes(text),task=await getTask(env.DB,userId,id);
+    if(!task||task.is_done||!task.due_text) throw new Error("تعذر تأجيل هذه المهمة.");
+    const dueRaw=task.due_text.length===10?task.due_text+" 09:00":task.due_text;
+    const old=new Date(dueRaw.replace(" ","T")+":00+03:00");
+    if(Number.isNaN(old.getTime())) throw new Error("موعد المهمة غير صالح.");
+    const shifted=new Date(old.getTime()+minutes*60000+3*60*60000);
+    const due=`${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth()+1).padStart(2,"0")}-${String(shifted.getUTCDate()).padStart(2,"0")} ${String(shifted.getUTCHours()).padStart(2,"0")}:${String(shifted.getUTCMinutes()).padStart(2,"0")}`;
+    await env.DB.prepare("UPDATE hs_tasks SET due_text=? WHERE id=? AND telegram_user_id=?").bind(due,id,String(userId)).run();
+    await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
+    await setState(env.DB,userId,"");
+    await showPanel(env,chatId,userId,`⏭️ تم تأجيل المهمة إلى ${due} بتوقيت بغداد.`,{inline_keyboard:[[{text:"📝 عرض المهام",callback_data:"nav:tasks"}]]});
+    return true;
+  }
+  m=state.match(/^reminder_add:(\d+)$/);
+  if(m) {
+    const id=Number(m[1]),minutes=parseDurationMinutes(text),silent=/صامت|silent/i.test(text),task=await getTask(env.DB,userId,id);
+    if(!task||task.is_done||!task.due_text) throw new Error("التذكير يحتاج مهمة غير مكتملة ولها موعد.");
+    await env.DB.prepare("INSERT INTO hs_task_reminder_settings(task_id,telegram_user_id,offset_minutes,disable_notification) VALUES(?,?,?,?)")
+      .bind(id,String(userId),minutes,silent?1:0).run();
+    await setState(env.DB,userId,"");
+    await showPanel(env,chatId,userId,"🔔 تمت إضافة التذكير. سيصل قبل الموعد المحدد.",{inline_keyboard:[[{text:"🔔 تذكيرات المهمة",callback_data:`task:reminders:${id}`},{text:"📝 المهام",callback_data:"nav:tasks"}]]});
+    return true;
+  }
+  return false;
+}
+async function handleMessage(env,message,requestUrl,ctx) {
+  if(!message?.chat?.id||!message?.from?.id) return;
+  const workerOrigin=new URL(requestUrl).origin;
+  const chatId=message.chat.id,userId=message.from.id,text=message.text||"";
+  await removeLegacyReplyKeyboard(env,chatId);
+  await movePanelToBottom(env,chatId,userId);
+  if (!commandMenuCleaned) {
+    commandMenuCleaned = await clearBotCommandMenu(env);
+  }
+  await clearBotCommandMenu(env,chatId);
+  await rememberUser(env.DB,message.from);
+  const parsed=commandOf(text);
+  const currentState=await getState(env.DB,userId);
+  if(!parsed) {
+    const state=await getState(env.DB,userId);
+    if(state) {
+      try { if(await finishTaskInput(env,message,state)) return; }
+      catch(error) { await showPanel(env,chatId,userId,`⚠️ ${error.message}\n\nأرسل القيمة مرة أخرى أو /cancel للإلغاء.`); return; }
+    }
+    await showPanel(env,chatId,userId,homeText(),homeKeyboard(env,workerOrigin));
     return;
   }
-
-  const lines = ["📝 مهامك غير المكتملة:"];
-  const keyboard = [];
-  for (const task of result.results) {
-    lines.push(`• #${task.id}  ${task.title}${task.due_text ? ` | ${task.due_text}` : ""}`);
-    keyboard.push([{ text: `✅ إكمال #${task.id}`, callback_data: `done:${task.id}` }]);
-  }
-  await sendMessage(env, chatId, lines.join("\n"), { inline_keyboard: keyboard });
-}
-
-async function handleMessage(env, message) {
-  if (!message?.chat?.id || !message?.from?.id) return;
-  const chatId = message.chat.id;
-  const userId = message.from.id;
-  const text = message.text || "";
-  await rememberUser(env.DB, message.from);
-
-  const parsed = commandOf(text);
-  if (!parsed) {
-    await sendMessage(env, chatId, "وصلتني رسالتك. استخدم /help لمعرفة الأوامر المتاحة حالياً.");
-    return;
-  }
-
-  switch (parsed.command) {
-    case "start":
-      await sendMessage(env, chatId,
-        "هلا بيك في بوت مُساعد المهندس ✈️\n\nهذه نسخة الاختبار الجديدة من Hard Study.\nاستخدم /help لعرض الوظائف المتاحة في هذه المرحلة.");
-      break;
+  switch(parsed.command) {
+    case "start": case "menu":
+      await setState(env.DB,userId,"");
+      await showPanel(env,chatId,userId,homeText(),homeKeyboard(env,workerOrigin)); break;
     case "help":
-      await sendMessage(env, chatId,
-        "🛠 أوامر نسخة الاختبار\n\n/add عنوان المهمة  إضافة مهمة\n/tasks عرض المهام\n/done رقم المهمة  إكمال مهمة\n/delete رقم المهمة  حذف مهمة\n/ping فحص الاتصال\n\nهذه نسخة تأسيسية، ولم تُنقل إليها جميع وظائف البوت القديم بعد.");
-      break;
+      await showPanel(env,chatId,userId,"🛠 أوامر Hard Study\n\n/add عنوان المهمة · إضافة مهمة\n/tasks · قائمة المهام\n/completed · المكتملة\n/done رقم · إكمال\n/restore رقم · استعادة\n/delete رقم · حذف\n/search كلمة · بحث\n/stats · إحصائيات\n/ping · فحص الاتصال\n/cancel · إلغاء الإدخال",{inline_keyboard:homeButton()}); break;
     case "ping":
-      await sendMessage(env, chatId, "🟢 Hard Study على Cloudflare يستقبل الرسائل بنجاح.");
+      await showPanel(env,chatId,userId,"🟢 Hard Study على Cloudflare يستقبل الرسائل ويعالجها بنجاح."); break;
+    case "add":
+      if(parsed.argument) {
+        try { const details=parseTaskDetails(parsed.argument),id=await addTask(env.DB,userId,details);
+          await showPanel(env,chatId,userId,`✅ أُضيفت المهمة #${id}\n${details.title}\n📅 ${details.due||"بلا موعد"} · ${priorityLabel(details.priority)}`,
+            {inline_keyboard:[[{text:"📝 قائمة المهام",callback_data:"nav:tasks"},{text:"🏠 الرئيسية",callback_data:"nav:home"}]]});
+        } catch(e) { await showPanel(env,chatId,userId,`⚠️ ${e.message}\nمثال: /add فاينل ديناميك الطيران / 2027-01-07 / 5`); }
+      } else await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال:\nفاينل ديناميك الطيران / 2027-01-07 / 5\n\nالتاريخ اختياري، والأهمية من 1 إلى 5. إذا لم تحدد الأهمية فستكون ⚪ بلا أهمية.");
       break;
-    case "add": {
-      if (!parsed.argument) {
-        await sendMessage(env, chatId, "اكتب عنوان المهمة بعد الأمر، مثال:\n/add مراجعة نظرية السيطرة");
-        break;
-      }
-      const inserted = await env.DB.prepare(
-        "INSERT INTO hs_tasks (telegram_user_id, title) VALUES (?, ?)",
-      ).bind(String(userId), parsed.argument.slice(0, 500)).run();
-      await sendMessage(env, chatId, `✅ أُضيفت المهمة بنجاح. رقمها: #${inserted.meta.last_row_id}`);
+    case "cancel":
+      await setState(env.DB,userId,""); await showPanel(env,chatId,userId,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); break;
+    case "tasks": await taskScreen(env,chatId,userId,{category:"open"}); break;
+    case "completed": await taskScreen(env,chatId,userId,{category:"done"}); break;
+    case "search":
+      if(parsed.argument) await taskScreen(env,chatId,userId,{category:"all",search:parsed.argument});
+      else await promptState(env,chatId,userId,"awaiting_task_search","🔎 أرسل كلمة البحث أو جزءاً من اسم المهمة.");
+      break;
+    case "stats": await statsScreen(env,chatId,userId); break;
+    case "done": case "restore": case "delete": {
+      const id=Number.parseInt(parsed.argument,10);
+      if(!Number.isSafeInteger(id)||id<1) { await showPanel(env,chatId,userId,`اكتب رقم المهمة بعد الأمر، مثال: /${parsed.command} 12`); break; }
+      const task=await getTask(env.DB,userId,id);
+      if(!task) { await showPanel(env,chatId,userId,"لم أعثر على مهمة بهذا الرقم ضمن مهامك."); break; }
+      if(parsed.command==="delete") {
+        await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
+        await env.DB.prepare("DELETE FROM hs_task_reminder_settings WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
+        await env.DB.prepare("DELETE FROM hs_tasks WHERE id=? AND telegram_user_id=?").bind(id,String(userId)).run();
+      } else await env.DB.prepare("UPDATE hs_tasks SET is_done=? WHERE id=? AND telegram_user_id=?").bind(parsed.command==="done"?1:0,id,String(userId)).run();
+      await showPanel(env,chatId,userId,parsed.command==="delete"?"🗑️ تم حذف المهمة.":parsed.command==="done"?"✅ تم إكمال المهمة.":"↩️ تمت إعادة المهمة إلى غير المكتملة.",{inline_keyboard:[[{text:"📝 قائمة المهام",callback_data:"nav:tasks"}]]});
       break;
     }
-    case "tasks":
-      await listTasks(env, chatId, userId);
-      break;
-    case "done":
-    case "delete": {
-      const id = Number.parseInt(parsed.argument, 10);
-      if (!Number.isSafeInteger(id) || id < 1) {
-        await sendMessage(env, chatId, `اكتب رقم المهمة بعد الأمر، مثال: /${parsed.command} 12`);
-        break;
-      }
-      const sql = parsed.command === "done"
-        ? "UPDATE hs_tasks SET is_done = 1 WHERE id = ? AND telegram_user_id = ?"
-        : "DELETE FROM hs_tasks WHERE id = ? AND telegram_user_id = ?";
-      const result = await env.DB.prepare(sql).bind(id, String(userId)).run();
-      await sendMessage(env, chatId, result.meta.changes
-        ? (parsed.command === "done" ? "✅ تم إكمال المهمة." : "🗑️ تم حذف المهمة.")
-        : "لم أعثر على مهمة بهذا الرقم ضمن مهامك.");
-      break;
-    }
-    default:
-      await sendMessage(env, chatId, "الأمر غير معروف. أرسل /help لعرض الأوامر المتاحة.");
+    default: await showPanel(env,chatId,userId,"الأمر غير معروف. أرسل /help أو استخدم القائمة الرئيسية.",homeKeyboard(env,workerOrigin));
   }
 }
-
-async function handleCallback(env, callback) {
-  if (!callback?.id || !callback?.from?.id || !callback?.message?.chat?.id) return;
-  const match = (callback.data || "").match(/^done:(\d+)$/);
-  if (!match) {
-    await answerCallback(env, callback.id, "هذا الإجراء غير متاح.");
+async function handleCallback(env,callback,requestUrl,ctx) {
+  if(!callback?.id||!callback?.from?.id||!callback?.message?.chat?.id) return;
+  const workerOrigin=new URL(requestUrl).origin;
+  const chatId=callback.message.chat.id,userId=callback.from.id,data=callback.data||"",mid=callback.message.message_id;
+  await answerCallback(env,callback.id);
+  if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
+  if(data==="nav:tasks"||data==="task:filter:open") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"open"},mid); return; }
+  if(data==="task:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); return; }
+  if(data==="task:add") { await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال: مراجعة نظرية السيطرة / 2027-01-07 / 4",mid); return; }
+  if(data==="task:search") { await promptState(env,chatId,userId,"awaiting_task_search","🔎 أرسل كلمة البحث أو جزءاً من اسم المهمة.",mid); return; }
+  if(data==="task:categories") { await categoriesMenu(env,chatId,mid); return; }
+  if(data==="task:stats") { await statsScreen(env,chatId,userId,mid); return; }
+  if(data.startsWith("task:filter:")) {
+    const category=data.slice("task:filter:".length);
+    const allowed=["all","open","done","overdue","today","upcoming","no_date","no_priority"];
+    if(allowed.includes(category)||/^priority:[1-5]$/.test(category)) await taskScreen(env,chatId,userId,{category},mid);
     return;
   }
-  const result = await env.DB.prepare(
-    "UPDATE hs_tasks SET is_done = 1 WHERE id = ? AND telegram_user_id = ?",
-  ).bind(Number(match[1]), String(callback.from.id)).run();
-  await answerCallback(env, callback.id, result.meta.changes ? "تم إكمال المهمة ✅" : "المهمة غير موجودة.");
-  await listTasks(env, callback.message.chat.id, callback.from.id);
+  let m=data.match(/^task:(toggle|delete|edit|postpone|reminders):(\d+)$/);
+  if(m) {
+    const action=m[1],id=Number(m[2]),task=await getTask(env.DB,userId,id);
+    if(!task) { await editMessage(env,chatId,mid,"لم أجد هذه المهمة.",{inline_keyboard:homeButton()}); return; }
+    if(action==="toggle") {
+      await env.DB.prepare("UPDATE hs_tasks SET is_done=1-is_done WHERE id=? AND telegram_user_id=?").bind(id,String(userId)).run();
+      await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
+      await taskScreen(env,chatId,userId,{category:"open"},mid); return;
+    }
+    if(action==="delete") {
+      await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
+      await env.DB.prepare("DELETE FROM hs_task_reminder_settings WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
+      await env.DB.prepare("DELETE FROM hs_tasks WHERE id=? AND telegram_user_id=?").bind(id,String(userId)).run();
+      await taskScreen(env,chatId,userId,{category:"open"},mid); return;
+    }
+    if(action==="edit") {
+      const keyboard={inline_keyboard:[
+        [{text:"✏️ الاسم",callback_data:`task:edit-field:${id}:title`},{text:"📅 الموعد",callback_data:`task:edit-field:${id}:date`}],
+        [{text:"⭐ الأهمية",callback_data:`task:edit-field:${id}:priority`},{text:"🔔 التذكيرات",callback_data:`task:reminders:${id}`}],
+        [{text:"⬅️ المهام",callback_data:"nav:tasks"}]
+      ]};
+      await editMessage(env,chatId,mid,`✏️ تعديل المهمة #${id}\n${task.title}\nالموعد: ${task.due_text||"بلا موعد"}\nالأهمية: ${priorityLabel(task.priority)}\n\nاختر الحقل.`,keyboard); return;
+    }
+    if(action==="postpone") {
+      if(task.is_done||!task.due_text) { await editMessage(env,chatId,mid,"تحتاج هذه العملية إلى مهمة غير مكتملة ولها موعد.",{inline_keyboard:homeButton()}); return; }
+      await promptState(env,chatId,userId,`postpone:${id}`,"⏭️ أرسل مدة التأجيل، مثل 15 دقيقة أو ساعتين أو 3 أيام أو أسبوع.",mid); return;
+    }
+    if(action==="reminders") { await remindersMenu(env,chatId,userId,id,mid); return; }
+  }
+  m=data.match(/^task:edit-field:(\d+):(title|date|priority)$/);
+  if(m) {
+    const id=Number(m[1]),field=m[2];
+    const prompts={title:"أرسل الاسم الجديد فقط.",date:"أرسل الموعد مثل 2027-01-07 09:00 أو 7 يناير، أو اكتب بلا موعد.",priority:"أرسل رقماً من 1 إلى 5، أو 0 لبلا أهمية."};
+    await promptState(env,chatId,userId,`edit:${id}:${field}`,prompts[field],mid); return;
+  }
+  m=data.match(/^task:reminder-add:(\d+)$/);
+  if(m) { const id=Number(m[1]); await promptState(env,chatId,userId,`reminder_add:${id}`,"🔔 أرسل مدة التذكير قبل الموعد، مثل 15 دقيقة أو ساعة أو يوم. أضف كلمة (صامت) لكتم الإشعار.",mid); return; }
+  m=data.match(/^task:reminder-delete:(\d+):(\d+)$/);
+  if(m) {
+    const id=Number(m[1]),rid=Number(m[2]);
+    await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE setting_id=? AND task_id=? AND telegram_user_id=?").bind(rid,id,String(userId)).run();
+    await env.DB.prepare("DELETE FROM hs_task_reminder_settings WHERE id=? AND task_id=? AND telegram_user_id=?").bind(rid,id,String(userId)).run();
+    await remindersMenu(env,chatId,userId,id,mid); return;
+  }
+  await editMessage(env,chatId,mid,"هذا الإجراء غير متاح.",{inline_keyboard:homeButton()});
 }
-
-async function handleUpdate(env, update) {
-  if (update.message) return handleMessage(env, update.message);
-  if (update.edited_message) return;
-  if (update.callback_query) return handleCallback(env, update.callback_query);
+async function handleUpdate(env,update,requestUrl,ctx) {
+  if(update.message) return handleMessage(env,update.message,requestUrl,ctx);
+  if(update.callback_query) return handleCallback(env,update.callback_query,requestUrl,ctx);
 }
-
-async function claimUpdate(db, updateId) {
-  // Claim once. A stale claim can be retried after five minutes if an execution was interrupted.
-  const claim = await db.prepare(
-    `INSERT INTO hs_processed_updates (update_id, status, started_at)
-     VALUES (?, 'processing', CURRENT_TIMESTAMP)
-     ON CONFLICT(update_id) DO UPDATE SET
-       status = 'processing',
-       started_at = CURRENT_TIMESTAMP,
-       processed_at = NULL
-     WHERE hs_processed_updates.status = 'failed'
-        OR (
-          hs_processed_updates.status = 'processing'
-          AND hs_processed_updates.started_at <= datetime('now', '-5 minutes')
-        )
-     RETURNING update_id`,
-  ).bind(updateId).first();
+async function claimUpdate(db,updateId) {
+  const claim=await db.prepare(`INSERT INTO hs_processed_updates(update_id,status,started_at) VALUES(?,'processing',CURRENT_TIMESTAMP)
+    ON CONFLICT(update_id) DO UPDATE SET status='processing',started_at=CURRENT_TIMESTAMP,processed_at=NULL
+    WHERE hs_processed_updates.status='failed' OR (hs_processed_updates.status='processing' AND hs_processed_updates.started_at<=datetime('now','-5 minutes'))
+    RETURNING update_id`).bind(updateId).first();
   return Boolean(claim);
 }
-
+async function processReminders(env) {
+  await ensureTables(env.DB);
+  await env.DB.prepare(`INSERT OR IGNORE INTO hs_task_reminder_queue(setting_id,task_id,telegram_user_id,remind_at)
+    SELECT s.id,t.id,t.telegram_user_id,datetime((CASE WHEN length(t.due_text)=10 THEN t.due_text || ' 09:00' ELSE t.due_text END),'-' || s.offset_minutes || ' minutes')
+    FROM hs_task_reminder_settings s JOIN hs_tasks t ON t.id=s.task_id
+    WHERE t.is_done=0 AND t.due_text<>'' AND datetime((CASE WHEN length(t.due_text)=10 THEN t.due_text || ' 09:00' ELSE t.due_text END),'-' || s.offset_minutes || ' minutes') IS NOT NULL`).run();
+  const nowBaghdad= new Date(Date.now()+BAGHDAD_OFFSET_MINUTES*60000).toISOString().slice(0,19).replace("T"," ");
+  const retryBefore=new Date(Date.now()+(BAGHDAD_OFFSET_MINUTES-10)*60000).toISOString().slice(0,19).replace("T"," ");
+  const rows=await env.DB.prepare(`SELECT q.id,q.setting_id,q.task_id,q.telegram_user_id,q.remind_at,s.disable_notification,t.title,t.due_text
+    FROM hs_task_reminder_queue q JOIN hs_task_reminder_settings s ON s.id=q.setting_id
+    JOIN hs_tasks t ON t.id=q.task_id
+    WHERE q.sent_at='' AND q.remind_at<=? AND (q.last_attempt_at='' OR q.last_attempt_at<=?)
+      AND t.is_done=0 ORDER BY q.remind_at LIMIT 15`).bind(nowBaghdad,retryBefore).all();
+  for(const row of rows.results||[]) {
+    await env.DB.prepare("UPDATE hs_task_reminder_queue SET last_attempt_at=?,attempts=attempts+1 WHERE id=? AND sent_at=''")
+      .bind(nowBaghdad,row.id).run();
+    try {
+      await telegram(env,"sendMessage",{chat_id:Number(row.telegram_user_id),text:`⏰ تذكير من قائمة المهام\n\n📌 ${row.title}\n📅 الموعد: ${row.due_text}\n\nحان وقت التذكير الذي ضبطته.`,disable_notification:Boolean(row.disable_notification)});
+      await env.DB.prepare("UPDATE hs_task_reminder_queue SET sent_at=? WHERE id=? AND sent_at=''").bind(nowBaghdad,row.id).run();
+    } catch(error) { console.error("Reminder send failed:",error?.message||"Unknown error"); }
+  }
+}
 export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-
-    if (request.method === "GET" && url.pathname === "/") {
-      return json({
-        service: "Hard Study Telegram Worker",
-        status: "online",
-        webhook: "POST /telegram/webhook",
-      });
-    }
-
-    if (url.pathname === "/setup-webhook" && request.method === "GET") {
-      return new Response(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hard Study setup</title><main style="font:16px system-ui;max-width:420px;margin:12vh auto;padding:20px"><h2>إعداد اتصال Hard Study</h2><p>أدخل رمز الإعداد الذي ستضيفه في Cloudflare Secrets.</p><input id="key" type="password" autocomplete="off" placeholder="رمز الإعداد" style="box-sizing:border-box;width:100%;padding:12px"><button id="go" style="margin-top:12px;padding:12px;width:100%">تسجيل Webhook</button><pre id="out" style="white-space:pre-wrap"></pre><script>document.getElementById('go').onclick=async()=>{const out=document.getElementById('out');out.textContent='جارٍ التسجيل...';try{const r=await fetch('/setup-webhook',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:document.getElementById('key').value})});out.textContent=JSON.stringify(await r.json(),null,2)}catch(e){out.textContent='تعذر الاتصال: '+e.message}}</script></main>`, { headers: { "content-type": "text/html; charset=utf-8" } });
-    }
-
-    if (url.pathname === "/setup-webhook" && request.method === "POST") {
-      const missing = ["WEBHOOK_SETUP_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"]
-        .filter((name) => !env[name]);
-      if (missing.length) {
-        return json({ ok: false, error: "Worker is missing required runtime secrets", missing }, 503);
-      }
-      let body;
-      try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
-      if (!safeEqual(body?.key || "", env.WEBHOOK_SETUP_SECRET)) {
-        return json({ ok: false, error: "رمز الإعداد غير صحيح" }, 403);
-      }
-      try {
-        const result = await telegram(env, "setWebhook", {
-          url: new URL("/telegram/webhook", request.url).toString(),
-          secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-          allowed_updates: ["message", "callback_query"],
-          drop_pending_updates: false
-        });
-        return json({ ok: true, webhook_registered: result, message: "Webhook registered successfully" });
-      } catch (error) {
-        console.error("Webhook setup failed:", error?.message || "Unknown error");
-        return json({ ok: false, error: "Telegram rejected webhook setup. Check bot token and webhook URL." }, 502);
-      }
-    }
-
-    if (request.method !== "POST" || url.pathname !== "/telegram/webhook") {
-      return json({ error: "Not found" }, 404);
-    }
-
-    if (!env.TELEGRAM_WEBHOOK_SECRET || !env.TELEGRAM_BOT_TOKEN || !env.DB) {
-      return json({ error: "Worker secrets or D1 binding are not configured" }, 503);
-    }
-
-    const suppliedSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
-    if (!safeEqual(suppliedSecret, env.TELEGRAM_WEBHOOK_SECRET)) {
-      return json({ error: "Unauthorized" }, 401);
-    }
-
-    let update;
-    try {
-      update = await request.json();
-    } catch {
-      return json({ error: "Invalid JSON" }, 400);
-    }
-
-    if (!Number.isSafeInteger(update?.update_id) || update.update_id < 0) {
-      return json({ error: "Missing or invalid Telegram update_id" }, 400);
-    }
-
-    let claimed = false;
-    try {
-      claimed = await claimUpdate(env.DB, update.update_id);
-      if (!claimed) return json({ ok: true, duplicate: true });
-
-      await handleUpdate(env, update);
-
-      await env.DB.prepare(
-        "UPDATE hs_processed_updates SET status = 'processed', processed_at = CURRENT_TIMESTAMP WHERE update_id = ?",
-      ).bind(update.update_id).run();
-
-      return json({ ok: true });
-    } catch (error) {
-      console.error("Webhook update failed:", error?.message || "Unknown error");
-      if (claimed) {
-        try {
-          await env.DB.prepare(
-            "UPDATE hs_processed_updates SET status = 'failed' WHERE update_id = ?",
-          ).bind(update.update_id).run();
-        } catch (markError) {
-          console.error("Could not mark Telegram update as failed:", markError?.message || "Unknown error");
-        }
-      }
-      // A 5xx response asks Telegram to retry the update instead of silently dropping it.
-      return json({ ok: false, error: "Update processing failed" }, 500);
-    }
+  async scheduled(controller,env,ctx) {
+    ctx.waitUntil(processReminders(env));
   },
+  async fetch(request,env,ctx) {
+    const url=new URL(request.url);
+    if(request.method==="GET"&&url.pathname==="/") return json({service:"Hard Study Telegram Worker",status:"online",webhook:"POST /telegram/webhook",version:"hard-study-release-no-pdf-v1"});
+    if(request.method==="GET"&&url.pathname==="/health/telegram") {
+      try {
+        const [hook,commands,menu] = await Promise.all([
+          telegram(env,"getWebhookInfo",{}),
+          telegram(env,"getMyCommands",{}),
+          telegram(env,"getChatMenuButton",{})
+        ]);
+        const expected = new URL("/telegram/webhook",request.url).toString();
+        return json({
+          service:"Hard Study Telegram Worker",
+          telegram_api:"connected",
+          webhook_url:hook?.url || "",
+          webhook_matches_this_preview:(hook?.url || "")===expected,
+          pending_updates:Number(hook?.pending_update_count || 0),
+          default_commands_count:Array.isArray(commands)?commands.length:0,
+          menu_button_type:menu?.type || "unknown"
+        });
+      } catch(error) {
+        return json({
+          service:"Hard Study Telegram Worker",
+          telegram_api:"error",
+          description:error?.telegram?.description || error?.message || "Unknown error"
+        },502);
+      }
+    }
+    if(request.method==="GET"&&url.pathname==="/calculator") return Response.redirect(new URL("/calculator/",request.url),301);
+    if(request.method==="GET"&&url.pathname.startsWith("/calculator/")) return env.ASSETS.fetch(request);
+    if(request.method==="GET"&&url.pathname==="/health/db") {
+      try {
+        await ensureTables(env.DB);
+        const schema=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('hs_users','hs_tasks','hs_processed_updates','hs_user_states','hs_task_reminder_settings','hs_task_reminder_queue','hs_user_panels')").all();
+        const present=new Set((schema.results||[]).map(row=>row.name));
+        const required=['hs_users','hs_tasks','hs_processed_updates','hs_user_states','hs_task_reminder_settings','hs_task_reminder_queue','hs_user_panels'];
+        const missing=required.filter(name=>!present.has(name));
+        if(missing.length) return json({service:"Hard Study",status:"degraded",database:"connected",schema:"incomplete",missing_tables:missing},503);
+        return json({service:"Hard Study",status:"online",database:"connected",schema:"ready"});
+      } catch(error) {
+        console.error("Database health check failed:",error?.message||"Unknown error");
+        return json({service:"Hard Study",status:"degraded",database:"unavailable"},503);
+      }
+    }
+    if(url.pathname==="/setup-webhook"&&request.method==="GET") {
+      return new Response(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hard Study setup</title><main style="font:16px system-ui;max-width:420px;margin:12vh auto;padding:20px"><h2>إعداد اتصال Hard Study</h2><p>أدخل رمز الإعداد الذي أضفته في Cloudflare Secrets.</p><input id="key" type="password" autocomplete="off" placeholder="رمز الإعداد" style="box-sizing:border-box;width:100%;padding:12px"><button id="go" style="margin-top:12px;padding:12px;width:100%">تسجيل Webhook</button><pre id="out" style="white-space:pre-wrap"></pre><script>document.getElementById('go').onclick=async()=>{const out=document.getElementById('out');out.textContent='جارٍ التسجيل...';try{const r=await fetch('/setup-webhook',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:document.getElementById('key').value})});out.textContent=JSON.stringify(await r.json(),null,2)}catch(e){out.textContent='تعذر الاتصال: '+e.message}}</script></main>`,{headers:{"content-type":"text/html; charset=utf-8"}});
+    }
+    if(url.pathname==="/setup-webhook"&&request.method==="POST") {
+      const missing=["WEBHOOK_SETUP_SECRET","TELEGRAM_BOT_TOKEN","TELEGRAM_WEBHOOK_SECRET"].filter(k=>!env[k]);
+      if(missing.length) return json({ok:false,error:"Worker is missing required runtime secrets",missing},503);
+      let body; try { body=await request.json(); } catch { return json({ok:false,error:"Invalid JSON"},400); }
+      if(!safeEqual(body?.key||"",env.WEBHOOK_SETUP_SECRET)) return json({ok:false,error:"رمز الإعداد غير صحيح"},403);
+      try {
+        const result=await telegram(env,"setWebhook",{url:new URL("/telegram/webhook",request.url).toString(),ip_address:"104.21.17.253",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"],drop_pending_updates:false});
+        const commandMenuCleared = await clearBotCommandMenu(env);
+        commandMenuCleaned = commandMenuCleared;
+        return json({ok:true,webhook_registered:result,command_menu_cleared:commandMenuCleared,message:commandMenuCleared ? "Webhook registered and command list cleared" : "Webhook registered, but one or more command scopes could not be cleared"});
+      } catch(error) {
+        const telegramError = error?.telegram || null;
+        console.error("Webhook setup failed:", JSON.stringify({
+          message: error?.message || "Unknown error",
+          http_status: telegramError?.http_status ?? null,
+          error_code: telegramError?.error_code ?? null,
+          description: telegramError?.description ?? null
+        }));
+        return json({
+          ok: false,
+          error: "Telegram rejected webhook setup.",
+          ...(telegramError || { diagnostic: "Request failed before a Telegram API response was received." })
+        }, 502);
+      }
+    }
+    if(request.method!=="POST"||url.pathname!=="/telegram/webhook") return json({error:"Not found"},404);
+    if(!env.TELEGRAM_WEBHOOK_SECRET||!env.TELEGRAM_BOT_TOKEN||!env.DB) return json({error:"Worker secrets or D1 binding are not configured"},503);
+    if(!safeEqual(request.headers.get("X-Telegram-Bot-Api-Secret-Token")||"",env.TELEGRAM_WEBHOOK_SECRET)) return json({error:"Unauthorized"},401);
+    let update; try { update=await request.json(); } catch { return json({error:"Invalid JSON"},400); }
+    if(!Number.isSafeInteger(update?.update_id)||update.update_id<0) return json({error:"Missing or invalid Telegram update_id"},400);
+    let claimed=false;
+    try {
+      await ensureTables(env.DB);
+      claimed=await claimUpdate(env.DB,update.update_id);
+      if(!claimed) return json({ok:true,duplicate:true});
+      await handleUpdate(env,update,request.url,ctx);
+      await env.DB.prepare("UPDATE hs_processed_updates SET status='processed',processed_at=CURRENT_TIMESTAMP WHERE update_id=?").bind(update.update_id).run();
+      return json({ok:true});
+    } catch(error) {
+      console.error("Webhook update failed:",error?.message||"Unknown error");
+      if(claimed) { try { await env.DB.prepare("UPDATE hs_processed_updates SET status='failed' WHERE update_id=?").bind(update.update_id).run(); } catch {} }
+      return json({ok:false,error:"Update processing failed"},500);
+    }
+  }
 };

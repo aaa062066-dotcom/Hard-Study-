@@ -2,6 +2,10 @@ name = "hard-study-bot"
 main = "src/index.js"
 compatibility_date = "2026-12-25"
 
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
 [observability]
 enabled = true
 
@@ -10,3 +14,12 @@ binding = "DB"
 database_name = "hard-study-db"
 database_id = "248051ec-bf6e-4369-ab6b-ce6bbf7daaf9"
 migrations_dir = "migrations"
+
+[previews]
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "hard-study-preview-db"
+database_id = "52293e9b-eaf7-4059-ba81-b75a81b01e91"
+
+[triggers]
+crons = ["* * * * *"]
