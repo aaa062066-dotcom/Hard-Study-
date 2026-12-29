@@ -301,12 +301,13 @@ def _create_docx(pdf_tools, uid, chat):
                     for paragraph in cell.paragraphs:
                         set_direction(paragraph, any(_is_rtl(x) for x in row))
                         for run in paragraph.runs:
-                            set_run(run)
+                            set_run(run, bold=(r == 0))
             continue
         if kind == "title":
             paragraph = doc.add_paragraph(style="Title")
             paragraph.add_run(value)
             set_direction(paragraph, rtl)
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             for run in paragraph.runs:
                 set_run(run, settings["title"], True)
         elif kind in {"h1", "h2"}:
@@ -380,13 +381,26 @@ def install(pdf_tools):
                     _show_preview(pdf_tools, chat, uid)
             elif data == "smart:approve":
                 _create_docx(pdf_tools, uid, chat)
-            elif data == "smart:all":
+            elif data == "smart:all" or data.startswith("smart:all:"):
                 record = pdf_tools.UPLOADS.get(uid, {})
                 items = record.get("smart_items", [])
-                lines = ["📋 قائمة التصنيفات الكاملة:"]
-                for i, item in enumerate(items[:30]):
-                    lines.append(f"{i + 1}. [{_category_label(item['kind'])}] {item['text'][:75]}")
-                pdf_tools.SHOW(chat, "\n".join(lines), _preview_keyboard(items, record.get("smart_template", "general")), uid)
+                offset = int(data.rsplit(":", 1)[1]) if data.count(":") > 1 else 0
+                offset = max(0, min(offset, max(0, len(items) - 1)))
+                lines = ["📋 قائمة التصنيفات، اختر السطر الذي تريد تعديله:"]
+                for i in range(offset, min(offset + 20, len(items))):
+                    item = items[i]
+                    marker = " ⚠️" if item["confidence"] == "review" else ""
+                    lines.append(f"{i + 1}. [{_category_label(item['kind'])}]{marker} {item['text'][:75]}")
+                from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
+                keyboard = InlineKeyboardMarkup(row_width=2)
+                for i in range(offset, min(offset + 20, len(items))):
+                    keyboard.add(InlineKeyboardButton(f"✏️ السطر {i + 1}", callback_data=f"smart:item:{i}"))
+                if offset > 0:
+                    keyboard.add(InlineKeyboardButton("⬅️ السابق", callback_data=f"smart:all:{max(0, offset - 20)}"))
+                if offset + 20 < len(items):
+                    keyboard.add(InlineKeyboardButton("التالي ➡️", callback_data=f"smart:all:{offset + 20}"))
+                keyboard.add(InlineKeyboardButton("رجوع للمعاينة", callback_data="smart:back"))
+                pdf_tools.SHOW(chat, "\n".join(lines), keyboard, uid)
             elif data.startswith("smart:item:"):
                 index = int(data.rsplit(":", 1)[1])
                 items = pdf_tools.UPLOADS.get(uid, {}).get("smart_items", [])
