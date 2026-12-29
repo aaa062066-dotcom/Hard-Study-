@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
 import os
 import time
@@ -236,36 +237,98 @@ async def _gotenberg_convert(url: str, filename: str, data: bytes) -> bytes:
         return response.content
 
 
+async def _pdfconversion_call(operation: str, filename: str, data: bytes) -> bytes:
+    key = os.getenv('PDFCONVERSIONAPI_KEY', '')
+    if not key:
+        raise RuntimeError('PDFConversionAPI key is not configured')
+    if len(data) > 10 * 1024 * 1024:
+        raise RuntimeError('PDFConversionAPI free tier accepts files up to 10 MB')
+    extension = filename.rsplit('.', 1)[-1].lower() if '.' in filename else 'pdf'
+    if operation == 'pdf_to_word':
+        source, target = 'pdf', 'docx'
+    elif operation == 'word_to_pdf' and extension in {'doc', 'docx', 'odt', 'rtf'}:
+        source, target = extension, 'pdf'
+    else:
+        raise RuntimeError('Unsupported conversion for PDFConversionAPI')
+    url = 'https://api.pdfconversionapi.com/v2/convert/' + source + '/to/' + target
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=True) as client:
+        response = await client.post(url, headers={'Authorization': 'Bearer ' + key},
+                                     files=[('File', (filename, data, 'application/octet-stream'))])
+        response.raise_for_status()
+        payload = response.json()
+    files = payload.get('Files') or []
+    if not files or not files[0].get('FileData'):
+        raise RuntimeError('PDFConversionAPI returned no converted file')
+    result = base64.b64decode(files[0]['FileData'], validate=True)
+    if not result:
+        raise RuntimeError('PDFConversionAPI returned an empty file')
+    return result
+
+async def _pdfbear_call(tool: str, filename: str, data: bytes) -> bytes:
+    key = os.getenv('PDFBEAR_API_KEY', '')
+    if not key:
+        raise RuntimeError('PDFBEAR API key is not configured')
+    if len(data) > 50 * 1024 * 1024:
+        raise RuntimeError('PDFBEAR free tier accepts files up to 50 MB')
+    if tool == 'pdf-to-word':
+        _verify_pdf(data)
+        if len(PdfReader(io.BytesIO(data), strict=False).pages) > 30:
+            raise RuntimeError('PDFBEAR free tier is limited to 30 pages')
+    headers = {'Authorization': 'Bearer ' + key}
+    base = 'https://pdfbear.com/api/v1'
+    async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=True) as client:
+        started = await client.post(base + '/jobs', headers=headers,
+                                    data={'tool': tool},
+                                    files={'file': (filename, data, 'application/octet-stream')})
+        started.raise_for_status()
+        job = started.json()
+        job_id = job.get('job_id')
+        if not job_id:
+            raise RuntimeError('PDFBEAR did not return a job id')
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            status_response = await client.get(base + '/jobs/' + str(job_id), headers=headers)
+            status_response.raise_for_status()
+            status = status_response.json()
+            if status.get('status') == 'completed':
+                downloaded = await client.get(base + '/jobs/' + str(job_id) + '/download', headers=headers)
+                downloaded.raise_for_status()
+                if not downloaded.content:
+                    raise RuntimeError('PDFBEAR returned an empty result')
+                return downloaded.content
+            if status.get('status') in {'failed', 'needs_action'}:
+                message = (status.get('error') or {}).get('message', 'job failed')
+                raise RuntimeError('PDFBEAR: ' + str(message)[:180])
+            await asyncio.sleep(1.5)
+    raise RuntimeError('PDFBEAR conversion timed out')
+
 async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
     candidates: list[tuple[str, Callable[[], object]]] = []
-    stirling_urls = _urls("STIRLING_URLS")
-    gotenberg_urls = _urls("GOTENBERG_URLS")
-    api_key = os.getenv("STIRLING_API_KEY", "")
-
-    if operation == "word_to_pdf":
+    stirling_urls = _urls('STIRLING_URLS')
+    gotenberg_urls = _urls('GOTENBERG_URLS')
+    api_key = os.getenv('STIRLING_API_KEY', '')
+    if operation in {'pdf_to_word', 'word_to_pdf'} and os.getenv('PDFCONVERSIONAPI_KEY'):
+        candidates.append(('pdfconversionapi', lambda: _pdfconversion_call(operation, filename, data)))
+    if operation == 'pdf_to_word' and os.getenv('PDFBEAR_API_KEY'):
+        candidates.append(('pdfbear', lambda: _pdfbear_call('pdf-to-word', filename, data)))
+    if operation == 'word_to_pdf':
         for url in gotenberg_urls:
-            candidates.append((f"gotenberg:{url}", lambda u=url: _gotenberg_convert(u, filename, data)))
+            candidates.append(('gotenberg:' + url, lambda u=url: _gotenberg_convert(u, filename, data)))
         for url in stirling_urls:
-            candidates.append((f"stirling:{url}", lambda u=url: _post_provider(
-                u, "/api/v1/convert/file/pdf", filename, data, {}, api_key)))
-    elif operation == "pdf_to_word":
+            candidates.append(('stirling:' + url, lambda u=url: _post_provider(u, '/api/v1/convert/file/pdf', filename, data, {}, api_key)))
+    elif operation == 'pdf_to_word':
         for url in stirling_urls:
-            candidates.append((f"stirling:{url}", lambda u=url: _post_provider(
-                u, "/api/v1/convert/pdf/word", filename, data, {"outputFormat": "docx"}, api_key)))
-    elif operation == "ocr":
-        languages = os.getenv("PDF_OCR_LANGUAGES", "ara,eng")
+            candidates.append(('stirling:' + url, lambda u=url: _post_provider(u, '/api/v1/convert/pdf/word', filename, data, {'outputFormat': 'docx'}, api_key)))
+    elif operation == 'ocr':
+        languages = os.getenv('PDF_OCR_LANGUAGES', 'ara,eng')
         for url in stirling_urls:
-            candidates.append((f"stirling:{url}", lambda u=url: _post_provider(
-                u, "/api/v1/misc/ocr-pdf", filename, data,
-                [("languages", language) for language in languages.split(",") if language] + [("ocrType", "skip-text")], api_key)))
-    elif operation == "remote_compress":
+            fields = [('languages', language) for language in languages.split(',') if language] + [('ocrType', 'skip-text')]
+            candidates.append(('stirling:' + url, lambda u=url, f=fields: _post_provider(u, '/api/v1/misc/ocr-pdf', filename, data, f, api_key)))
+    elif operation == 'remote_compress':
         for url in stirling_urls:
-            candidates.append((f"stirling:{url}", lambda u=url: _post_provider(
-                u, "/api/v1/misc/compress-pdf", filename, data, {"optimizeLevel": "5"}, api_key)))
-
+            candidates.append(('stirling:' + url, lambda u=url: _post_provider(u, '/api/v1/misc/compress-pdf', filename, data, {'optimizeLevel': '5'}, api_key)))
     if not candidates:
-        raise HTTPException(503, "لا يوجد محرك خارجي مجاني مضبوط لهذه العملية.")
-
+        raise HTTPException(503, 'لا يوجد محرك مجاني مضبوط لهذه العملية.')
     candidates.sort(key=lambda item: provider_latency.get(item[0], 999999))
     errors = []
     for name, call in candidates:
@@ -273,16 +336,13 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
         try:
             result = await call()
             elapsed = time.perf_counter() - started
-            provider_latency[name] = elapsed if name not in provider_latency else (
-                provider_latency[name] * 0.7 + elapsed * 0.3
-            )
+            provider_latency[name] = elapsed if name not in provider_latency else provider_latency[name] * 0.7 + elapsed * 0.3
             provider_failures[name] = 0
             return result
         except Exception as exc:
             provider_failures[name] += 1
-            errors.append(f"{name}: {type(exc).__name__}")
-    raise HTTPException(502, "تعذرت المعالجة عبر المحركات المتاحة: " + "; ".join(errors))
-
+            errors.append(name + ': ' + type(exc).__name__)
+    raise HTTPException(502, 'تعذرت المعالجة عبر المحركات المتاحة: ' + '; '.join(errors))
 
 @app.get("/")
 async def root():
