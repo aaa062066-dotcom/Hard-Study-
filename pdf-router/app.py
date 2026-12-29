@@ -302,7 +302,7 @@ async def _pdfbear_call(tool: str, filename: str, data: bytes) -> bytes:
         raise RuntimeError('PDFBEAR API key is not configured')
     if len(data) > 50 * 1024 * 1024:
         raise RuntimeError('PDFBEAR free tier accepts files up to 50 MB')
-    if tool in {'pdf-to-word', 'ocr-pdf', 'compress-pdf'}:
+    if tool in {'pdf-to-word', 'scan-to-pdfa', 'compress-pdf'}:
         _verify_pdf(data)
         if len(PdfReader(io.BytesIO(data), strict=False).pages) > 30:
             raise RuntimeError('PDFBEAR free tier is limited to 30 pages')
@@ -329,7 +329,7 @@ async def _pdfbear_call(tool: str, filename: str, data: bytes) -> bytes:
                     raise RuntimeError('PDFBEAR returned an empty result')
                 if tool == 'pdf-to-word' and not downloaded.content.startswith(b'PK'):
                     raise RuntimeError('PDFBEAR returned a non-DOCX file')
-                if tool in {'word-to-pdf', 'ocr-pdf', 'compress-pdf'} and not downloaded.content.startswith(b'%PDF'):
+                if tool in {'word-to-pdf', 'scan-to-pdfa', 'compress-pdf'} and not downloaded.content.startswith(b'%PDF'):
                     raise RuntimeError('PDFBEAR returned a non-PDF file')
                 return downloaded.content
             if status.get('status') in {'failed', 'needs_action'}:
@@ -352,7 +352,7 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
     if operation == 'word_to_pdf' and os.getenv('PDFBEAR_API_KEY'):
         candidates.append(('pdfbear', lambda: _pdfbear_call('word-to-pdf', filename, data)))
     if operation == 'ocr' and os.getenv('PDFBEAR_API_KEY'):
-        candidates.append(('pdfbear', lambda: _pdfbear_call('ocr-pdf', filename, data)))
+        candidates.append(('pdfbear', lambda: _pdfbear_call('scan-to-pdfa', filename, data)))
     if operation == 'remote_compress' and os.getenv('PDFBEAR_API_KEY'):
         candidates.append(('pdfbear', lambda: _pdfbear_call('compress-pdf', filename, data)))
     if operation == 'word_to_pdf':
@@ -445,7 +445,7 @@ async def compress(file: UploadFile = File(...), x_pdf_router_token: str | None 
     data = await _read_upload(file)
     async with JOB_SEMAPHORE:
         result = _compress(data)
-    if len(result) >= len(data) and (_urls("STIRLING_URLS") or os.getenv("PDFCONVERSIONAPI_KEY")):
+    if len(result) >= len(data) and (_urls("STIRLING_URLS") or os.getenv("PDFCONVERSIONAPI_KEY") or os.getenv("PDFBEAR_API_KEY")):
         try:
             result = await _run_remote("remote_compress", file.filename or "document.pdf", data)
         except HTTPException:
@@ -492,7 +492,7 @@ async def extract_text(file: UploadFile = File(...), x_pdf_router_token: str | N
     _auth(x_pdf_router_token)
     data = await _read_upload(file)
     result = _extract_text(data)
-    if not result.strip() and _urls("STIRLING_URLS"):
+    if not result.strip() and (_urls("STIRLING_URLS") or os.getenv("PDFBEAR_API_KEY")):
         async with JOB_SEMAPHORE:
             searchable_pdf = await _run_remote("ocr", file.filename or "scan.pdf", data)
         result = _extract_text(searchable_pdf)
