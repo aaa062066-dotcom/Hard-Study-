@@ -12,7 +12,7 @@ This file describes the current experimental routing policy. Free quotas are lim
 | Text to Word | python-docx | None | Supports font/size settings and Markdown-style heading recognition. |
 | Word to PDF | PDFConversionAPI | PDFBEAR, Gotenberg, then Stirling | PDFConversionAPI free quota: 250 conversions/month, up to 10 MB per request. |
 | PDF to Word | PDFConversionAPI | PDFBEAR, then Stirling | PDFBEAR free quota: 100 jobs/month, up to 50 MB and 30 pages. DOCX results are not watermarked. |
-| OCR | PDFBEAR free API | Self-hosted Stirling | PDFBEAR OCR is available on its free tier; validate Arabic recognition quality on sample documents. Stirling can be configured with Arabic and English Tesseract packs. |
+| OCR | Self-hosted Stirling (Arabic/English packs) | PDFBEAR `scan-to-pdfa` | PDFBEAR's OCR is optimized for printed English and Chinese; Arabic recognition is not guaranteed. Use PDFBEAR only as a best-effort fallback for other languages. |
 | Extract text | Local PyMuPDF | Stirling OCR if no text layer exists | Scanned documents use the OCR fallback only when Stirling is configured. |
 
 ## Free-tier controls
@@ -33,7 +33,7 @@ This file describes the current experimental routing policy. Free quotas are lim
 ## Known limitations
 
 - PDFConversionAPI's OCR route is English-only, so it is deliberately not used for Arabic OCR.
-- PDFBEAR is opt-in because its result files may remain available for up to 30 days. Arabic OCR quality must be verified before relying on it for Arabic scans.
+- PDFBEAR is opt-in because its result files may remain available for up to 30 days. Its OCR model is optimized for printed English and Chinese, not Arabic; Arabic scans should use Stirling configured with Arabic language packs.
 - PDF-to-Word layout fidelity depends on the source PDF and conversion engine; output must be checked before being returned.
 - OCR quality depends on scan resolution, rotation, noise, and language packs.
 - Render Free is not suitable for always-on low-latency service. The bot integration must show a clear processing state and tolerate a cold start.
