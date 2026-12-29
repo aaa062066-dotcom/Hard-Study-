@@ -123,7 +123,7 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.ok(pdfMenuCall?.payload.reply_markup?.inline_keyboard?.flat().some(button => button.callback_data === "pdf:op:compress"),
       "PDF menu must expose the compression action");
 
-    const add = message(9, "/add مراجعة نظرية السيطرة / 2027-01-07 09:00 / 4");
+    const add = message(3, "/add مراجعة نظرية السيطرة / 2027-01-07 09:00 / 4");
     assert.deepEqual(await sendUpdate(add), { ok: true });
     const firstTask = DB.database.prepare("SELECT title,due_text,priority,is_done FROM hs_tasks WHERE id=1").get();
     assert.deepEqual(
@@ -132,7 +132,7 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     );
 
     const callsBeforeTasks = telegramCalls.length;
-    assert.deepEqual(await sendUpdate(message(3, "/tasks")), { ok: true });
+    assert.deepEqual(await sendUpdate(message(4, "/tasks")), { ok: true });
     const taskCalls = telegramCalls.slice(callsBeforeTasks);
     const richTaskMessage = taskCalls.find(call => call.method === "sendRichMessage");
     assert.ok(richTaskMessage, "task screen must be sent through Telegram Rich Messages");
@@ -145,15 +145,15 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.ok(taskCalls.some(call => call.method === "deleteMyCommands"), "bot command scopes should be cleared");
     assert.ok(!taskCalls.some(call => call.method === "setChatMenuButton"), "do not restore Telegram's default command menu button");
 
-    assert.deepEqual(await sendUpdate(callback(9, "task:toggle:1")), { ok: true });
+    assert.deepEqual(await sendUpdate(callback(5, "task:toggle:1")), { ok: true });
     assert.equal(DB.database.prepare("SELECT is_done FROM hs_tasks WHERE id=1").get().is_done, 1);
     assert.ok(telegramCalls.some(call => call.method === "editMessageText" && call.payload.rich_message),
       "task actions should preserve the Rich Message table when updating it");
 
-    assert.deepEqual(await sendUpdate(message(5, "/add تسليم التقرير / 2027-01-08 10:00 / 5")), { ok: true });
-    assert.deepEqual(await sendUpdate(callback(6, "task:reminders:2")), { ok: true });
-    assert.deepEqual(await sendUpdate(callback(7, "task:reminder-add:2")), { ok: true });
-    assert.deepEqual(await sendUpdate(message(8, "15 دقيقة صامت")), { ok: true });
+    assert.deepEqual(await sendUpdate(message(6, "/add تسليم التقرير / 2027-01-08 10:00 / 5")), { ok: true });
+    assert.deepEqual(await sendUpdate(callback(7, "task:reminders:2")), { ok: true });
+    assert.deepEqual(await sendUpdate(callback(8, "task:reminder-add:2")), { ok: true });
+    assert.deepEqual(await sendUpdate(message(9, "15 دقيقة صامت")), { ok: true });
 
     const reminder = DB.database.prepare(
       "SELECT offset_minutes,disable_notification FROM hs_task_reminder_settings WHERE task_id=2"
