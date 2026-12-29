@@ -234,7 +234,7 @@ async function sendTelegramDocument(env, chatId, bytes, filename, mimeType) {
 async function telegramFileBytes(env, fileId) {
   const info = await telegram(env, "getFile", { file_id: fileId });
   if (!info?.file_path) throw new Error("تعذر العثور على الملف في تيليجرام.");
-  const response = await fetch(`${TELEGRAM_API}/file/bot${env.TELEGRAM_BOT_TOKEN}/${info.file_path`);
+  const response = await fetch(`${TELEGRAM_API}/file/bot${env.TELEGRAM_BOT_TOKEN}/${info.file_path}`);
   if (!response.ok) throw new Error("تعذر تنزيل الملف من تيليجرام.");
   return response.arrayBuffer();
 }
