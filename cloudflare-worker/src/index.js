@@ -212,7 +212,16 @@ async function callPdfRouter(env, operation, fields, upload) {
   if (Array.isArray(upload)) {
     for (const item of upload) form.append(item.field || "files", new Blob([item.bytes], { type: item.type || "application/pdf" }), item.name || "file.pdf");
   } else if (upload) form.append(upload.field || "file", new Blob([upload.bytes], { type: upload.type || "application/octet-stream" }), upload.name || "file.bin");
-  const response = await fetch(base + "/v1/" + operation, {
+  const routerOperation = ({
+    images_to_pdf: "images-to-pdf",
+    text_to_pdf: "text-to-pdf",
+    text_to_word: "text-to-word",
+    extract_text: "extract-text",
+    pdf_to_word: "pdf-to-word",
+    word_to_pdf: "word-to-pdf",
+    remote_compress: "remote-compress"
+  })[operation] || operation;
+  const response = await fetch(base + "/v1/" + routerOperation, {
     method: "POST",
     headers: { "X-PDF-Router-Token": env.PDF_ROUTER_TOKEN },
     body: form
@@ -313,8 +322,11 @@ async function processPdfMessage(env, message, operation) {
       const disposition = response.headers.get("content-disposition") || "";
       const match = disposition.match(/filename="?([^";]+)"?/i);
       const outputName = match?.[1] || (operation === "images_to_pdf" ? "images.pdf" : "processed.pdf");
-      const mime = operation === "word_to_pdf" || operation === "compress" || operation === "split" || operation === "images_to_pdf" || operation === "ocr"
-        ? "application/pdf" : "application/octet-stream";
+      const mime = operation === "text_to_pdf" || operation === "word_to_pdf" || operation === "compress" || operation === "split" || operation === "images_to_pdf" || operation === "ocr"
+        ? "application/pdf"
+        : operation === "text_to_word" || operation === "pdf_to_word"
+          ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          : "application/octet-stream";
       await sendTelegramDocument(env, chatId, result, outputName, mime);
     }
     await setState(env.DB, userId, "");
