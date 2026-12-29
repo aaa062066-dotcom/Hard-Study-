@@ -29,6 +29,8 @@ from reportlab.pdfgen import canvas
 APP_VERSION = "pdf-smart-router-experimental-0.1.0"
 MAX_UPLOAD_MB = int(os.getenv("PDF_MAX_UPLOAD_MB", "40"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+MAX_BATCH_MB = int(os.getenv("PDF_MAX_BATCH_MB", "60"))
+MAX_BATCH_BYTES = MAX_BATCH_MB * 1024 * 1024
 REQUEST_TIMEOUT = float(os.getenv("PDF_PROVIDER_TIMEOUT", "45"))
 MAX_CONCURRENT_JOBS = max(1, int(os.getenv("PDF_MAX_CONCURRENT_JOBS", "1")))
 JOB_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENT_JOBS)
@@ -68,6 +70,18 @@ async def _read_upload(file: UploadFile) -> bytes:
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, f"الحد الأقصى للملف {MAX_UPLOAD_MB} MB.")
     return data
+
+
+async def _read_uploads(files: list[UploadFile]) -> list[bytes]:
+    payloads = []
+    total = 0
+    for file in files:
+        data = await _read_upload(file)
+        total += len(data)
+        if total > MAX_BATCH_BYTES:
+            raise HTTPException(413, f"الحد الأقصى لمجموع الملفات {MAX_BATCH_MB} MB.")
+        payloads.append(data)
+    return payloads
 
 
 def _verify_pdf(data: bytes) -> None:
@@ -373,7 +387,7 @@ async def health():
                         "gotenberg_configured": bool(_urls("GOTENBERG_URLS")),
                         "pdfconversionapi_configured": bool(os.getenv("PDFCONVERSIONAPI_KEY")),
                         "pdfbear_configured": bool(os.getenv("PDFBEAR_API_KEY"))},
-            "limits": {"max_upload_mb": MAX_UPLOAD_MB, "max_concurrent_jobs": MAX_CONCURRENT_JOBS}}
+            "limits": {"max_upload_mb": MAX_UPLOAD_MB, "max_batch_mb": MAX_BATCH_MB, "max_concurrent_jobs": MAX_CONCURRENT_JOBS}}
 
 
 @app.get("/v1/capabilities")
@@ -393,7 +407,7 @@ async def merge(files: list[UploadFile] = File(...), x_pdf_router_token: str | N
     if len(files) < 2:
         raise HTTPException(400, "أرفق ملفي PDF على الأقل.")
     async with JOB_SEMAPHORE:
-        payloads = [await _read_upload(file) for file in files]
+        payloads = await _read_uploads(files)
         result = _merge(payloads)
     return _pdf_response(result, "merged.pdf")
 
@@ -428,7 +442,8 @@ async def compress(file: UploadFile = File(...), x_pdf_router_token: str | None 
 async def images_to_pdf(files: list[UploadFile] = File(...), x_pdf_router_token: str | None = Header(default=None)):
     _auth(x_pdf_router_token)
     async with JOB_SEMAPHORE:
-        payloads = [(f.filename or "image", await _read_upload(f)) for f in files]
+        raw_files = await _read_uploads(files)
+        payloads = [(f.filename or "image", data) for f, data in zip(files, raw_files)]
         result = _images_to_pdf(payloads)
     return _pdf_response(result, "images.pdf")
 
