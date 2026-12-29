@@ -4,9 +4,15 @@ import asyncio
 import io
 import os
 import time
-import zipfile
 from collections import defaultdict
 from typing import Callable
+from pathlib import Path
+import re
+
+import arabic_reshaper
+from bidi.algorithm import get_display
+from docx import Document
+from docx.shared import Pt
 
 import fitz
 import httpx
@@ -131,22 +137,72 @@ def _images_to_pdf(files: list[tuple[str, bytes]]) -> bytes:
     return output.getvalue()
 
 
+ARABIC_FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+ARABIC_FONT_READY = False
+try:
+    if Path(ARABIC_FONT_PATH).exists():
+        pdfmetrics.registerFont(TTFont("DejaVu", ARABIC_FONT_PATH))
+        ARABIC_FONT_READY = True
+except Exception:
+    ARABIC_FONT_READY = False
+
+def _shape_text(value: str) -> str:
+    return get_display(arabic_reshaper.reshape(value))
+
 def _text_to_pdf(text: str, font_size: int = 12) -> bytes:
     output = io.BytesIO()
     page = canvas.Canvas(output, pagesize=A4)
     width, height = A4
-    page.setFont("Helvetica", max(7, min(font_size, 28)))
+    size = max(7, min(font_size, 28))
+    font = "DejaVu" if ARABIC_FONT_READY else "Helvetica"
     y = height - 48
-    for line in text.splitlines() or [""]:
-        if y < 48:
-            page.showPage()
-            page.setFont("Helvetica", max(7, min(font_size, 28)))
-            y = height - 48
-        page.drawString(42, y, line[:160])
-        y -= max(14, font_size * 1.5)
+    for raw_line in text.splitlines() or ['']:
+        heading = raw_line.lstrip().startswith('#')
+        line_size = min(30, size + 2) if heading else size
+        page.setFont(font, line_size)
+        visual = _shape_text(raw_line) if ARABIC_FONT_READY else raw_line
+        words = visual.split()
+        wrapped, current = [], ''
+        for word in words:
+            candidate = (current + ' ' + word).strip()
+            if current and pdfmetrics.stringWidth(candidate, font, line_size) > width - 84:
+                wrapped.append(current)
+                current = word
+            else:
+                current = candidate
+        wrapped.append(current)
+        for rendered in wrapped:
+            if y < 48:
+                page.showPage()
+                y = height - 48
+                page.setFont(font, line_size)
+            page.drawRightString(width - 42, y, rendered)
+            y -= max(14, line_size * 1.55)
     page.save()
     return output.getvalue()
 
+def _text_to_docx(text: str, font_name: str = 'Arial', font_size: int = 12) -> bytes:
+    document = Document()
+    normal = document.styles['Normal']
+    normal.font.name = (font_name or 'Arial')[:40]
+    normal.font.size = Pt(max(7, min(font_size, 28)))
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            document.add_paragraph('')
+        elif line.startswith('# '):
+            document.add_heading(line[2:].strip(), level=1)
+        elif line.startswith('## '):
+            document.add_heading(line[3:].strip(), level=2)
+        elif line.startswith('### '):
+            document.add_heading(line[4:].strip(), level=3)
+        elif line.startswith(('الفصل ', 'المبحث ', 'المقدمة ', 'الخاتمة ', 'Chapter ', 'Section ')):
+            document.add_heading(line, level=1)
+        else:
+            document.add_paragraph(line)
+    output = io.BytesIO()
+    document.save(output)
+    return output.getvalue()
 
 def _extract_text(data: bytes) -> bytes:
     _verify_pdf(data)
@@ -205,7 +261,7 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
         for url in stirling_urls:
             candidates.append((f"stirling:{url}", lambda u=url: _post_provider(
                 u, "/api/v1/misc/ocr-pdf", filename, data,
-                {"languages": languages, "ocrType": "skip-text"}, api_key)))
+                [("languages", language) for language in languages.split(",") if language] + [("ocrType", "skip-text")], api_key)))
     elif operation == "remote_compress":
         for url in stirling_urls:
             candidates.append((f"stirling:{url}", lambda u=url: _post_provider(
@@ -306,6 +362,17 @@ async def text_to_pdf(text: str = Form(...), font_size: int = Form(12),
         result = _text_to_pdf(text, font_size)
     return _pdf_response(result, "text.pdf")
 
+
+@app.post("/v1/text-to-word")
+async def text_to_word(text: str = Form(...), font_name: str = Form('Arial'), font_size: int = Form(12),
+                       x_pdf_router_token: str | None = Header(default=None)):
+    _auth(x_pdf_router_token)
+    if len(text) > 200_000:
+        raise HTTPException(413, "النص طويل جداً.")
+    async with JOB_SEMAPHORE:
+        result = _text_to_docx(text, font_name, font_size)
+    return _pdf_response(result, "text.docx",
+                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
 @app.post("/v1/extract-text")
 async def extract_text(file: UploadFile = File(...), x_pdf_router_token: str | None = Header(default=None)):
