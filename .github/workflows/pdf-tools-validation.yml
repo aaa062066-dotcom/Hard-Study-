@@ -51,13 +51,25 @@ jobs:
               "6. Discussion",
               "- Interpret and analyze the results.",
           ]
-          items = smart_word.classify_lines(source)
+          items = smart_word.classify_lines(source + ["| Item | Reading | Unit |", "| Voltage | 14.8 | V |"])
           assert items[0]["kind"] == "title", items[0]
+          assert smart_word._template_settings("unknown")["font"] == "Arial"
+          assert items[-1]["kind"] == "table", items[-1]
           assert items[1]["kind"] == "h1", items[1]
           assert items[2]["kind"] == "bullet", items[2]
           assert any(item["kind"] == "h1" and item["text"] == "3. Introduction" for item in items)
 
           with TemporaryDirectory() as tmp:
+              pdf_path = Path(tmp) / "source.pdf"
+              pdf_canvas = canvas.Canvas(str(pdf_path))
+              pdf_canvas.setFont("Helvetica-Bold", 20)
+              pdf_canvas.drawString(72, 760, "Laboratory Report")
+              pdf_canvas.setFont("Helvetica", 11)
+              pdf_canvas.drawString(72, 720, "1. Introduction")
+              pdf_canvas.save()
+              extracted, sizes = smart_word.extract_pdf_lines(pdf_path)
+              assert extracted and sizes and max(sizes) >= 19
+
               output = Path(tmp) / "lab_report.docx"
               # Exercise the actual writer with a minimal fake PDF-tools adapter.
               class FakePdfTools:
@@ -72,7 +84,9 @@ jobs:
               texts = [p.text for p in doc.paragraphs]
               assert "Steps to Write an Ideal Laboratory Report" in texts
               assert "3. Introduction" in texts
+              assert doc.paragraphs[0].alignment == 1
               assert any(p.style.name == "List Bullet" for p in doc.paragraphs)
+              assert len(doc.tables) == 1
               assert doc.sections[0].top_margin.cm == 2
               assert doc.styles["Normal"].font.size.pt == 12
 
