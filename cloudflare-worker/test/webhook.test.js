@@ -113,8 +113,17 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.deepEqual(await sendUpdate(message(1, "/start")), { ok: true });
     assert.equal(DB.database.prepare("SELECT COUNT(*) AS n FROM hs_users").get().n, 1);
     assert.equal(DB.database.prepare("SELECT COUNT(*) AS n FROM hs_user_panels").get().n, 1);
+    const homeCall = telegramCalls.find(call => call.method === "sendMessage" && String(call.payload.text || "").includes("هلا بيك"));
+    assert.ok(homeCall?.payload.reply_markup?.inline_keyboard?.flat().some(button => button.callback_data === "pdf:menu"),
+      "home keyboard must expose the PDF tools menu");
 
-    const add = message(2, "/add مراجعة نظرية السيطرة / 2027-01-07 09:00 / 4");
+    assert.deepEqual(await sendUpdate(callback(2, "pdf:menu")), { ok: true });
+    const pdfMenuCall = telegramCalls.filter(call => call.method === "editMessageText").at(-1);
+    assert.ok(String(pdfMenuCall?.payload.text || "").includes("أدوات PDF"), "PDF callback must open its menu");
+    assert.ok(pdfMenuCall?.payload.reply_markup?.inline_keyboard?.flat().some(button => button.callback_data === "pdf:op:compress"),
+      "PDF menu must expose the compression action");
+
+    const add = message(9, "/add مراجعة نظرية السيطرة / 2027-01-07 09:00 / 4");
     assert.deepEqual(await sendUpdate(add), { ok: true });
     const firstTask = DB.database.prepare("SELECT title,due_text,priority,is_done FROM hs_tasks WHERE id=1").get();
     assert.deepEqual(
@@ -136,7 +145,7 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.ok(taskCalls.some(call => call.method === "deleteMyCommands"), "bot command scopes should be cleared");
     assert.ok(!taskCalls.some(call => call.method === "setChatMenuButton"), "do not restore Telegram's default command menu button");
 
-    assert.deepEqual(await sendUpdate(callback(4, "task:toggle:1")), { ok: true });
+    assert.deepEqual(await sendUpdate(callback(9, "task:toggle:1")), { ok: true });
     assert.equal(DB.database.prepare("SELECT is_done FROM hs_tasks WHERE id=1").get().is_done, 1);
     assert.ok(telegramCalls.some(call => call.method === "editMessageText" && call.payload.rich_message),
       "task actions should preserve the Rich Message table when updating it");
