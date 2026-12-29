@@ -351,8 +351,6 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
         candidates.append(('pdfbear', lambda: _pdfbear_call('pdf-to-word', filename, data)))
     if operation == 'word_to_pdf' and os.getenv('PDFBEAR_API_KEY'):
         candidates.append(('pdfbear', lambda: _pdfbear_call('word-to-pdf', filename, data)))
-    if operation == 'ocr' and os.getenv('PDFBEAR_API_KEY'):
-        candidates.append(('pdfbear', lambda: _pdfbear_call('scan-to-pdfa', filename, data)))
     if operation == 'remote_compress' and os.getenv('PDFBEAR_API_KEY'):
         candidates.append(('pdfbear', lambda: _pdfbear_call('compress-pdf', filename, data)))
     if operation == 'word_to_pdf':
@@ -368,6 +366,8 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
         for url in stirling_urls:
             fields = [('languages', language) for language in languages.split(',') if language] + [('ocrType', 'skip-text')]
             candidates.append(('stirling:' + url, lambda u=url, f=fields: _post_provider(u, '/api/v1/misc/ocr-pdf', filename, data, f, api_key)))
+        if os.getenv('PDFBEAR_API_KEY'):
+            candidates.append(('pdfbear', lambda: _pdfbear_call('scan-to-pdfa', filename, data)))
     elif operation == 'remote_compress':
         for url in stirling_urls:
             candidates.append(('stirling:' + url, lambda u=url: _post_provider(u, '/api/v1/misc/compress-pdf', filename, data, {'optimizeLevel': '5'}, api_key)))
