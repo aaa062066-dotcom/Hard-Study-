@@ -181,8 +181,14 @@ def _text_to_pdf(text: str, font_size: int = 12) -> bytes:
 def _text_to_docx(text: str, font_name: str = 'Arial', font_size: int = 12) -> bytes:
     document = Document()
     normal = document.styles['Normal']
-    normal.font.name = (font_name or 'Arial')[:40]
-    normal.font.size = Pt(max(7, min(font_size, 28)))
+    chosen_font = (font_name or 'Arial')[:40]
+    chosen_size = max(7, min(font_size, 28))
+    normal.font.name = chosen_font
+    normal.font.size = Pt(chosen_size)
+    for style_name in ('Heading 1', 'Heading 2', 'Heading 3'):
+        heading_style = document.styles[style_name]
+        heading_style.font.name = chosen_font
+        heading_style.font.size = Pt(min(30, chosen_size + 2))
     for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line:
@@ -262,6 +268,10 @@ async def _pdfconversion_call(operation: str, filename: str, data: bytes) -> byt
     result = base64.b64decode(files[0]['FileData'], validate=True)
     if not result:
         raise RuntimeError('PDFConversionAPI returned an empty file')
+    if target == 'pdf' and not result.startswith(b'%PDF'):
+        raise RuntimeError('PDFConversionAPI returned a non-PDF file')
+    if target == 'docx' and not result.startswith(b'PK'):
+        raise RuntimeError('PDFConversionAPI returned a non-DOCX file')
     return result
 
 async def _pdfbear_call(tool: str, filename: str, data: bytes) -> bytes:
@@ -295,6 +305,8 @@ async def _pdfbear_call(tool: str, filename: str, data: bytes) -> bytes:
                 downloaded.raise_for_status()
                 if not downloaded.content:
                     raise RuntimeError('PDFBEAR returned an empty result')
+                if tool == 'pdf-to-word' and not downloaded.content.startswith(b'PK'):
+                    raise RuntimeError('PDFBEAR returned a non-DOCX file')
                 return downloaded.content
             if status.get('status') in {'failed', 'needs_action'}:
                 message = (status.get('error') or {}).get('message', 'job failed')
