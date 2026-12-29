@@ -18,6 +18,8 @@ services:
         value: "1"
       - key: PDF_PROVIDER_TIMEOUT
         value: "45"
+      - key: PDF_COMPRESSION_PRESET
+        value: "ebook"
       - key: PDF_OCR_LANGUAGES
         value: "ara,eng"
       - key: PDF_ROUTER_TOKEN
