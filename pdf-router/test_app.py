@@ -59,12 +59,23 @@ class PdfRouterUnitTests(unittest.TestCase):
 
 
 class PdfRouterProviderTests(unittest.IsolatedAsyncioTestCase):
-    async def test_pdfbear_is_used_for_arabic_ocr_when_configured(self):
+    async def test_pdfbear_is_used_as_ocr_fallback_when_configured(self):
         with patch.dict(os.environ, {"PDFBEAR_API_KEY": "test-key"}, clear=True):
             with patch("app._pdfbear_call", new=AsyncMock(return_value=b"%PDF-test")) as provider:
                 result = await _run_remote("ocr", "scan.pdf", sample_pdf())
                 self.assertEqual(result, b"%PDF-test")
                 provider.assert_awaited_once_with("scan-to-pdfa", "scan.pdf", sample_pdf())
+
+
+    async def test_stirling_ocr_is_preferred_over_pdfbear(self):
+        with patch.dict(os.environ, {"PDFBEAR_API_KEY": "test-key"}, clear=True):
+            with patch("app._urls", return_value=["https://stirling.example"]):
+                with patch("app._post_provider", new=AsyncMock(return_value=b"%PDF-stirling")) as stirling:
+                    with patch("app._pdfbear_call", new=AsyncMock(return_value=b"%PDF-bear")) as pdfbear:
+                        result = await _run_remote("ocr", "scan.pdf", sample_pdf())
+                        self.assertEqual(result, b"%PDF-stirling")
+                        stirling.assert_awaited_once()
+                        pdfbear.assert_not_awaited()
 
 
 if __name__ == "__main__":
