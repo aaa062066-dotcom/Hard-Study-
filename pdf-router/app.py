@@ -204,9 +204,7 @@ def _text_to_docx(text: str, font_name: str = 'Arial', font_size: int = 12) -> b
 def _extract_text(data: bytes) -> bytes:
     _verify_pdf(data)
     document = fitz.open(stream=data, filetype="pdf")
-    text = "
-
-".join(page.get_text("text") for page in document)
+    text = "\n\n".join(page.get_text("text") for page in document)
     document.close()
     return text.encode("utf-8")
 
@@ -355,7 +353,7 @@ async def root():
 async def health():
     return {"status": "online", "version": APP_VERSION,
             "engines": {"local": "ready", "stirling_configured": bool(_urls("STIRLING_URLS")),
-                        "gotenberg_configured": bool(_urls("GOTENBERG_URLS"))},
+                        "gotenberg_configured": bool(_urls("GOTENBERG_URLS")),\n                        "pdfconversionapi_configured": bool(os.getenv("PDFCONVERSIONAPI_KEY")),\n                        "pdfbear_configured": bool(os.getenv("PDFBEAR_API_KEY"))},
             "limits": {"max_upload_mb": MAX_UPLOAD_MB, "max_concurrent_jobs": MAX_CONCURRENT_JOBS}}
 
 
@@ -397,8 +395,13 @@ async def compress(file: UploadFile = File(...), x_pdf_router_token: str | None 
     data = await _read_upload(file)
     async with JOB_SEMAPHORE:
         result = _compress(data)
-    if len(result) >= len(data):
-        result = await _run_remote("remote_compress", file.filename or "document.pdf", data)
+    if len(result) >= len(data) and _urls("STIRLING_URLS"):
+        try:
+            result = await _run_remote("remote_compress", file.filename or "document.pdf", data)
+        except HTTPException:
+            result = data
+    elif len(result) >= len(data):
+        result = data
     return _pdf_response(result, "compressed.pdf")
 
 
