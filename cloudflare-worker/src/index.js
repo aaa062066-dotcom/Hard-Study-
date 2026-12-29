@@ -201,8 +201,10 @@ const PDF_PROMPTS = {
   word_to_pdf: "📘 أرسل ملف Word لتحويله إلى PDF. تتطلب هذه العملية محرك تحويل خارجي مجاني مضبوط.",
   ocr: "🔎 أرسل ملف PDF ممسوحاً ضوئياً لإجراء OCR. تتطلب هذه العملية محرك OCR مجاني مضبوط."
 };
+const DEFAULT_PDF_ROUTER_URL = "https://hard-study-pdf-router-production.up.railway.app";
+
 async function callPdfRouter(env, operation, fields, upload) {
-  let base = String(env.PDF_ROUTER_URL || "");
+  let base = String(env.PDF_ROUTER_URL || DEFAULT_PDF_ROUTER_URL);
   while (base.endsWith("/")) base = base.slice(0, -1);
   if (!base || !env.PDF_ROUTER_TOKEN) throw new Error("خدمة PDF غير مربوطة بالكامل. تحقق من إعدادات Preview.");
   const form = new FormData();
@@ -932,6 +934,16 @@ export default {
     }
     if(request.method==="GET"&&url.pathname==="/calculator") return Response.redirect(new URL("/calculator/",request.url),301);
     if(request.method==="GET"&&url.pathname.startsWith("/calculator/")) return env.ASSETS.fetch(request);
+    if(request.method==="GET"&&url.pathname==="/health/pdf") {
+      const routerUrl = String(env.PDF_ROUTER_URL || DEFAULT_PDF_ROUTER_URL);
+      return json({
+        service:"Hard Study PDF Preview",
+        router_url_configured:Boolean(routerUrl),
+        router_url_host:routerUrl ? new URL(routerUrl).host : null,
+        router_token_configured:Boolean(env.PDF_ROUTER_TOKEN),
+        ready:Boolean(routerUrl && env.PDF_ROUTER_TOKEN)
+      });
+    }
     if(request.method==="GET"&&url.pathname==="/health/db") {
       try {
         await ensureTables(env.DB);
