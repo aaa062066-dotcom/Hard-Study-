@@ -1072,7 +1072,21 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     ]});
     return;
   }
-  if(data==="pdf:smart:back") { await previewPendingDocument(env,chatId,userId); return; }
+  if(data==="pdf:smart:back") {
+    try {
+      // Rebuild and resend the complete PDF preview when returning from the smart-format menu.
+      await previewPendingDocument(env,chatId,userId);
+    } catch(error) {
+      const reason=String(error?.message||"تعذرت إعادة إنشاء المعاينة.");
+      await showPanel(env,chatId,userId,"⚠️ لم أتمكن من إعادة إرسال ملف المعاينة.\n\n"+reason,{
+        inline_keyboard:[
+          [{text:"🔄 إعادة إرسال المعاينة",callback_data:"pdf:smart:back"}],
+          [{text:"⬅️ قائمة أدوات PDF",callback_data:"pdf:menu"}]
+        ]
+      });
+    }
+    return;
+  }
   if(data.startsWith("pdf:preview:color:")) {
     const selected=data.slice("pdf:preview:color:".length);
     if(!["mono","multi"].includes(selected)) return;
