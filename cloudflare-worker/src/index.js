@@ -569,7 +569,6 @@ async function previewPendingDocument(env,chatId,userId) {
     margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
     line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing??4,
     font_name:layoutOptions.font_name||"Arial",heading_overrides:JSON.stringify(layoutOptions.heading_overrides||{})};
-  await showPanel(env,chatId,userId,"⏳ أجهّز معاينة كاملة للملف بالتنسيق الحالي...");
   const {bytes}=await callPdfRouter(env,"text_to_pdf",fields,null);
   const base=String(row.source_name||"document").replace(/\.[^.]+$/,"").replace(/[^\\w\\u0600-\\u06ff -]/g,"_").slice(0,55)||"document";
   const modeLabel=colorMode==="mono"?"لون موحّد":"ألوان متعددة";
@@ -644,8 +643,15 @@ async function handlePdfEditorApi(request,env) {
       margin_top:options.margin_top,margin_bottom:options.margin_bottom,margin_left:options.margin_left,
       margin_right:options.margin_right,line_spacing:options.line_spacing,paragraph_spacing:options.paragraph_spacing,
       font_name:options.font_name,heading_overrides:JSON.stringify(options.heading_overrides||{})};
-    const {bytes}=await callPdfRouter(env,"text_to_pdf",fields,null);
-    return new Response(bytes,{status:200,headers:{"content-type":"application/pdf","cache-control":"no-store"}});
+    const {bytes:pdfBytes}=await callPdfRouter(env,"text_to_pdf",fields,null);
+    const {bytes:imageBytes}=await callPdfRouter(env,"pdf-preview-images",{},{
+      field:"file",bytes:pdfBytes,name:"preview.pdf",type:"application/pdf"
+    });
+    let previewImages;
+    try { previewImages=JSON.parse(new TextDecoder().decode(imageBytes)); }
+    catch { throw new Error("تعذر قراءة صور معاينة PDF."); }
+    if(!Array.isArray(previewImages?.pages)||!previewImages.pages.length) throw new Error("لم يتم إنشاء صفحات المعاينة.");
+    return json(previewImages,200,{"cache-control":"no-store"});
   }
   if(body.action==="save") {
     await env.DB.prepare("UPDATE hs_pdf_pending_word SET operation=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?")
