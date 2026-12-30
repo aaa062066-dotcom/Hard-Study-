@@ -126,7 +126,7 @@ def parse_blocks(text: str) -> list[dict[str, str]]:
         heading = HEADING_RE.match(raw)
         if heading:
             level = len(raw) - len(raw.lstrip("#"))
-            blocks.append({"kind": "title" if first and level == 1 else ("h1" if level <= 2 else "h2"), "text": raw[level:].strip()})
+            blocks.append({"kind": "h1" if level <= 2 else "h2", "text": raw[level:].strip()})
         elif BULLET_RE.match(raw):
             blocks.append({"kind": "bullet", "text": BULLET_RE.sub("", raw, count=1)})
         elif NUMBER_RE.match(raw):
