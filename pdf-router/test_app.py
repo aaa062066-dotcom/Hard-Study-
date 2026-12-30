@@ -52,6 +52,18 @@ class PdfRouterUnitTests(unittest.TestCase):
         result = _text_to_pdf("اختبار تحويل النص العربي إلى PDF")
         self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
 
+    def test_user_heading_overrides_are_applied_to_word_output(self):
+        source = "Document name\\nA manually selected heading\\nA paragraph with enough text to remain body content."
+        result = _text_to_docx(source, heading_overrides={"A manually selected heading": "h1"})
+        document = Document(io.BytesIO(result))
+        self.assertEqual(document.paragraphs[0].style.name, "Title")
+        self.assertEqual(document.paragraphs[1].style.name, "Heading 1")
+        self.assertEqual(document.paragraphs[2].style.name, "Normal")
+
+    def test_user_heading_overrides_are_applied_to_pdf_parser(self):
+        blocks = parse_blocks("Document name\\nSection picked by user\\nBody paragraph", {"Section picked by user": "h2"})
+        self.assertEqual(blocks[1]["kind"], "h2")
+
     def test_text_to_word_creates_docx_and_recognizes_headings(self):
         result = _text_to_docx("# Main heading\nBody text", "Arial", 12)
         document = Document(io.BytesIO(result))
