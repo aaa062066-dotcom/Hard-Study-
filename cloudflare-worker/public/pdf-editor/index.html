@@ -262,7 +262,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
    if(!options.h1_color)options.h1_color=config.colorMode==="mono"?"#000000":"#1F4E79";
    if(!options.h2_color)options.h2_color=config.colorMode==="mono"?"#000000":"#007078";
    if(!options.body_color)options.body_color="#23262A";
-   el("document_text").value=typeof config.text==="string"?config.text:"";lastTextValue=el("document_text").value;
+   setDocumentText(typeof config.text==="string"?config.text:"");lastTextValue=getDocumentText();
    renderHeadingLines(config.headingLines||[]);
    showValues();
    el("save").disabled=false;
@@ -288,18 +288,19 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  });
  for(const key of ["font_name","page_size","orientation","border_style","border_width","page_number_position","border_color","title_color","h1_color","h2_color","body_color"])el(key).addEventListener("change",()=>{snapshot();options[key]=key==="border_width"?Number(el(key).value):el(key).value;schedule()});
  el("font_category").addEventListener("change",()=>{const group=el("font_category").value;const labels={formal:"رسمي",traditional:"تقليدي",decorative:"تجميلي",arabic:"عربي"};for(const optgroup of el("font_name").querySelectorAll("optgroup"))optgroup.hidden=optgroup.label!==labels[group];const first=el("font_name").querySelector("optgroup:not([hidden]) option");if(first){snapshot();el("font_name").value=first.value;options.font_name=first.value;schedule()}});
- function rememberSelection(){selectedRange={start:el("document_text").selectionStart,end:el("document_text").selectionEnd};el("selection_hint").textContent=selectedRange.end>selectedRange.start?"تم تحديد "+(selectedRange.end-selectedRange.start)+" حرفاً. اختر التنسيق ثم اضغط تطبيق.":"حدّد جزءاً من النص أولاً."}
- el("document_text").addEventListener("focus",()=>snapshot());
- el("document_text").addEventListener("select",rememberSelection);el("document_text").addEventListener("keyup",rememberSelection);el("document_text").addEventListener("mouseup",rememberSelection);
+ function rememberSelection(){const editor=el("document_text"),selection=window.getSelection();if(!selection||!selection.rangeCount||!editor.contains(selection.anchorNode)||!editor.contains(selection.focusNode))return;const offset=(node,position)=>{const range=document.createRange();range.selectNodeContents(editor);range.setEnd(node,position);return range.toString().length};const a=offset(selection.anchorNode,selection.anchorOffset),b=offset(selection.focusNode,selection.focusOffset);selectedRange={start:Math.min(a,b),end:Math.max(a,b)};el("selection_hint").textContent=selectedRange.end>selectedRange.start?"تم تحديد "+(selectedRange.end-selectedRange.start)+" حرفاً. اختر اللون أو الخط أو الحجم ثم اضغط تطبيق.":"حدّد جزءاً من النص أولاً."}
+ el("document_text").addEventListener("keyup",rememberSelection);el("document_text").addEventListener("mouseup",rememberSelection);document.addEventListener("selectionchange",rememberSelection);
+ el("document_text").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();document.execCommand("insertText",false,"\\n")}});
+ el("document_text").addEventListener("paste",event=>{event.preventDefault();const text=event.clipboardData?.getData("text/plain")||"";document.execCommand("insertText",false,text)});
  el("document_text").addEventListener("beforeinput",()=>{if(!textEditSnapshot){snapshot();textEditSnapshot=true}});
  el("document_text").addEventListener("blur",()=>{textEditSnapshot=false});
- el("document_text").addEventListener("input",()=>{if(el("document_text").value!==lastTextValue){options.inline_styles=[];lastTextValue=el("document_text").value;}schedule(700)});
+ el("document_text").addEventListener("input",()=>{if(getDocumentText()!==lastTextValue){options.inline_styles=[];lastTextValue=getDocumentText();}schedule(700)});
  function applySelectedStyle(extra={}){const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً داخل مربع تحرير المستند.");return}snapshot();const style={start,end,...extra};options.inline_styles=(options.inline_styles||[]).filter(x=>x.end<=start||x.start>=end);options.inline_styles.push(style);schedule();status("سيتم تطبيق التنسيق على النص المحدد.");}
  el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);applySelectedStyle(style)});
  el("bold_selection").addEventListener("click",()=>applySelectedStyle({bold:true}));
  el("italic_selection").addEventListener("click",()=>applySelectedStyle({italic:true}));
- el("undo").addEventListener("click",()=>{if(!history.length)return;const restored=history.pop();const previousText=restored._document_text;delete restored._document_text;options=restored;if(typeof previousText==="string"){el("document_text").value=previousText;lastTextValue=previousText;}renderHeadingLines(headingLines);showValues();schedule()});
- el("reset").addEventListener("click",()=>{snapshot();const currentText=el("document_text").value;options={...defaults,heading_overrides:{},margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};el("document_text").value=currentText;renderHeadingLines(headingLines);showValues();schedule()});
+ el("undo").addEventListener("click",()=>{if(!history.length)return;const restored=history.pop();const previousText=restored._document_text;delete restored._document_text;options=restored;if(typeof previousText==="string"){setDocumentText(previousText);lastTextValue=previousText;}renderHeadingLines(headingLines);showValues();schedule()});
+ el("reset").addEventListener("click",()=>{snapshot();const currentText=getDocumentText();options={...defaults,heading_overrides:{},margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};setDocumentText(currentText);renderHeadingLines(headingLines);showValues();schedule()});
  el("back").addEventListener("click",()=>{
   const app=tg||window.Telegram?.WebApp;
   if(app&&typeof app.close==="function"){app.close();return}
@@ -311,7 +312,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("save").addEventListener("click",async()=>{
   if(!initData){await connect();if(!initData){status("لم يتم اعتماد التنسيق. افتح المحرر من زر البوت واتصل بـ Telegram أولاً.");return}}
   el("save").disabled=true;status("جارٍ اعتماد الإعدادات...");
-  try{await api("save",{text:el("document_text").value});status("تم الاعتماد وتحديث المعاينة في البوت ✓");setTimeout(()=>tg?.close(),650)}
+  try{await api("save",{text:getDocumentText()});status("تم الاعتماد وتحديث المعاينة في البوت ✓");setTimeout(()=>tg?.close(),650)}
   catch(error){status(error.message);el("save").disabled=false}
  });
  // Retry the Telegram bridge when the Mini App returns to the foreground.
