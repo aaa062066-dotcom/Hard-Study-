@@ -713,6 +713,7 @@ async function createPendingWord(env,chatId,userId,requestedName=null) {
     border_style:layoutOptions.border_style||"none",border_width:layoutOptions.border_width||1,
     border_color:layoutOptions.border_color||"#1F4E79",page_number_position:layoutOptions.page_number_position||"none",
     title_color:layoutOptions.title_color||"",h1_color:layoutOptions.h1_color||"",h2_color:layoutOptions.h2_color||"",body_color:layoutOptions.body_color||"",
+    inline_styles:JSON.stringify(layoutOptions.inline_styles||[]),
     heading_overrides:JSON.stringify(layoutOptions.heading_overrides||{})};
   fields.font_name=layoutOptions.font_name||"Arial";
   const {bytes}=await callPdfRouter(env,isPdf?"text_to_pdf":"text_to_word",fields,null);
