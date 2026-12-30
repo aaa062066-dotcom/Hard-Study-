@@ -152,7 +152,7 @@ def parse_blocks(text: str) -> list[dict[str, str]]:
             marker_match = NUMBER_RE.match(raw)
             marker = marker_match.group(0).strip()
             payload = NUMBER_RE.sub("", raw, count=1).strip()
-            if len(payload) <= 90 and not re.search(r"[.!؟،؛:]$", payload):
+            if payload.casefold().rstrip(":") in SECTION_NAMES:
                 blocks.append({"kind": "h1", "text": raw})
             else:
                 blocks.append({"kind": "number", "text": payload, "marker": marker})
