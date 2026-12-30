@@ -275,6 +275,7 @@ def render_docx(text: str, layout: Layout) -> bytes:
             p = doc.add_paragraph(value)
             style_paragraph(p, value, kind)
         if kind in {"title", "h1", "h2"}:
+            style_paragraph(p, value, kind)
             for run in p.runs:
                 run.bold = False
     doc.core_properties.title = next((b.get("text", "") for b in blocks if b["kind"] == "title"), "Hard Study document")
