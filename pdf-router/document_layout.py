@@ -492,7 +492,8 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
         elif kind == "h2":
             story.append(Paragraph(rendered, ParagraphStyle("HSH2Line", parent=h2, fontName=font_for(value, True), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "bullet":
-            story.append(Paragraph(_shape("• " + value), ParagraphStyle("HSBulletLine", parent=bullet, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            bullet_text = _shape("• ") + rendered
+            story.append(Paragraph(bullet_text, ParagraphStyle("HSBulletLine", parent=bullet, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "number":
             marker = block.get("marker", "1.")
             story.append(Paragraph(marker + " " + rendered, ParagraphStyle("HSNumberLine", parent=number, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
