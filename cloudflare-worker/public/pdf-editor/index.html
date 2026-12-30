@@ -127,11 +127,11 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
 <script>
 (async () => {
  const keys=["font_size","title_size","h1_size","h2_size","margin","line_spacing","paragraph_spacing"];
- const defaults={font_size:12,title_size:18,h1_size:16,h2_size:14,margin:2,line_spacing:1.15,paragraph_spacing:4,font_name:"Arial",page_size:"A4",orientation:"auto"};
+ const defaults={font_size:12,title_size:18,h1_size:16,h2_size:14,margin:2,line_spacing:1.15,paragraph_spacing:4,font_name:"Arial",page_size:"A4",orientation:"auto",border_style:"none",border_width:1,border_color:"#1F4E79",page_number_position:"none",title_color:"#1F4E79",h1_color:"#1F4E79",h2_color:"#007078",body_color:"#23262A"};
  let options={...defaults,heading_overrides:{}},history=[],timer=null,requestNo=0,initData="",tg=null,connecting=false,sdkPromise=null,headingLines=[];
  const el=id=>document.getElementById(id);
  const status=value=>{el("status").textContent=value};
- function snapshot(){history.push({...options,heading_overrides:{...(options.heading_overrides||{})}});if(history.length>40)history.shift();el("undo").disabled=!history.length}
+ function snapshot(){history.push({...options,heading_overrides:{...(options.heading_overrides||{})},_document_text:el("document_text").value});if(history.length>40)history.shift();el("undo").disabled=!history.length}
  function renderHeadingLines(lines){
   headingLines=Array.isArray(lines)?lines:[];const list=el("heading-list");list.replaceChildren();
   if(!headingLines.length){const note=document.createElement("div");note.className="note";note.textContent="لم تُكتشف سطور قصيرة مرشحة. يمكنك متابعة التنسيق المعتاد.";list.appendChild(note);return;}
@@ -149,7 +149,8 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
    el(key).value=options[key];
    el(key+"_v").textContent=key==="margin"?Number(options[key]).toFixed(2)+" cm":key==="line_spacing"?Number(options[key]).toFixed(2):options[key]+" pt";
   }
-  for(const key of ["font_name","page_size","orientation"])el(key).value=options[key];
+  for(const key of ["font_name","page_size","orientation","border_style","border_width","page_number_position"])el(key).value=options[key];
+  for(const key of ["border_color","title_color","h1_color","h2_color","body_color"])el(key).value=options[key];
   el("undo").disabled=!history.length;
  }
  showValues();
@@ -194,7 +195,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   if(!initData){status("بيانات جلسة Telegram غير متاحة. افتح المحرر من زر البوت.");return false}
   const number=++requestNo;status("تم الاتصال. جارٍ إنشاء معاينة الملف...");
   try{
-   const preview=await api("preview");
+   const preview=await api("preview",{text:el("document_text").value});
    if(number!==requestNo)return false;
    const shown=await showPdfPreview(preview,number);
    if(!shown)return false;
@@ -247,6 +248,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
    const config=await api("config");
    options={...defaults,...config.options,heading_overrides:{...(config.options?.heading_overrides||{})}};
    options.margin=options.margin_top??options.margin??2;
+   el("document_text").value=typeof config.text==="string"?config.text:"";
    renderHeadingLines(config.headingLines||[]);
    showValues();
    el("save").disabled=false;
@@ -270,9 +272,11 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   control.addEventListener("pointerdown",snapshot);
   control.addEventListener("keydown",event=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","Home","End"].includes(event.key))snapshot()});
  });
- for(const key of ["font_name","page_size","orientation"])el(key).addEventListener("change",()=>{snapshot();options[key]=el(key).value;schedule()});
- el("undo").addEventListener("click",()=>{if(!history.length)return;options=history.pop();renderHeadingLines(headingLines);showValues();schedule()});
- el("reset").addEventListener("click",()=>{snapshot();options={...defaults,heading_overrides:{},margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};renderHeadingLines(headingLines);showValues();schedule()});
+ for(const key of ["font_name","page_size","orientation","border_style","border_width","page_number_position","border_color","title_color","h1_color","h2_color","body_color"])el(key).addEventListener("change",()=>{snapshot();options[key]=key==="border_width"?Number(el(key).value):el(key).value;schedule()});
+ el("font_category").addEventListener("change",()=>{const group=el("font_category").value;const labels={formal:"رسمي",traditional:"تقليدي",decorative:"تجميلي",arabic:"عربي"};for(const optgroup of el("font_name").querySelectorAll("optgroup"))optgroup.hidden=optgroup.label!==labels[group];const first=el("font_name").querySelector("optgroup:not([hidden]) option");if(first){snapshot();el("font_name").value=first.value;options.font_name=first.value;schedule()}});
+ el("document_text").addEventListener("input",()=>schedule());
+ el("undo").addEventListener("click",()=>{if(!history.length)return;const restored=history.pop();const previousText=restored._document_text;delete restored._document_text;options=restored;if(typeof previousText==="string")el("document_text").value=previousText;renderHeadingLines(headingLines);showValues();schedule()});
+ el("reset").addEventListener("click",()=>{snapshot();const currentText=el("document_text").value;options={...defaults,heading_overrides:{},margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};el("document_text").value=currentText;renderHeadingLines(headingLines);showValues();schedule()});
  el("back").addEventListener("click",()=>{
   const app=tg||window.Telegram?.WebApp;
   if(app&&typeof app.close==="function"){app.close();return}
@@ -284,7 +288,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("save").addEventListener("click",async()=>{
   if(!initData){await connect();if(!initData){status("لم يتم اعتماد التنسيق. افتح المحرر من زر البوت واتصل بـ Telegram أولاً.");return}}
   el("save").disabled=true;status("جارٍ اعتماد الإعدادات...");
-  try{await api("save");status("تم الاعتماد وتحديث المعاينة في البوت ✓");setTimeout(()=>tg?.close(),650)}
+  try{await api("save",{text:el("document_text").value});status("تم الاعتماد وتحديث المعاينة في البوت ✓");setTimeout(()=>tg?.close(),650)}
   catch(error){status(error.message);el("save").disabled=false}
  });
  // Retry the Telegram bridge when the Mini App returns to the foreground.
