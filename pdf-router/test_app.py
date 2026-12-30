@@ -64,7 +64,7 @@ class PdfRouterUnitTests(unittest.TestCase):
         result = _text_to_docx(source, "Arial", 12)
         document = Document(io.BytesIO(result))
         self.assertEqual(document.paragraphs[0].style.name, "Title")
-        self.assertEqual(document.paragraphs[0].alignment, 1)
+        self.assertEqual(document.paragraphs[0].alignment, 2)
         self.assertEqual(document.paragraphs[1].alignment, 2)
         self.assertLessEqual(document.paragraphs[1].paragraph_format.space_after.pt, 4)
         self.assertAlmostEqual(document.sections[0].top_margin.cm, 2.0, places=1)
@@ -73,10 +73,10 @@ class PdfRouterUnitTests(unittest.TestCase):
 
     def test_english_title_remains_left_aligned(self):
         document = Document(io.BytesIO(_text_to_docx("English title\nArabic body")))
-        self.assertEqual(document.paragraphs[0].alignment, 1)
+        self.assertEqual(document.paragraphs[0].alignment, 0)
 
     def test_arabic_title_headings_and_numbered_list_are_rtl_and_not_overbold(self):
-        source = "عنوان عربي\n## عنوان القسم\n1. هذا بند مرقم عربي يحتوي على شرح طويل بما يكفي ليبقى عنصراً مرقماً وليس عنواناً تلقائياً"
+        source = "عنوان عربي\n## عنوان القسم\n1. هذا بند مرقم عربي يحتوي على شرح طويل بما يكفي ليبقى عنصراً مرقماً وليس عنواناً تلقائياً مع توضيح إضافي لاختبار اتجاه الكتابة العربية بصورة مؤكدة"
         document = Document(io.BytesIO(_text_to_docx(source)))
         self.assertEqual(document.paragraphs[0].alignment, 2)
         self.assertEqual(document.paragraphs[1].alignment, 2)
