@@ -13,6 +13,7 @@ from app import (
     _compress, _extract_text, _images_to_pdf, _merge, _split,
     _text_to_docx, _text_to_pdf, _run_remote, _line_is_rtl,
 )
+from document_layout import Layout, parse_blocks
 
 
 def sample_pdf(text="sample"):
@@ -91,6 +92,55 @@ class PdfRouterUnitTests(unittest.TestCase):
         for mode in ("mono", "multi"):
             result = _text_to_pdf(source, color_mode=mode)
             self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
+
+
+    def test_shared_layout_parser_detects_headings_lists_and_tables(self):
+        blocks = parse_blocks("# Main title\\n## Section\\n- bullet\\n1) numbered paragraph with enough detail to remain a list\\n| A | B |\\n|---|---|\\n| 1 | 2 |")
+        self.assertEqual([b["kind"] for b in blocks], ["title", "h1", "bullet", "number", "table"])
+        self.assertEqual(blocks[-1]["rows"], [["A", "B"], ["1", "2"]])
+
+    def test_layout_options_are_clamped_and_normalized(self):
+        layout = Layout.from_values(body_size=999, title_size=1, margin_top=99,
+                                    line_spacing=0.2, color_mode="unexpected",
+                                    page_size="legal", orientation="sideways")
+        self.assertEqual(layout.body_size, 24)
+        self.assertEqual(layout.title_size, 12)
+        self.assertEqual(layout.margin_top, 4.0)
+        self.assertEqual(layout.line_spacing, 1.0)
+        self.assertEqual(layout.color_mode, "multi")
+        self.assertEqual(layout.page_size, "A4")
+        self.assertEqual(layout.orientation, "portrait")
+
+    def test_word_and_pdf_share_layout_dimensions_and_typography(self):
+        source = "# Engineering Report\\n## Introduction\\nArabic paragraph العربية\\n- First item\\n- Second item"
+        layout = Layout.from_values(font_name="Arial", body_size=11, title_size=20,
+                                    h1_size=16, h2_size=14, margin_top=2.2,
+                                    margin_bottom=2.1, margin_left=2.0,
+                                    margin_right=2.0, line_spacing=1.2,
+                                    paragraph_spacing=5, color_mode="mono")
+        word = Document(io.BytesIO(_text_to_docx(
+            source, layout.font_name, layout.body_size, layout.color_mode,
+            title_size=layout.title_size, h1_size=layout.h1_size,
+            h2_size=layout.h2_size, margin_top=layout.margin_top,
+            margin_bottom=layout.margin_bottom, margin_left=layout.margin_left,
+            margin_right=layout.margin_right, line_spacing=layout.line_spacing,
+            paragraph_spacing=layout.paragraph_spacing)))
+        pdf = _text_to_pdf(
+            source, layout.body_size, layout.color_mode,
+            title_size=layout.title_size, h1_size=layout.h1_size,
+            h2_size=layout.h2_size, margin_top=layout.margin_top,
+            margin_bottom=layout.margin_bottom, margin_left=layout.margin_left,
+            margin_right=layout.margin_right, line_spacing=layout.line_spacing,
+            paragraph_spacing=layout.paragraph_spacing)
+        self.assertAlmostEqual(word.sections[0].top_margin.cm, 2.2, places=1)
+        self.assertAlmostEqual(word.sections[0].bottom_margin.cm, 2.1, places=1)
+        self.assertEqual(word.paragraphs[0].style.name, "Title")
+        self.assertEqual(word.paragraphs[1].style.name, "Heading 1")
+        self.assertEqual(word.paragraphs[2].alignment, 2)
+        self.assertEqual(str(word.paragraphs[0].runs[0].font.color.rgb), "000000")
+        self.assertEqual(len(PdfReader(io.BytesIO(pdf)).pages), 1)
+        self.assertIn("Engineering Report", _extract_text(pdf).decode("utf-8"))
+
 
 
 class PdfRouterProviderTests(unittest.IsolatedAsyncioTestCase):
