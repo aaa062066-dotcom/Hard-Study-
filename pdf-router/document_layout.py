@@ -124,8 +124,8 @@ def arabic_number_marker(marker: str, rtl: bool) -> str:
     return marker.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
 
 
-def parse_blocks(text: str) -> list[dict[str, str]]:
-    """Classify text deterministically while preserving each source line."""
+def parse_blocks(text: str, heading_overrides: dict[str, str] | None = None) -> list[dict[str, str]]:
+    """Classify text deterministically, then apply explicit per-line user choices."""
     lines = [line.strip() for line in str(text).replace("\r\n", "\n").replace("\r", "\n").split("\n")]
     lines = [line for line in lines if line]
     blocks: list[dict[str, str]] = []
@@ -165,6 +165,11 @@ def parse_blocks(text: str) -> list[dict[str, str]]:
             blocks.append({"kind": "body", "text": raw})
         else:
             blocks.append({"kind": "body", "text": raw})
+        if blocks and isinstance(heading_overrides, dict):
+            selected = heading_overrides.get(raw)
+            if selected in {"title", "h1", "h2", "body"}:
+                blocks[-1]["kind"] = selected
+                blocks[-1]["text"] = re.sub(r"^#{1,6}\\s*", "", raw).strip() if selected != "body" else raw
         first = False
         index += 1
     return blocks
@@ -186,7 +191,7 @@ def resolve_orientation(text: str, requested: str) -> str:
     return "portrait"
 
 
-def render_docx(text: str, layout: Layout) -> bytes:
+def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | None = None) -> bytes:
     doc = Document()
     sec = doc.sections[0]
     orientation = resolve_orientation(text, layout.orientation)
@@ -240,7 +245,7 @@ def render_docx(text: str, layout: Layout) -> bytes:
                     rtl_el = OxmlElement("w:rtl"); rpr.append(rtl_el)
                 rtl_el.set(qn("w:val"), "1")
 
-    blocks = parse_blocks(text)
+    blocks = parse_blocks(text, heading_overrides)
     for block in blocks:
         kind, value = block["kind"], block.get("text", "")
         if kind == "table":
@@ -282,7 +287,7 @@ def render_docx(text: str, layout: Layout) -> bytes:
     output = io.BytesIO(); doc.save(output); return output.getvalue()
 
 
-def render_pdf(text: str, layout: Layout) -> bytes:
+def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | None = None) -> bytes:
     page = A4 if layout.page_size == "A4" else LETTER
     if resolve_orientation(text, layout.orientation) == "landscape": page = landscape(page)
     palette = PALETTES[layout.color_mode]
@@ -313,7 +318,7 @@ def render_pdf(text: str, layout: Layout) -> bytes:
     bullet = ParagraphStyle("HSBullet", parent=body, leftIndent=14, firstLineIndent=-9)
     number = ParagraphStyle("HSNumber", parent=body, leftIndent=14, firstLineIndent=-9)
     story = []
-    for block in parse_blocks(text):
+    for block in parse_blocks(text, heading_overrides):
         kind, value = block["kind"], block.get("text", "")
         if kind == "table":
             rows = [[Paragraph(_shape(str(cell)).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"),
