@@ -646,9 +646,16 @@ async function handlePdfEditorApi(request,env) {
     const headingLines=String(row.text_value||"").split(/\r?\n/).map(line=>line.trim())
       .filter(line=>line&&line.length<=110&&!line.startsWith("|")).slice(0,60)
       .map((text,index)=>({text,suggestion:index===0?"title":(!/[.!؟،؛:]$/.test(text)&&text.length<=72?"h1":"body")}));
-    return json({ok:true,sourceOperation,colorMode,options,headingLines});
+    return json({ok:true,sourceOperation,colorMode,options,headingLines,text:String(row.text_value||"")});
   }
   if(body.action==="preview") {
+    if(typeof body.text==="string") {
+      if(body.text.length>200000) return json({ok:false,error:"النص طويل جداً. الحد الأقصى 200 ألف حرف."},413);
+      if(body.text!==row.text_value) {
+        await env.DB.prepare("UPDATE hs_pdf_pending_word SET text_value=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?").bind(body.text,String(userId)).run();
+        row.text_value=body.text;
+      }
+    }
     const fields={text:row.text_value,font_size:options.font_size,color_mode:colorMode,title_size:options.title_size,
       h1_size:options.h1_size,h2_size:options.h2_size,page_size:options.page_size,orientation:options.orientation,
       margin_top:options.margin_top,margin_bottom:options.margin_bottom,margin_left:options.margin_left,
@@ -668,8 +675,10 @@ async function handlePdfEditorApi(request,env) {
     return new Response(JSON.stringify(previewImages),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
   }
   if(body.action==="save") {
-    await env.DB.prepare("UPDATE hs_pdf_pending_word SET operation=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?")
-      .bind(sourceOperation+":"+colorMode+":"+JSON.stringify(options),String(userId)).run();
+    const savedText=typeof body.text==="string"?body.text:row.text_value;
+    if(savedText.length>200000) return json({ok:false,error:"النص طويل جداً. الحد الأقصى 200 ألف حرف."},413);
+    await env.DB.prepare("UPDATE hs_pdf_pending_word SET operation=?,text_value=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?")
+      .bind(sourceOperation+":"+colorMode+":"+JSON.stringify(options),savedText,String(userId)).run();
     await previewPendingDocument(env,Number(row.chat_id),userId);
     return json({ok:true,message:"تم حفظ التنسيق وتحديث معاينة Telegram."});
   }
