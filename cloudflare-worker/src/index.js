@@ -568,11 +568,10 @@ async function previewPendingDocument(env,chatId,userId) {
     margin_top:layoutOptions.margin_top||2,margin_bottom:layoutOptions.margin_bottom||2,
     margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
     line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing??4,
-    font_name:layoutOptions.font_name||"Arial"};
+    font_name:layoutOptions.font_name||"Arial",heading_overrides:JSON.stringify(layoutOptions.heading_overrides||{})};
   await showPanel(env,chatId,userId,"⏳ أجهّز معاينة كاملة للملف بالتنسيق الحالي...");
   const {bytes}=await callPdfRouter(env,"text_to_pdf",fields,null);
   const base=String(row.source_name||"document").replace(/\.[^.]+$/,"").replace(/[^\\w\\u0600-\\u06ff -]/g,"_").slice(0,55)||"document";
-  await sendTelegramDocument(env,chatId,bytes,"معاينة_"+base+".pdf","application/pdf");
   const modeLabel=colorMode==="mono"?"لون موحّد":"ألوان متعددة";
   const layoutLabel=(layoutOptions.font_name||"Arial")+" · "+(layoutOptions.font_size||12)+" pt · "+(layoutOptions.page_size||"A4");
   await showPanel(env,chatId,userId,"📄 معاينة كاملة للملف: "+kind+"\n\nافتح ملف PDF المرفق لمراجعة جميع الصفحات. يمكنك ضبط التنسيق من المحرر المباشر، وستتحدث المعاينة مع تغيير القيم.\n\nالألوان: "+modeLabel+"\nالإعدادات: "+layoutLabel,{inline_keyboard:[
@@ -582,6 +581,7 @@ async function previewPendingDocument(env,chatId,userId) {
     [{text:"✅ اعتماد وإنشاء "+kind,callback_data:"pdf:word:approve"}],
     [{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]
   ]});
+  await sendTelegramDocument(env,chatId,bytes,"معاينة_"+base+".pdf","application/pdf");
 }
 async function validatePdfEditorInitData(initData, botToken) {
   if (typeof initData !== "string" || !initData || !botToken) return null;
@@ -617,7 +617,9 @@ function clampEditorOptions(input) {
     orientation:["portrait","landscape","auto"].includes(input?.orientation)?input.orientation:"auto",
     margin_top:n("margin_top",margin,0.5,4),margin_bottom:n("margin_bottom",margin,0.5,4),
     margin_left:n("margin_left",margin,0.5,4),margin_right:n("margin_right",margin,0.5,4),
-    line_spacing:n("line_spacing",1.15,0.8,2),paragraph_spacing:n("paragraph_spacing",4,0,20)
+    line_spacing:n("line_spacing",1.15,0.8,2),paragraph_spacing:n("paragraph_spacing",4,0,20),
+    heading_overrides:input?.heading_overrides&&typeof input.heading_overrides==="object"&&!Array.isArray(input.heading_overrides)
+      ? Object.fromEntries(Object.entries(input.heading_overrides).filter(([k,v])=>typeof k==="string"&&k.length<=500&&["title","h1","h2","body"].includes(v)).slice(0,100)) : {}
   };
 }
 async function handlePdfEditorApi(request,env) {
@@ -629,13 +631,18 @@ async function handlePdfEditorApi(request,env) {
   if(!row) return json({ok:false,error:"انتهت جلسة الملف. أعد إرسال النص أو PDF."},404);
   const {sourceOperation,colorMode,layoutOptions:stored}=pendingDocumentFields(row);
   const options=clampEditorOptions(body.options||stored||{});
-  if(body.action==="config") return json({ok:true,sourceOperation,colorMode,options});
+  if(body.action==="config") {
+    const headingLines=String(row.text_value||"").split(/\\r?\\n/).map(line=>line.trim())
+      .filter(line=>line&&line.length<=110&&!line.startsWith("|")).slice(0,60)
+      .map((text,index)=>({text,suggestion:index===0?"title":(!/[.!؟،؛:]$/.test(text)&&text.length<=72?"h1":"body")}));
+    return json({ok:true,sourceOperation,colorMode,options,headingLines});
+  }
   if(body.action==="preview") {
     const fields={text:row.text_value,font_size:options.font_size,color_mode:colorMode,title_size:options.title_size,
       h1_size:options.h1_size,h2_size:options.h2_size,page_size:options.page_size,orientation:options.orientation,
       margin_top:options.margin_top,margin_bottom:options.margin_bottom,margin_left:options.margin_left,
       margin_right:options.margin_right,line_spacing:options.line_spacing,paragraph_spacing:options.paragraph_spacing,
-      font_name:options.font_name};
+      font_name:options.font_name,heading_overrides:JSON.stringify(options.heading_overrides||{})};
     const {bytes}=await callPdfRouter(env,"text_to_pdf",fields,null);
     return new Response(bytes,{status:200,headers:{"content-type":"application/pdf","cache-control":"no-store"}});
   }
@@ -669,7 +676,8 @@ async function createPendingWord(env,chatId,userId,requestedName=null) {
     page_size:layoutOptions.page_size||"A4",orientation:layoutOptions.orientation||"auto",
     margin_top:layoutOptions.margin_top||2,margin_bottom:layoutOptions.margin_bottom||2,
     margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
-    line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing??4};
+    line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing??4,
+    heading_overrides:JSON.stringify(layoutOptions.heading_overrides||{})};
   fields.font_name=layoutOptions.font_name||"Arial";
   const {bytes}=await callPdfRouter(env,isPdf?"text_to_pdf":"text_to_word",fields,null);
   const mime=isPdf?"application/pdf":"application/vnd.openxmlformats-officedocument.wordprocessingml.document";
