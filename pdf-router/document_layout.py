@@ -70,7 +70,7 @@ class Layout:
     h1_size: int = 16
     h2_size: int = 14
     page_size: str = "A4"
-    orientation: str = "portrait"
+    orientation: str = "auto"
     margin_top: float = 2.0
     margin_bottom: float = 2.0
     margin_left: float = 2.0
@@ -101,7 +101,8 @@ class Layout:
             except (TypeError, ValueError): clean[key] = getattr(defaults, key)
         clean["page_size"] = str(values.get("page_size", "A4")).upper()
         if clean["page_size"] not in {"A4", "LETTER"}: clean["page_size"] = "A4"
-        clean["orientation"] = "landscape" if str(values.get("orientation", "portrait")).lower() == "landscape" else "portrait"
+        raw_orientation = str(values.get("orientation", "auto")).lower()
+        clean["orientation"] = raw_orientation if raw_orientation in {"auto", "landscape"} else "portrait"
         clean["color_mode"] = "mono" if str(values.get("color_mode", "multi")).lower() == "mono" else "multi"
         return cls(**clean)
 
@@ -165,11 +166,24 @@ def _shape(text: str) -> str:
     return get_display(arabic_reshaper.reshape(text), base_dir="R" if is_rtl(text) else "L")
 
 
+
+def resolve_orientation(text: str, requested: str) -> str:
+    if requested in {"portrait", "landscape"}:
+        return requested
+    for block in parse_blocks(text):
+        if block["kind"] == "table":
+            rows = block["rows"]
+            if any(len(row) >= 5 or sum(len(cell) for cell in row) >= 90 for row in rows):
+                return "landscape"
+    return "portrait"
+
+
 def render_docx(text: str, layout: Layout) -> bytes:
     doc = Document()
     sec = doc.sections[0]
+    orientation = resolve_orientation(text, layout.orientation)
     sec.page_width, sec.page_height = (Cm(21), Cm(29.7)) if layout.page_size == "A4" else (Cm(21.59), Cm(27.94))
-    if layout.orientation == "landscape":
+    if orientation == "landscape":
         sec.orientation = 1
         sec.page_width, sec.page_height = sec.page_height, sec.page_width
     sec.top_margin, sec.bottom_margin = Cm(layout.margin_top), Cm(layout.margin_bottom)
@@ -246,7 +260,7 @@ def render_docx(text: str, layout: Layout) -> bytes:
 
 def render_pdf(text: str, layout: Layout) -> bytes:
     page = A4 if layout.page_size == "A4" else LETTER
-    if layout.orientation == "landscape": page = landscape(page)
+    if resolve_orientation(text, layout.orientation) == "landscape": page = landscape(page)
     palette = PALETTES[layout.color_mode]
     styles = getSampleStyleSheet()
     def font_for(value: str, bold: bool = False) -> str:
