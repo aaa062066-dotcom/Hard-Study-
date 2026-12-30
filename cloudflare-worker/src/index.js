@@ -595,7 +595,7 @@ async function validatePdfEditorInitData(initData, botToken) {
   const encoder = new TextEncoder();
   // Telegram Bot-token validation: HMAC key is the literal "WebAppData",
   // and the message is the bot token (not the other way around).
-  const tokenKey = await crypto.subtle.importKey("raw,encoder.encode("WebAppData"),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const tokenKey = await crypto.subtle.importKey("raw",encoder.encode("WebAppData"),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const secret = await crypto.subtle.sign("HMAC",tokenKey,encoder.encode(botToken));
   const dataKey = await crypto.subtle.importKey("raw",secret,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const digest = new Uint8Array(await crypto.subtle.sign("HMAC",dataKey,encoder.encode(checkString)));
