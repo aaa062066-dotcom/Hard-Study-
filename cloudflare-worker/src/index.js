@@ -1027,8 +1027,10 @@ async function handleCallback(env,callback,requestUrl,ctx) {
       await setState(env.DB,userId,"pdf:custom:"+operation+":"+colorMode+":"+next+":"+encodeURIComponent(JSON.stringify(options)));
       await showCustomLayoutQuestion(env,chatId,userId,mid,next);
     } else {
-      options.margin_top=options.margin_bottom=options.margin_left=options.margin_right=options.margin;
-      delete options.margin;
+      if(options.margin!==undefined) {
+        options.margin_top=options.margin_bottom=options.margin_left=options.margin_right=options.margin;
+        delete options.margin;
+      }
       const pending=await env.DB.prepare("SELECT 1 FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
       if(pending) {
         await env.DB.prepare("UPDATE hs_pdf_pending_word SET operation=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?").bind(operation+":"+colorMode+":"+JSON.stringify(options),String(userId)).run();
