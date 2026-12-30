@@ -79,6 +79,14 @@ class Layout:
     line_spacing: float = 1.15
     paragraph_spacing: float = 4.0
     color_mode: str = "multi"
+    border_style: str = "none"
+    border_width: float = 1.0
+    border_color: str = "#1F4E79"
+    page_number_position: str = "none"
+    title_color: str = ""
+    h1_color: str = ""
+    h2_color: str = ""
+    body_color: str = ""
 
     @classmethod
     def from_values(cls, **values: Any) -> "Layout":
@@ -105,6 +113,20 @@ class Layout:
         raw_orientation = str(values.get("orientation", "auto")).lower()
         clean["orientation"] = raw_orientation if raw_orientation in {"auto", "landscape"} else "portrait"
         clean["color_mode"] = "mono" if str(values.get("color_mode", "multi")).lower() == "mono" else "multi"
+        clean["border_style"] = str(values.get("border_style", "none")).lower()
+        if clean["border_style"] not in {"none", "simple", "double", "dotted", "dashed", "decorative", "shadow"}:
+            clean["border_style"] = "none"
+        try: clean["border_width"] = max(0.5, min(4.0, float(values.get("border_width", 1))))
+        except (TypeError, ValueError): clean["border_width"] = 1.0
+        def clean_color(value: Any, fallback: str) -> str:
+            candidate = str(value or fallback).strip()
+            return candidate.upper() if re.fullmatch(r"#[0-9A-Fa-f]{6}", candidate) else fallback
+        clean["border_color"] = clean_color(values.get("border_color"), "#1F4E79")
+        clean["page_number_position"] = str(values.get("page_number_position", "none")).lower()
+        if clean["page_number_position"] not in {"none", "top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"}:
+            clean["page_number_position"] = "none"
+        for key, fallback in (("title_color", "#1F4E79"), ("h1_color", "#1F4E79"), ("h2_color", "#007078"), ("body_color", "#23262A")):
+            clean[key] = clean_color(values.get(key), fallback)
         return cls(**clean)
 
 
@@ -201,11 +223,13 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         sec.page_width, sec.page_height = sec.page_height, sec.page_width
     sec.top_margin, sec.bottom_margin = Cm(layout.margin_top), Cm(layout.margin_bottom)
     sec.left_margin, sec.right_margin = Cm(layout.margin_left), Cm(layout.margin_right)
-    palette = PALETTES[layout.color_mode]
+    palette = dict(PALETTES[layout.color_mode])
+    palette.update({"title": layout.title_color, "h1": layout.h1_color, "h2": layout.h2_color, "body": layout.body_color})
     normal = doc.styles["Normal"]
     normal.font.name, normal.font.size = layout.font_name, Pt(layout.body_size)
     normal.paragraph_format.line_spacing = layout.line_spacing
     normal.paragraph_format.space_after = Pt(layout.paragraph_spacing)
+    normal.font.color.rgb = RGBColor.from_string(palette["body"].lstrip("#"))
     for name, size in (("Title", layout.title_size), ("Heading 1", layout.h1_size), ("Heading 2", layout.h2_size)):
         style = doc.styles[name]
         style.font.name, style.font.size, style.font.bold = layout.font_name, Pt(size), False
@@ -245,6 +269,34 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
                     rtl_el = OxmlElement("w:rtl"); rpr.append(rtl_el)
                 rtl_el.set(qn("w:val"), "1")
 
+    if layout.border_style != "none":
+        sect_pr = sec._sectPr
+        borders = sect_pr.find(qn("w:pgBorders"))
+        if borders is None:
+            borders = OxmlElement("w:pgBorders")
+            sect_pr.append(borders)
+        borders.set(qn("w:offsetFrom"), "page")
+        word_style = {"simple": "single", "double": "double", "dotted": "dotted", "dashed": "dashed",
+                      "decorative": "double", "shadow": "single"}.get(layout.border_style, "single")
+        for edge in ("top", "left", "bottom", "right"):
+            edge_el = OxmlElement("w:" + edge)
+            edge_el.set(qn("w:val"), word_style)
+            edge_el.set(qn("w:sz"), str(max(4, min(32, int(layout.border_width * 8)))))
+            edge_el.set(qn("w:space"), "18" if layout.border_style == "decorative" else "12")
+            edge_el.set(qn("w:color"), layout.border_color.lstrip("#"))
+            if layout.border_style == "shadow": edge_el.set(qn("w:shadow"), "1")
+            borders.append(edge_el)
+    if layout.page_number_position != "none":
+        position, side = layout.page_number_position.split("-")
+        container = sec.header if position == "top" else sec.footer
+        paragraph = container.paragraphs[0]
+        paragraph.alignment = {"left": WD_ALIGN_PARAGRAPH.LEFT, "center": WD_ALIGN_PARAGRAPH.CENTER,
+                               "right": WD_ALIGN_PARAGRAPH.RIGHT}[side]
+        run = paragraph.add_run()
+        field = OxmlElement("w:fldSimple"); field.set(qn("w:instr"), "PAGE")
+        field_run = OxmlElement("w:r"); field_text = OxmlElement("w:t"); field_text.text = "1"
+        field_run.append(field_text); field.append(field_run); run._r.addnext(field)
+        run.font.name = layout.font_name; run.font.size = Pt(9)
     blocks = parse_blocks(text, heading_overrides)
     for block in blocks:
         kind, value = block["kind"], block.get("text", "")
@@ -290,7 +342,8 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
 def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | None = None) -> bytes:
     page = A4 if layout.page_size == "A4" else LETTER
     if resolve_orientation(text, layout.orientation) == "landscape": page = landscape(page)
-    palette = PALETTES[layout.color_mode]
+    palette = dict(PALETTES[layout.color_mode])
+    palette.update({"title": layout.title_color, "h1": layout.h1_color, "h2": layout.h2_color, "body": layout.body_color})
     styles = getSampleStyleSheet()
     def font_for(value: str, bold: bool = False) -> str:
         if is_rtl(value):
@@ -351,5 +404,32 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
     doc = SimpleDocTemplate(output, pagesize=page, rightMargin=right, leftMargin=left,
         topMargin=layout.margin_top*cm, bottomMargin=layout.margin_bottom*cm,
         title=next((b.get("text", "") for b in parse_blocks(text) if b["kind"] == "title"), "Hard Study document"))
-    doc.build(story)
+    def decorate_page(pdf_canvas, document):
+        pdf_canvas.saveState()
+        if layout.border_style != "none":
+            inset = 0.55 * cm
+            pdf_canvas.setStrokeColor(colors.HexColor(layout.border_color))
+            pdf_canvas.setLineWidth(layout.border_width)
+            if layout.border_style == "dotted": pdf_canvas.setDash(1, 2)
+            elif layout.border_style == "dashed": pdf_canvas.setDash(5, 3)
+            pdf_canvas.rect(inset, inset, width - 2 * inset, height - 2 * inset, stroke=1, fill=0)
+            pdf_canvas.setDash()
+            if layout.border_style in {"double", "decorative"}:
+                gap = 0.12 * cm
+                pdf_canvas.setLineWidth(max(0.5, layout.border_width * 0.55))
+                pdf_canvas.rect(inset + gap, inset + gap, width - 2 * (inset + gap), height - 2 * (inset + gap), stroke=1, fill=0)
+            elif layout.border_style == "shadow":
+                pdf_canvas.setStrokeColor(colors.HexColor("#AAB3C2"))
+                pdf_canvas.setLineWidth(1.2)
+                pdf_canvas.rect(inset + 0.08 * cm, inset - 0.08 * cm, width - 2 * inset, height - 2 * inset, stroke=1, fill=0)
+        if layout.page_number_position != "none":
+            vertical, horizontal = layout.page_number_position.split("-")
+            x = {"left": 1.25 * cm, "center": width / 2, "right": width - 1.25 * cm}[horizontal]
+            y = height - 1.0 * cm if vertical == "top" else 0.75 * cm
+            pdf_canvas.setFont(font_for(""), 9)
+            pdf_canvas.setFillColor(colors.HexColor(layout.body_color))
+            pdf_canvas.drawCentredString(x, y, str(document.page)) if horizontal == "center" else (
+                pdf_canvas.drawString(x, y, str(document.page)) if horizontal == "left" else pdf_canvas.drawRightString(x, y, str(document.page)))
+        pdf_canvas.restoreState()
+    doc.build(story, onFirstPage=decorate_page, onLaterPages=decorate_page)
     return output.getvalue()
