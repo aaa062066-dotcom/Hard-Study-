@@ -154,7 +154,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
     <p class="note editor-help">يمكنك ضبط التنسيق من هنا، وستتحدّث المعاينة تلقائياً مع كل تغيير.</p>
   </section>
   <div class="options-scroll">
-    <section class="panel document-panel"><h2>تحديد النص الكامل للمستند</h2><p class="note">عدّل النص هنا، ويمكنك تحديد أي جزء منه لتطبيق تنسيق مستقل.</p>      <div id="document_text" class="text-editor" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="false" data-placeholder="اضغط هنا لتحرير النص، ثم حدّد أي جزء لتغيير لونه أو خطه أو حجمه..."></div></section>
+    <section class="panel document-panel"><h2>تحديد النص الكامل للمستند</h2><p class="note">حدّد جزءاً من النص أولاً، ثم غيّر الخط أو الحجم أو اللون أو المحاذاة أو نمط B/I/U/S لتطبيق التغيير على الجزء المحدد فقط. إذا لم يوجد تحديد، فسيُطبّق التغيير على المستند كله.</p>      <div id="document_text" class="text-editor" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="false" data-placeholder="اضغط هنا لتحرير النص، ثم حدّد أي جزء لتغيير لونه أو خطه أو حجمه..."></div></section>
     <details class="panel text-format-panel" open>
       <summary>تنسيق النصوص وكل ما يخصها</summary>
       <div class="details-content">
@@ -187,7 +187,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
         <label>خط التحديد<select id="selection_font"><option value="">كما هو</option><option>Arial</option><option>Calibri</option><option>Times New Roman</option><option>Georgia</option><option>Garamond</option><option>Tahoma</option><option>Verdana</option><option>DejaVu Sans</option><option>Courier New</option></select></label>
         <label>تنسيق التحديد<div style="display:flex;gap:6px"><button class="secondary" id="apply_selection" type="button">تطبيق</button><button class="secondary" id="bold_selection" type="button">B</button><button class="secondary" id="italic_selection" type="button">I</button><button class="secondary" id="underline_selection" type="button">U</button><button class="secondary" id="strike_selection" type="button">S̶</button><button class="secondary" id="clear_selection_style" type="button">مسح التنسيق</button></div></label>
       </div>
-      <div class="note" id="selection_hint">حدّد جزءاً من النص ثم اختر اللون أو الخط أو الحجم واضغط تطبيق.</div>
+      <div class="note" id="selection_hint">لا يوجد نص محدد حالياً. تغييرات التنسيق العامة ستُطبّق على المستند كله. حدّد جزءاً من النص لتفعيل وضع تنسيق التحديد.</div>
     </section>
       </div>
     </details>
@@ -424,33 +424,33 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
     return;
    }
    if(key==="margin"){options.margin=Number(control.value);for(const side of ["margin_top","margin_bottom","margin_left","margin_right"])options[side]=options.margin}
-   else options[key]=Number(control.value);
+   else if(["font_size","title_size","h1_size","h2_size"].includes(key)&&hasTextSelection())applySelectedStyle({font_size:Number(control.value)});\n   else options[key]=Number(control.value);
    el(key+"_v").textContent=key==="margin"?options.margin.toFixed(2)+" cm":key==="line_spacing"?options.line_spacing.toFixed(2):options[key]+" pt";
    schedule(70);
   });
   control.addEventListener("keydown",event=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","Home","End"].includes(event.key))snapshot()});
  });
- for(const key of ["font_name","page_size","orientation","border_color"])el(key).addEventListener("change",()=>{snapshot();options[key]=el(key).value;schedule()});
+ for(const key of ["font_name","page_size","orientation","border_color"])el(key).addEventListener("change",()=>{const value=el(key).value;snapshot();if(key==="font_name"&&hasTextSelection())applySelectedStyle({font_name:value});else{options[key]=value;schedule()}});
  for(const key of ["title_color","h1_color","h2_color","body_color"]){
-  const updateColor=()=>{const value=el(key).value;if(value===options[key])return;snapshot();options[key]=value;schedule(0)};
+  const updateColor=()=>{const value=el(key).value;if(value===options[key]&&!hasTextSelection())return;snapshot();if(hasTextSelection())applySelectedStyle({color:value});else{options[key]=value;schedule(0)}};
   el(key).addEventListener("input",updateColor);
   el(key).addEventListener("change",updateColor);
  }
- function updateAlignmentPreview(){const value=el("text_alignment").value;if(value===options.alignment)return;snapshot();options.alignment=value;status("جارٍ تحديث المعاينة حسب المحاذاة المختارة...");schedule(0)}
+ function updateAlignmentPreview(){const value=el("text_alignment").value;if(value===options.alignment&&!hasTextSelection())return;snapshot();if(hasTextSelection())applySelectedStyle({alignment:value});else options.alignment=value;status(hasTextSelection()?"جارٍ تطبيق المحاذاة على النص المحدد فقط...":"جارٍ تحديث محاذاة المستند كله...");schedule(0)}
  el("text_alignment").addEventListener("input",updateAlignmentPreview);
  el("text_alignment").addEventListener("change",updateAlignmentPreview);
  for(const [gridId,key] of [["page-position-grid","page_number_position"],["border-style-grid","border_style"],["border-width-grid","border_width"]]){
   el(gridId).addEventListener("click",event=>{const button=event.target.closest("button[data-value]");if(!button)return;snapshot();options[key]=key==="border_width"?Number(button.dataset.value):button.dataset.value;el(key).value=options[key];syncChoiceGrids();schedule(0)});
  }
- el("font_category").addEventListener("change",()=>{const group=el("font_category").value;const labels={formal:"رسمي",traditional:"تقليدي",decorative:"تجميلي",arabic:"عربي"};for(const optgroup of el("font_name").querySelectorAll("optgroup"))optgroup.hidden=optgroup.label!==labels[group];const first=el("font_name").querySelector("optgroup:not([hidden]) option");if(first){snapshot();el("font_name").value=first.value;options.font_name=first.value;schedule()}});
- function rememberSelection(){const editor=el("document_text"),selection=window.getSelection();if(!selection||!selection.rangeCount||!editor.contains(selection.anchorNode)||!editor.contains(selection.focusNode))return;const offset=(node,position)=>{const range=document.createRange();range.selectNodeContents(editor);range.setEnd(node,position);return range.toString().length};const a=offset(selection.anchorNode,selection.anchorOffset),b=offset(selection.focusNode,selection.focusOffset);selectedRange={start:Math.min(a,b),end:Math.max(a,b)};el("selection_hint").textContent=selectedRange.end>selectedRange.start?"تم تحديد "+(selectedRange.end-selectedRange.start)+" حرفاً. اختر اللون أو الخط أو الحجم ثم اضغط تطبيق.":"حدّد جزءاً من النص أولاً."}
+ el("font_category").addEventListener("change",()=>{const group=el("font_category").value;const labels={formal:"رسمي",traditional:"تقليدي",decorative:"تجميلي",arabic:"عربي"};for(const optgroup of el("font_name").querySelectorAll("optgroup"))optgroup.hidden=optgroup.label!==labels[group];const first=el("font_name").querySelector("optgroup:not([hidden]) option");if(first){snapshot();el("font_name").value=first.value;if(hasTextSelection())applySelectedStyle({font_name:first.value});else{options.font_name=first.value;schedule()}}});
+ function rememberSelection(){const editor=el("document_text"),selection=window.getSelection();if(!selection||!selection.rangeCount||!editor.contains(selection.anchorNode)||!editor.contains(selection.focusNode))return;const offset=(node,position)=>{const range=document.createRange();range.selectNodeContents(editor);range.setEnd(node,position);return range.toString().length};const a=offset(selection.anchorNode,selection.anchorOffset),b=offset(selection.focusNode,selection.focusOffset);selectedRange={start:Math.min(a,b),end:Math.max(a,b)};const active=selectedRange.end>selectedRange.start;el("selection_hint").textContent=active?"وضع تنسيق التحديد مفعّل: "+(selectedRange.end-selectedRange.start)+" حرفاً. أي تغيير للخط أو الحجم أو اللون أو المحاذاة أو B/I/U/S سيؤثر على هذا الجزء فقط.":"لا يوجد نص محدد حالياً. التغييرات العامة ستُطبّق على المستند كله."}
  el("document_text").addEventListener("keyup",rememberSelection);el("document_text").addEventListener("mouseup",rememberSelection);document.addEventListener("selectionchange",rememberSelection);
  el("document_text").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();document.execCommand("insertText",false,"\n")}});
  el("document_text").addEventListener("paste",event=>{event.preventDefault();const text=event.clipboardData?.getData("text/plain")||"";document.execCommand("insertText",false,text)});
  el("document_text").addEventListener("beforeinput",()=>{if(!textEditSnapshot){snapshot();textEditSnapshot=true}});
  el("document_text").addEventListener("blur",()=>{textEditSnapshot=false});
  el("document_text").addEventListener("input",()=>{if(getDocumentText()!==lastTextValue){options.inline_styles=[];lastTextValue=getDocumentText();}schedule(700)});
- function applySelectedStyle(extra={}){const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً داخل مربع تحرير المستند.");return}snapshot();const style={start,end,...extra};options.inline_styles=(options.inline_styles||[]).filter(x=>x.end<=start||x.start>=end);options.inline_styles.push(style);schedule();status("سيتم تطبيق التنسيق على النص المحدد.");}
+ function hasTextSelection(){return Number.isFinite(selectedRange.start)&&Number.isFinite(selectedRange.end)&&selectedRange.end>selectedRange.start}\n function applySelectedStyle(extra={}){const {start,end}=selectedRange;if(!hasTextSelection()){status("حدّد النص أولاً داخل مربع تحرير المستند.");return false}const styles=options.inline_styles||[];const existing=styles.find(x=>x.start===start&&x.end===end);snapshot();if(existing)Object.assign(existing,extra);else{options.inline_styles=styles.filter(x=>x.end<=start||x.start>=end);options.inline_styles.push({start,end,...extra})}schedule();status("تم تطبيق التغيير على النص المحدد فقط ✓");return true;}
  el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(el("apply_selection_color").checked&&color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);if(!Object.keys(style).length){status("اختر لوناً أو خطاً أو حجماً أولاً.");return}applySelectedStyle(style)});
  el("clear_selection_style").addEventListener("click",()=>{const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً.");return}snapshot();options.inline_styles=(options.inline_styles||[]).filter(x=>x.end<=start||x.start>=end);schedule();status("تمت إزالة تنسيقات الجزء المحدد.")});
  el("bold_selection").addEventListener("click",()=>applySelectedStyle({bold:true}));
