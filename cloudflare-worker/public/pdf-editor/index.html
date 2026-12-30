@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f5f8">
 <title>محرر تنسيق المستند | Hard Study</title>
-<script async src="https://telegram.org/js/telegram-web-app.js"></script>
+
 <style>
 :root{font-family:Arial,system-ui,sans-serif;color:#172033;background:#f3f5f8}
 *{box-sizing:border-box}
@@ -37,7 +37,7 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
 </head>
 <body>
 <header>
-  <h1>🎚️ محرر التنسيق المباشر</h1>
+  <h1>محرر التنسيق المباشر</h1>
   <div class="sub">حرّك أي شريط وشاهد تحديث معاينة الملف تلقائياً.</div>
   <div class="toolbar">
     <button class="secondary" id="undo" type="button">↩️ رجوع خطوة</button>
@@ -75,7 +75,7 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
 (async () => {
  const keys=["font_size","title_size","h1_size","h2_size","margin","line_spacing","paragraph_spacing"];
  const defaults={font_size:12,title_size:18,h1_size:16,h2_size:14,margin:2,line_spacing:1.15,paragraph_spacing:4,font_name:"Arial",page_size:"A4",orientation:"auto"};
- let options={...defaults},history=[],timer=null,requestNo=0,blobUrl=null,initData="",tg=null,connecting=false;
+ let options={...defaults},history=[],timer=null,requestNo=0,blobUrl=null,initData="",tg=null,connecting=false,sdkPromise=null;
  const el=id=>document.getElementById(id);
  const status=value=>{el("status").textContent=value};
  function snapshot(){history.push({...options});if(history.length>40)history.shift();el("undo").disabled=!history.length}
@@ -89,8 +89,16 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
  }
  showValues();
  async function api(action,extra={}){
-  if(!initData)throw new Error("جلسة Telegram غير متصلة. اضغط إعادة الاتصال.");
-  const response=await fetch("/pdf-editor/api",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,initData,options,...extra})});
+  if(!initData)throw new Error("جلسة Telegram غير متصلة. افتح المحرر من زر البوت ثم أعد الاتصال.");
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),30000);
+  let response;
+  try{
+   response=await fetch("/pdf-editor/api",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,initData,options,...extra}),signal:controller.signal});
+  }catch(error){
+   if(error.name==="AbortError")throw new Error("انتهت مهلة الاتصال بالخادم. أعد المحاولة.");
+   throw error;
+  }finally{clearTimeout(timeout)}
   if(!response.ok){let message="تعذر تنفيذ الطلب.";try{message=(await response.json()).error||message}catch{}throw new Error(message)}
   return action==="preview"?response.blob():response.json();
  }
@@ -105,17 +113,32 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
   }catch(error){if(number===requestNo)status(error.message)}
  }
  function schedule(){clearTimeout(timer);timer=setTimeout(render,420)}
+ function loadTelegramSdk(){
+  if(window.Telegram?.WebApp)return Promise.resolve(window.Telegram.WebApp);
+  if(!sdkPromise){
+   sdkPromise=new Promise(resolve=>{
+    const script=document.createElement("script");
+    script.src="https://telegram.org/js/telegram-web-app.js";
+    script.async=true;
+    script.onload=()=>resolve(window.Telegram?.WebApp||null);
+    script.onerror=()=>resolve(null);
+    document.head.appendChild(script);
+   });
+  }
+  return sdkPromise;
+ }
  async function connect(){
   if(connecting)return;
-  connecting=true;el("reconnect").disabled=true;status("جارٍ الاتصال بجلسة Telegram...");
+  connecting=true;el("reconnect").disabled=true;status("جارٍ تهيئة اتصال Telegram...");
   const started=Date.now();
   try{
+   await Promise.race([loadTelegramSdk(),new Promise(resolve=>setTimeout(()=>resolve(null),7000))]);
    while(Date.now()-started<20000){
     const app=window.Telegram?.WebApp;
-    if(app&&typeof app.initData==="string"&&app.initData.length>0){tg=app;initData=app.initData;break}
+    if(app){tg=app;if(typeof app.initData==="string"&&app.initData.length>0){initData=app.initData;break}}
     await new Promise(resolve=>setTimeout(resolve,100));
    }
-   if(!initData){status("لم تصل جلسة Telegram بعد. اضغط إعادة الاتصال، أو افتح المحرر من زر البوت.");el("reconnect").hidden=false;return}
+   if(!initData){status(tg?"اتصال Telegram موجود، لكن بيانات الجلسة غير متاحة. افتح المحرر من زر البوت ثم اضغط إعادة الاتصال.":"تعذر تحميل جلسة Telegram. افتح المحرر من زر البوت ثم أعد المحاولة.");el("reconnect").hidden=false;return}
    tg.ready();tg.expand();
    status("تم الاتصال. جارٍ تحميل إعدادات المستند...");
    const config=await api("config");
@@ -145,10 +168,16 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
  for(const key of ["font_name","page_size","orientation"])el(key).addEventListener("change",()=>{snapshot();options[key]=el(key).value;schedule()});
  el("undo").addEventListener("click",()=>{if(!history.length)return;options=history.pop();showValues();schedule()});
  el("reset").addEventListener("click",()=>{snapshot();options={...defaults,margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};showValues();schedule()});
- el("back").addEventListener("click",()=>tg?.close());
+ el("back").addEventListener("click",()=>{
+  const app=tg||window.Telegram?.WebApp;
+  if(app&&typeof app.close==="function"){app.close();return}
+  if(window.history.length>1){window.history.back();return}
+  status("يمكنك إغلاق المحرر من زر الرجوع في Telegram.");
+ });
  el("reconnect").addEventListener("click",connect);
- el("save").disabled=true;
+ el("save").disabled=false;
  el("save").addEventListener("click",async()=>{
+  if(!initData){await connect();if(!initData){status("لم يتم اعتماد التنسيق. افتح المحرر من زر البوت واتصل بـ Telegram أولاً.");return}}
   el("save").disabled=true;status("جارٍ اعتماد الإعدادات...");
   try{await api("save");status("تم الاعتماد وتحديث المعاينة في البوت ✓");setTimeout(()=>tg?.close(),650)}
   catch(error){status(error.message);el("save").disabled=false}
