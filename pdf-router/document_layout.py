@@ -419,11 +419,11 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
     palette = dict(PALETTES[layout.color_mode])
     palette.update({key: value for key, value in {"title": layout.title_color, "h1": layout.h1_color, "h2": layout.h2_color, "body": layout.body_color}.items() if value})
     styles = getSampleStyleSheet()
-    def font_for(value: str, bold: bool = False) -> str:
+    def font_for(value: str, bold: bool = False, family_name: str | None = None) -> str:
         if is_rtl(value):
             if bold and FONT_BOLD_READY: return "HardStudyDejaVuBold"
             if FONT_READY: return "HardStudyDejaVu"
-        family = layout.font_name.casefold()
+        family = (family_name or layout.font_name).casefold()
         if family in {"times new roman", "georgia", "garamond", "liberation serif", "cambria", "book antiqua", "palatino linotype"}:
             if bold and TIMES_BOLD_READY: return "HardStudyTimesBold"
             if TIMES_READY: return "HardStudyTimes"
@@ -472,7 +472,7 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
                 attrs = []
                 if style.get("color"): attrs.append('color="' + style["color"] + '"')
                 if style.get("font_size"): attrs.append('size="' + str(style["font_size"]) + '"')
-                if style.get("font_name"): attrs.append('name="' + font_for(segment, bool(style.get("bold"))) + '"')
+                if style.get("font_name"): attrs.append('name="' + font_for(segment, bool(style.get("bold")), style.get("font_name")) + '"')
                 if attrs: shaped = "<font " + " ".join(attrs) + ">" + shaped + "</font>"
                 if style.get("bold"): shaped = "<b>" + shaped + "</b>"
                 if style.get("italic"): shaped = "<i>" + shaped + "</i>"
