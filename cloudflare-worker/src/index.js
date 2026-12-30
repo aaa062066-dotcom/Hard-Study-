@@ -651,7 +651,7 @@ async function handlePdfEditorApi(request,env) {
     try { previewImages=JSON.parse(new TextDecoder().decode(imageBytes)); }
     catch { throw new Error("تعذر قراءة صور معاينة PDF."); }
     if(!Array.isArray(previewImages?.pages)||!previewImages.pages.length) throw new Error("لم يتم إنشاء صفحات المعاينة.");
-    return json(previewImages,200,{"cache-control":"no-store"});
+    return new Response(JSON.stringify(previewImages),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
   }
   if(body.action==="save") {
     await env.DB.prepare("UPDATE hs_pdf_pending_word SET operation=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?")
