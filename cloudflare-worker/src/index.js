@@ -304,9 +304,17 @@ async function telegramFileBytes(env, fileId) {
 async function processPdfMessage(env, message, operation) {
   const operationParts=String(operation).split(":");
   const baseOperation=operationParts[0], requestedColorMode=operationParts[1];
-  let layoutOptions={};
-  if(operationParts.length>2) { try { layoutOptions=JSON.parse(operationParts.slice(2).join(":")); } catch { throw new Error("تعذر قراءة إعدادات التنسيق. أعد اختيار النمط."); } }
-  operation=baseOperation;
+  let layoutOptions={}, splitRange=null;
+  if(baseOperation==="split"&&operationParts.length>=3) {
+    splitRange={start_page:Number(operationParts[1]),end_page:Number(operationParts[2])};
+    operation="split";
+  } else {
+    if(["text_to_pdf","text_to_word","pdf_to_word"].includes(baseOperation)&&operationParts.length>2) {
+      try { layoutOptions=JSON.parse(operationParts.slice(2).join(":")); }
+      catch { throw new Error("تعذر قراءة إعدادات التنسيق. أعد اختيار النمط."); }
+    }
+    operation=baseOperation;
+  }
   const colorMode=requestedColorMode==="mono"?"mono":"multi";
   const chatId = message.chat.id, userId = message.from.id;
   try {
@@ -322,12 +330,6 @@ async function processPdfMessage(env, message, operation) {
       await env.DB.prepare("INSERT INTO hs_pdf_merge_sessions(telegram_user_id,files_json,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET files_json=excluded.files_json,updated_at=CURRENT_TIMESTAMP").bind(String(userId), JSON.stringify(files)).run();
       await showPanel(env, chatId, userId, "✅ تمت إضافة الملف رقم " + files.length + ". أرسل ملفاً آخر أو اضغط دمج الملفات.", { inline_keyboard: [[{ text: "📎 دمج الملفات", callback_data: "pdf:merge:finish" }, { text: "❌ إلغاء", callback_data: "pdf:cancel" }]] });
       return;
-    }
-    let splitRange = null;
-    if (operation.startsWith("split:")) {
-      const parts = operation.split(":");
-      splitRange = { start_page: Number(parts[1]), end_page: Number(parts[2]) };
-      operation = "split";
     }
     if (operation === "text_to_pdf" || operation === "text_to_word") {
       let textValue = message.text || "";
