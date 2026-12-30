@@ -568,12 +568,75 @@ async function previewPendingDocument(env,chatId,userId) {
   await sendTelegramDocument(env,chatId,bytes,"معاينة_"+base+".pdf","application/pdf");
   const modeLabel=colorMode==="mono"?"لون موحّد":"ألوان متعددة";
   const layoutLabel=(layoutOptions.font_name||"Arial")+" · "+(layoutOptions.font_size||12)+" pt · "+(layoutOptions.page_size||"A4");
-  await showPanel(env,chatId,userId,"📄 معاينة كاملة للملف: "+kind+"\n\nافتح ملف PDF المرفق لمراجعة جميع الصفحات كما ستظهر. هذه معاينة فعلية للتنسيق الحالي. يمكنك تعديل الإعدادات وإعادة المعاينة في أي وقت قبل إنشاء الملف.\n\nالألوان: "+modeLabel+"\nالإعدادات: "+layoutLabel,{inline_keyboard:[
+  await showPanel(env,chatId,userId,"📄 معاينة كاملة للملف: "+kind+"\n\nافتح ملف PDF المرفق لمراجعة جميع الصفحات. يمكنك ضبط التنسيق من المحرر المباشر، وستتحدث المعاينة مع تغيير القيم.\n\nالألوان: "+modeLabel+"\nالإعدادات: "+layoutLabel,{inline_keyboard:[
+    [{text:"🎚️ محرر مباشر للتنسيق",web_app:{url:"https://hard-study-restore-main-menu-hard-study-bot.aaa062066.workers.dev/pdf-editor/"}}],
     [{text:"🎛️ تعديل التنسيق",callback_data:"pdf:preview:custom"},{text:"🔄 إعادة المعاينة",callback_data:"pdf:preview:refresh"}],
     [{text:"⚫ لون موحّد",callback_data:"pdf:preview:color:mono"},{text:"🌈 ألوان متعددة",callback_data:"pdf:preview:color:multi"}],
     [{text:"✅ اعتماد وإنشاء "+kind,callback_data:"pdf:word:approve"}],
     [{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]
   ]});
+}
+async function validatePdfEditorInitData(initData, botToken) {
+  if (typeof initData !== "string" || !initData || !botToken) return null;
+  const params = new URLSearchParams(initData);
+  const suppliedHash = params.get("hash") || "";
+  if (!/^[a-f0-9]{64}$/i.test(suppliedHash)) return null;
+  params.delete("hash");
+  const authDate = Number(params.get("auth_date") || 0);
+  if (!Number.isFinite(authDate) || Math.abs(Date.now()/1000-authDate) > 86400) return null;
+  const checkString = [...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");
+  const encoder = new TextEncoder();
+  const tokenKey = await crypto.subtle.importKey("raw",encoder.encode(botToken),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const secret = await crypto.subtle.sign("HMAC",tokenKey,encoder.encode("WebAppData"));
+  const dataKey = await crypto.subtle.importKey("raw",secret,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC",dataKey,encoder.encode(checkString)));
+  const calculated = [...digest].map(v=>v.toString(16).padStart(2,"0")).join("");
+  if (!safeEqual(calculated.toLowerCase(),suppliedHash.toLowerCase())) return null;
+  try {
+    const user = JSON.parse(params.get("user") || "{}");
+    return Number.isSafeInteger(Number(user.id)) && Number(user.id)>0 ? Number(user.id) : null;
+  } catch { return null; }
+}
+function clampEditorOptions(input) {
+  const n=(key,fallback,min,max)=>Math.min(max,Math.max(min,Number.isFinite(Number(input?.[key]))?Number(input[key]):fallback));
+  const margin=n("margin",2,0.5,4);
+  return {
+    font_name:input?.font_name==="Times New Roman"?"Times New Roman":"Arial",
+    font_size:n("font_size",12,8,24),title_size:n("title_size",18,12,32),
+    h1_size:n("h1_size",16,10,26),h2_size:n("h2_size",14,10,22),
+    page_size:input?.page_size==="LETTER"?"LETTER":"A4",
+    orientation:["portrait","landscape","auto"].includes(input?.orientation)?input.orientation:"auto",
+    margin_top:n("margin_top",margin,0.5,4),margin_bottom:n("margin_bottom",margin,0.5,4),
+    margin_left:n("margin_left",margin,0.5,4),margin_right:n("margin_right",margin,0.5,4),
+    line_spacing:n("line_spacing",1.15,0.8,2),paragraph_spacing:n("paragraph_spacing",4,0,20)
+  };
+}
+async function handlePdfEditorApi(request,env) {
+  let body;
+  try { body=await request.json(); } catch { return json({ok:false,error:"طلب غير صالح."},400); }
+  const userId=await validatePdfEditorInitData(body?.initData,env.TELEGRAM_BOT_TOKEN);
+  if(!userId) return json({ok:false,error:"تعذر التحقق من جلسة Telegram. افتح المحرر من البوت مرة أخرى."},401);
+  const row=await env.DB.prepare("SELECT text_value,source_name,operation,chat_id FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
+  if(!row) return json({ok:false,error:"انتهت جلسة الملف. أعد إرسال النص أو PDF."},404);
+  const {sourceOperation,colorMode,layoutOptions:stored}=pendingDocumentFields(row);
+  const options=clampEditorOptions(body.options||stored||{});
+  if(body.action==="config") return json({ok:true,sourceOperation,colorMode,options});
+  if(body.action==="preview") {
+    const fields={text:row.text_value,font_size:options.font_size,color_mode:colorMode,title_size:options.title_size,
+      h1_size:options.h1_size,h2_size:options.h2_size,page_size:options.page_size,orientation:options.orientation,
+      margin_top:options.margin_top,margin_bottom:options.margin_bottom,margin_left:options.margin_left,
+      margin_right:options.margin_right,line_spacing:options.line_spacing,paragraph_spacing:options.paragraph_spacing,
+      font_name:options.font_name};
+    const {bytes}=await callPdfRouter(env,"text_to_pdf",fields,null);
+    return new Response(bytes,{status:200,headers:{"content-type":"application/pdf","cache-control":"no-store"}});
+  }
+  if(body.action==="save") {
+    await env.DB.prepare("UPDATE hs_pdf_pending_word SET operation=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?")
+      .bind(sourceOperation+":"+colorMode+":"+JSON.stringify(options),String(userId)).run();
+    await previewPendingDocument(env,Number(row.chat_id),userId);
+    return json({ok:true,message:"تم حفظ التنسيق وتحديث معاينة Telegram."});
+  }
+  return json({ok:false,error:"إجراء غير معروف."},400);
 }
 async function saveWordPreview(env, chatId, userId, textValue, sourceName, operation) {
   await env.DB.prepare("INSERT INTO hs_pdf_pending_word(telegram_user_id,chat_id,text_value,source_name,operation,updated_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,text_value=excluded.text_value,source_name=excluded.source_name,operation=excluded.operation,updated_at=CURRENT_TIMESTAMP").bind(String(userId),String(chatId),textValue,String(sourceName || "document"),operation).run();
@@ -923,7 +986,10 @@ function customLayoutQuestion(step) {
 }
 async function showCustomLayoutQuestion(env,chatId,userId,mid,step) {
   const [label,choices]=customLayoutQuestion(step);
-  const keyboard={inline_keyboard:choices.map(([title,value])=>[{text:title,callback_data:"pdf:custom:pick:"+value}]).concat([[{text:"❌ إلغاء",callback_data:"pdf:cancel"}]])};
+  const keyboard={inline_keyboard:choices.map(([title,value])=>[{text:title,callback_data:"pdf:custom:pick:"+value}]).concat([
+    [{text:"⬅️ رجوع خطوة",callback_data:"pdf:custom:back"}],
+    [{text:"❌ إلغاء",callback_data:"pdf:cancel"}]
+  ])};
   await editMessage(env,chatId,mid,"🎛️ التنسيق المخصص\n\n"+label+"\nاختر القيمة المناسبة:",keyboard);
 }
 
@@ -1008,6 +1074,23 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     }
     await setState(env.DB,userId,"pdf:custom:"+operation+":"+colorMode+":font:%7B%7D");
     await showCustomLayoutQuestion(env,chatId,userId,mid,"font");
+    return;
+  }
+  if(data==="pdf:custom:back") {
+    const state=await getState(env.DB,userId);
+    const match=state.match(/^pdf:custom:([^:]+):([^:]+):([^:]+):(.+)$/);
+    if(!match) { await previewPendingDocument(env,chatId,userId); return; }
+    const [,operation,colorMode,step,encoded]=match;
+    const steps=["font","body","title","h1","h2","page","orientation","margin","line","paragraph"];
+    const previous=steps[steps.indexOf(step)-1];
+    let options={}; try { options=JSON.parse(decodeURIComponent(encoded)); } catch {}
+    if(!previous) {
+      await setState(env.DB,userId,"pdf:word_preview");
+      await previewPendingDocument(env,chatId,userId);
+    } else {
+      await setState(env.DB,userId,"pdf:custom:"+operation+":"+colorMode+":"+previous+":"+encodeURIComponent(JSON.stringify(options)));
+      await showCustomLayoutQuestion(env,chatId,userId,mid,previous);
+    }
     return;
   }
   if(data.startsWith("pdf:custom:pick:")) {
@@ -1197,6 +1280,12 @@ export default {
           description:error?.telegram?.description || error?.message || "Unknown error"
         },502);
       }
+    }
+    if(request.method==="GET"&&url.pathname==="/pdf-editor") return Response.redirect(new URL("/pdf-editor/",request.url),302);
+    if(request.method==="GET"&&url.pathname==="/pdf-editor/") return env.ASSETS.fetch(new Request(new URL("/pdf-editor/index.html",request.url)));
+    if(request.method==="POST"&&url.pathname==="/pdf-editor/api") {
+      try { return await handlePdfEditorApi(request,env); }
+      catch(error) { console.error("PDF editor request failed:",error?.message||"Unknown error"); return json({ok:false,error:error?.message||"تعذر تنفيذ الطلب."},500); }
     }
     if(request.method==="GET"&&url.pathname==="/calculator") return Response.redirect(new URL("/calculator/",request.url),301);
     if(request.method==="GET"&&url.pathname.startsWith("/calculator/")) return env.ASSETS.fetch(request);
