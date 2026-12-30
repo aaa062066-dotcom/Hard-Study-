@@ -336,11 +336,22 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   if(window.Telegram?.WebApp)return Promise.resolve(window.Telegram.WebApp);
   if(!sdkPromise){
    sdkPromise=new Promise(resolve=>{
+    let settled=false;
     const script=document.createElement("script");
+    const finish=value=>{
+     if(settled)return;
+     settled=true;
+     clearTimeout(timeout);
+     resolve(value||window.Telegram?.WebApp||null);
+    };
+    const timeout=setTimeout(()=>{
+     script.onload=null;script.onerror=null;
+     finish(null);
+    },4000);
     script.src="https://telegram.org/js/telegram-web-app.js";
     script.async=true;
-    script.onload=()=>resolve(window.Telegram?.WebApp||null);
-    script.onerror=()=>resolve(null);
+    script.onload=()=>finish(window.Telegram?.WebApp||null);
+    script.onerror=()=>finish(null);
     document.head.appendChild(script);
    });
   }
@@ -353,26 +364,22 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  }
  async function connect(){
   if(connecting)return;
-  connecting=true;el("reconnect").disabled=true;status("جارٍ قراءة جلسة Telegram...");
+  connecting=true;el("reconnect").disabled=true;el("reconnect").hidden=true;status("جارٍ قراءة جلسة Telegram...");
   try{
    initData=readTelegramInitData();
    if(!initData){
     status("جارٍ تحميل مكتبة Telegram...");
-    loadTelegramSdk().catch(()=>null);
-    const started=Date.now();
-    while(Date.now()-started<8000){
-     initData=readTelegramInitData();
-     if(initData)break;
-     await new Promise(resolve=>setTimeout(resolve,150));
-    }
+    const sdk=await loadTelegramSdk();
+    tg=sdk||window.Telegram?.WebApp||null;
+    initData=readTelegramInitData();
    }
    if(!initData){
-    status("لم تصل بيانات جلسة Telegram. افتح المحرر من زر البوت داخل Telegram ثم اضغط إعادة الاتصال.");
+    status("لم تصل بيانات جلسة Telegram. افتح هذا الرابط من زر المحرر داخل Telegram، وليس من متصفح خارجي، ثم اضغط إعادة المحاولة.");
     el("reconnect").hidden=false;el("save").disabled=true;return;
    }
-   tg=await loadTelegramSdk()||window.Telegram?.WebApp||null;
+   tg=tg||window.Telegram?.WebApp||null;
    try{tg?.ready?.();tg?.expand?.()}catch{}
-   status("تم التحقق من وجود الجلسة. جارٍ تحميل إعدادات الملف...");
+   status("تم التحقق من جلسة Telegram. جارٍ تحميل إعدادات المستند...");
    const config=await api("config");
    options={...defaults,...config.options,heading_overrides:{...(config.options?.heading_overrides||{})},inline_styles:Array.isArray(config.options?.inline_styles)?config.options.inline_styles:[]};
    options.margin=options.margin_top??options.margin??2;
