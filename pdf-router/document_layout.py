@@ -352,9 +352,13 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         field_run = OxmlElement("w:r"); field_text = OxmlElement("w:t"); field_text.text = "1"
         field_run.append(field_text); field.append(field_run); run._r.addnext(field)
         run.font.name = layout.font_name; run.font.size = Pt(9)
-    def set_inline_runs(paragraph, value, source_start, base_color):
+    def set_inline_runs(paragraph, value, source_start, base_color, prefix=""):
         for old_run in list(paragraph.runs):
             old_run._element.getparent().remove(old_run._element)
+        if prefix:
+            marker_run = paragraph.add_run(prefix)
+            marker_run.font.name = layout.font_name
+            marker_run.font.color.rgb = RGBColor.from_string(base_color.lstrip("#"))
         for segment, style in _inline_segments(value, source_start, layout.inline_styles):
             run = paragraph.add_run(segment)
             selected_font = style.get("font_name", layout.font_name)
@@ -402,7 +406,8 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         if kind in {"title", "h1", "h2"}:
             for run in p.runs: run.bold = False
         base_color = palette[kind if kind in {"title", "h1", "h2"} else "body"]
-        set_inline_runs(p, value, int(block.get("_start", 0)), base_color)
+        prefix = "• " if kind == "bullet" else (arabic_number_marker(block.get("marker", "1."), is_rtl(value)) + " " if kind == "number" else "")
+        set_inline_runs(p, value, int(block.get("_start", 0)), base_color, prefix)
     doc.core_properties.title = next((b.get("text", "") for b in blocks if b["kind"] == "title"), "Hard Study document")
     output = io.BytesIO(); doc.save(output); return output.getvalue()
 
