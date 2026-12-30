@@ -12,6 +12,8 @@ from reportlab.lib.enums import TA_JUSTIFY
 from reportlab.platypus import Paragraph
 from reportlab.pdfgen import canvas
 
+import app as pdf_app
+
 from app import (
     _compress, _extract_text, _images_to_pdf, _merge, _split,
     _text_to_docx, _text_to_pdf, _run_remote, _line_is_rtl, _pdf_preview_images,
@@ -344,6 +346,30 @@ class PdfRouterUnitTests(unittest.TestCase):
         self.assertGreater(word.sections[0].page_width, word.sections[0].page_height)
         self.assertGreater(float(pdf.pages[0].mediabox.width), float(pdf.pages[0].mediabox.height))
 
+
+
+class PdfRouterAlignmentRouteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_text_to_pdf_route_passes_selected_alignment_to_renderer(self):
+        with patch("app._auth"), patch("app._text_to_pdf", return_value=b"%PDF-test") as renderer, patch("app._pdf_response", return_value=object()):
+            await pdf_app.text_to_pdf(
+                text="English paragraph\nفقرة عربية",
+                alignment="center",
+                heading_overrides="{}",
+                inline_styles="[]",
+                x_pdf_router_token="test-token",
+            )
+        self.assertEqual(renderer.call_args.kwargs["alignment"], "center")
+
+    async def test_text_to_word_route_passes_selected_alignment_to_renderer(self):
+        with patch("app._auth"), patch("app._text_to_docx", return_value=b"PK-test") as renderer, patch("app._pdf_response", return_value=object()):
+            await pdf_app.text_to_word(
+                text="English paragraph\nفقرة عربية",
+                alignment="left",
+                heading_overrides="{}",
+                inline_styles="[]",
+                x_pdf_router_token="test-token",
+            )
+        self.assertEqual(renderer.call_args.kwargs["alignment"], "left")
 
 
 class PdfRouterProviderTests(unittest.IsolatedAsyncioTestCase):
