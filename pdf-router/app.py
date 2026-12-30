@@ -780,24 +780,49 @@ async def images_to_pdf(files: list[UploadFile] = File(...), x_pdf_router_token:
 
 
 @app.post("/v1/text-to-pdf")
-async def text_to_pdf(text: str = Form(...), font_size: int = Form(12),
-                      x_pdf_router_token: str | None = Header(default=None)):
+async def text_to_pdf(
+    text: str = Form(...), font_size: int = Form(12), color_mode: str = Form("multi"),
+    title_size: int = Form(18), h1_size: int = Form(16), h2_size: int = Form(14),
+    page_size: str = Form("A4"), orientation: str = Form("portrait"),
+    margin_top: float = Form(2), margin_bottom: float = Form(2),
+    margin_left: float = Form(2), margin_right: float = Form(2),
+    line_spacing: float = Form(1.15), paragraph_spacing: float = Form(4),
+    x_pdf_router_token: str | None = Header(default=None),
+):
     _auth(x_pdf_router_token)
     if len(text) > 200_000:
         raise HTTPException(413, "النص طويل جداً.")
+    options = dict(title_size=title_size, h1_size=h1_size, h2_size=h2_size,
+                   page_size=page_size, orientation=orientation,
+                   margin_top=margin_top, margin_bottom=margin_bottom,
+                   margin_left=margin_left, margin_right=margin_right,
+                   line_spacing=line_spacing, paragraph_spacing=paragraph_spacing)
     async with JOB_SEMAPHORE:
-        result = _text_to_pdf(text, font_size)
+        result = _text_to_pdf(text, font_size, color_mode, **options)
     return _pdf_response(result, "text.pdf")
 
 
 @app.post("/v1/text-to-word")
-async def text_to_word(text: str = Form(...), font_name: str = Form('Arial'), font_size: int = Form(12),
-                       x_pdf_router_token: str | None = Header(default=None)):
+async def text_to_word(
+    text: str = Form(...), font_name: str = Form("Arial"), font_size: int = Form(12),
+    color_mode: str = Form("multi"), title_size: int = Form(18),
+    h1_size: int = Form(16), h2_size: int = Form(14),
+    page_size: str = Form("A4"), orientation: str = Form("portrait"),
+    margin_top: float = Form(2), margin_bottom: float = Form(2),
+    margin_left: float = Form(2), margin_right: float = Form(2),
+    line_spacing: float = Form(1.15), paragraph_spacing: float = Form(4),
+    x_pdf_router_token: str | None = Header(default=None),
+):
     _auth(x_pdf_router_token)
     if len(text) > 200_000:
         raise HTTPException(413, "النص طويل جداً.")
+    options = dict(title_size=title_size, h1_size=h1_size, h2_size=h2_size,
+                   page_size=page_size, orientation=orientation,
+                   margin_top=margin_top, margin_bottom=margin_bottom,
+                   margin_left=margin_left, margin_right=margin_right,
+                   line_spacing=line_spacing, paragraph_spacing=paragraph_spacing)
     async with JOB_SEMAPHORE:
-        result = _text_to_docx(text, font_name, font_size)
+        result = _text_to_docx(text, font_name, font_size, color_mode, **options)
     return _pdf_response(result, "text.docx",
                          "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
