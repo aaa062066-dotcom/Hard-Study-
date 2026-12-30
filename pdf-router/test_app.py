@@ -143,7 +143,7 @@ class PdfRouterUnitTests(unittest.TestCase):
         section_xml = word.sections[0]._sectPr.xml
         self.assertIn("pgBorders", section_xml)
         self.assertIn("AA2233", section_xml)
-        self.assertIn("PAGE", section_xml)
+        self.assertIn("PAGE", word.sections[0].footer._element.xml)
         self.assertEqual(str(word.paragraphs[0].runs[0].font.color.rgb), "AA2233")
         pdf = _text_to_pdf(source, **options)
         reader = PdfReader(io.BytesIO(pdf))
