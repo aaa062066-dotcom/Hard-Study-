@@ -165,7 +165,7 @@ def _shape_text(value: str, base_dir: str = "R") -> str:
 
 def _line_is_rtl(value: str) -> bool:
     for char in value:
-        if "\\u0600" <= char <= "\\u06ff":
+        if "\u0600" <= char <= "\u06ff":
             return True
         if char.isalpha():
             return False
