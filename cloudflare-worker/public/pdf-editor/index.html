@@ -133,13 +133,14 @@ select{width:100%;background:#f0f3f8;color:#172033}
    wrapper.setAttribute("aria-label","صفحة "+pageData.page);
    const image=document.createElement("img");
    image.alt="صفحة "+pageData.page+" من المستند";
-   image.loading=pageData.page===1?"eager":"lazy";
+   image.loading=pageData.page<=2?"eager":"lazy";
    image.decoding="async";
    image.src="data:image/png;base64,"+pageData.image;
    wrapper.appendChild(image);
    container.appendChild(wrapper);
   }
-  await Promise.all([...container.querySelectorAll("img")].map(img=>img.decode().catch(()=>null)));
+  const firstPage=container.querySelector("img");
+  if(firstPage)await firstPage.decode().catch(()=>null);
   return number===requestNo;
  }
  async function render(){
