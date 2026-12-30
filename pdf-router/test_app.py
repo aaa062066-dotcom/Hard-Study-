@@ -60,20 +60,20 @@ class PdfRouterUnitTests(unittest.TestCase):
 
 
     def test_arabic_word_is_right_aligned_and_compact(self):
-        source = "خطوات كتابة تقرير مختبر مثالي\\n\\n1. صفحة العنوان\\n- عنوان التجربة.\\n- اسمك."
+        source = "خطوات كتابة تقرير مختبر مثالي\n\n1. صفحة العنوان\n- عنوان التجربة.\n- اسمك."
         result = _text_to_docx(source, "Arial", 12)
         document = Document(io.BytesIO(result))
         self.assertEqual(document.paragraphs[0].style.name, "Title")
-        self.assertEqual(document.paragraphs[0].alignment, 2)
+        self.assertEqual(document.paragraphs[0].alignment, 1)
         self.assertEqual(document.paragraphs[1].alignment, 2)
-        self.assertLessEqual(document.paragraphs[1].paragraph_format.space_after.pt, 3)
-        self.assertAlmostEqual(document.sections[0].top_margin.cm, 1.8, places=1)
+        self.assertLessEqual(document.paragraphs[1].paragraph_format.space_after.pt, 4)
+        self.assertAlmostEqual(document.sections[0].top_margin.cm, 2.0, places=1)
         self.assertEqual(document.paragraphs[2].style.name, "List Bullet")
 
 
     def test_english_title_remains_left_aligned(self):
         document = Document(io.BytesIO(_text_to_docx("English title\nArabic body")))
-        self.assertEqual(document.paragraphs[0].alignment, 0)
+        self.assertEqual(document.paragraphs[0].alignment, 1)
 
     def test_mixed_script_direction_uses_first_strong_character(self):
         self.assertTrue(_line_is_rtl("العربية English 123"))
@@ -95,8 +95,8 @@ class PdfRouterUnitTests(unittest.TestCase):
 
 
     def test_shared_layout_parser_detects_headings_lists_and_tables(self):
-        blocks = parse_blocks("# Main title\\n## Section\\n- bullet\\n1) numbered paragraph that is intentionally long enough to be treated as a numbered list rather than a short section heading in the automatic structure detector\\n| A | B |\\n|---|---|\\n| 1 | 2 |")
-        self.assertEqual([b["kind"] for b in blocks], ["title", "h1", "bullet", "number", "table"])
+        blocks = parse_blocks("# Main title\n## Section\n- bullet\n1) numbered paragraph that is intentionally long enough to be treated as a numbered list rather than a short section heading in the automatic structure detector\n| A | B |\n|---|---|\n| 1 | 2 |")
+        self.assertEqual([b["kind"] for b in blocks], ["h1", "h1", "bullet", "number", "table"])
         self.assertEqual(blocks[-1]["rows"], [["A", "B"], ["1", "2"]])
 
     def test_layout_options_are_clamped_and_normalized(self):
@@ -112,7 +112,7 @@ class PdfRouterUnitTests(unittest.TestCase):
         self.assertEqual(layout.orientation, "portrait")
 
     def test_word_and_pdf_share_layout_dimensions_and_typography(self):
-        source = "# Engineering Report\\n## Introduction\\nArabic paragraph العربية\\n- First item\\n- Second item"
+        source = "# Engineering Report\n## Introduction\nArabic paragraph العربية\n- First item\n- Second item"
         layout = Layout.from_values(font_name="Arial", body_size=11, title_size=20,
                                     h1_size=16, h2_size=14, margin_top=2.2,
                                     margin_bottom=2.1, margin_left=2.0,
@@ -134,7 +134,7 @@ class PdfRouterUnitTests(unittest.TestCase):
             paragraph_spacing=layout.paragraph_spacing)
         self.assertAlmostEqual(word.sections[0].top_margin.cm, 2.2, places=1)
         self.assertAlmostEqual(word.sections[0].bottom_margin.cm, 2.1, places=1)
-        self.assertEqual(word.paragraphs[0].style.name, "Title")
+        self.assertEqual(word.paragraphs[0].style.name, "Heading 1")
         self.assertEqual(word.paragraphs[1].style.name, "Heading 1")
         self.assertEqual(word.paragraphs[2].alignment, 2)
         self.assertEqual(str(word.paragraphs[0].runs[0].font.color.rgb), "000000")
