@@ -95,6 +95,29 @@ def _verify_pdf(data: bytes) -> None:
         raise HTTPException(422, "الملف ليس PDF صالحاً أو أنه تالف.") from exc
 
 
+def _pdf_preview_images(data: bytes, scale: float = 1.5) -> dict:
+    """Rasterize each PDF page server-side so Telegram Mini Apps display the exact PDF layout."""
+    _verify_pdf(data)
+    try:
+        document = fitz.open(stream=data, filetype="pdf")
+        pages = []
+        matrix = fitz.Matrix(scale, scale)
+        for index, page in enumerate(document):
+            pixmap = page.get_pixmap(matrix=matrix, alpha=False, colorspace=fitz.csRGB)
+            pages.append({
+                "page": index + 1,
+                "width": pixmap.width,
+                "height": pixmap.height,
+                "image": base64.b64encode(pixmap.tobytes("png")).decode("ascii"),
+            })
+        document.close()
+        return {"pages": pages, "renderer": "mupdf"}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(422, "تعذر تجهيز صور معاينة PDF.") from exc
+
+
 def _merge(files: list[bytes]) -> bytes:
     writer = PdfWriter()
     for data in files:
@@ -535,6 +558,15 @@ async def extract_text(file: UploadFile = File(...), x_pdf_router_token: str | N
         result = _extract_text(searchable_pdf)
     return Response(result, media_type="text/plain; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="extracted.txt"'})
+
+
+@app.post("/v1/pdf-preview-images")
+async def pdf_preview_images(file: UploadFile = File(...), x_pdf_router_token: str | None = Header(default=None)):
+    _auth(x_pdf_router_token)
+    data = await _read_upload(file)
+    async with JOB_SEMAPHORE:
+        result = _pdf_preview_images(data)
+    return Response(json.dumps(result, ensure_ascii=False), media_type="application/json")
 
 
 @app.post("/v1/word-to-pdf")
