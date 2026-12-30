@@ -203,6 +203,7 @@ def _text_to_pdf(text: str, font_size: int = 12, color_mode: str = "multi") -> b
                 new_page(line_size)
             continue
 
+        has_arabic = ARABIC_FONT_READY and any("\u0600" <= char <= "\u06ff" for char in logical)
         rtl = _line_is_rtl(logical) and ARABIC_FONT_READY
         base_dir = "R" if rtl else "L"
         words = logical.split()
@@ -210,7 +211,7 @@ def _text_to_pdf(text: str, font_size: int = 12, color_mode: str = "multi") -> b
         current = ""
         for word in words:
             candidate = (current + " " + word).strip()
-            measured = _shape_text(candidate, base_dir) if rtl else candidate
+            measured = _shape_text(candidate, base_dir) if has_arabic else candidate
             if current and pdfmetrics.stringWidth(measured, font, line_size) > max_width:
                 wrapped.append(current)
                 current = word
@@ -228,7 +229,7 @@ def _text_to_pdf(text: str, font_size: int = 12, color_mode: str = "multi") -> b
         for logical_line in wrapped:
             if y < 48:
                 new_page(line_size)
-            rendered = _shape_text(logical_line, base_dir) if rtl else logical_line
+            rendered = _shape_text(logical_line, base_dir) if has_arabic else logical_line
             if rtl:
                 page.drawRightString(right, y, rendered)
             else:
