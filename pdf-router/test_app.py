@@ -112,7 +112,7 @@ class PdfRouterUnitTests(unittest.TestCase):
         self.assertEqual(layout.orientation, "portrait")
 
     def test_word_and_pdf_share_layout_dimensions_and_typography(self):
-        source = "# Engineering Report\n## Introduction\nArabic paragraph العربية\n- First item\n- Second item"
+        source = "# Engineering Report\n## Introduction\nفقرة عربية Arabic paragraph\n- First item\n- Second item"
         layout = Layout.from_values(font_name="Arial", body_size=11, title_size=20,
                                     h1_size=16, h2_size=14, margin_top=2.2,
                                     margin_bottom=2.1, margin_left=2.0,
