@@ -113,10 +113,10 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
       <h2>تحرير نص المستند</h2>
       <p class="note">يمكنك تحديد أي جزء من النص وكتابته أو استبداله مباشرة هنا. بعد التعديل تتحدث المعاينة والملف الناتج بالنص الجديد.</p>
       <div class="selects" style="margin-bottom:8px">
-        <label>لون التحديد<input id="selection_color" type="color" value="#C00000"></label>
+        <label>لون التحديد<div style="display:flex;align-items:center;gap:6px"><input id="selection_color" type="color" value="#C00000"><span><input id="apply_selection_color" type="checkbox" checked> تطبيق اللون</span></div></label>
         <label>حجم التحديد<select id="selection_size"><option value="">كما هو</option><option>8</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option><option>24</option><option>28</option><option>32</option></select></label>
         <label>خط التحديد<select id="selection_font"><option value="">كما هو</option><option>Arial</option><option>Calibri</option><option>Times New Roman</option><option>Georgia</option><option>Garamond</option><option>Tahoma</option><option>Verdana</option><option>DejaVu Sans</option><option>Courier New</option></select></label>
-        <label>تنسيق التحديد<div style="display:flex;gap:6px"><button class="secondary" id="apply_selection" type="button">تطبيق</button><button class="secondary" id="bold_selection" type="button">B</button><button class="secondary" id="italic_selection" type="button">I</button></div></label>
+        <label>تنسيق التحديد<div style="display:flex;gap:6px"><button class="secondary" id="apply_selection" type="button">تطبيق</button><button class="secondary" id="bold_selection" type="button">B</button><button class="secondary" id="italic_selection" type="button">I</button><button class="secondary" id="clear_selection_style" type="button">مسح التنسيق</button></div></label>
       </div>
       <div class="note" id="selection_hint">حدّد جزءاً من النص ثم اختر اللون أو الخط أو الحجم واضغط تطبيق.</div>
       <div id="document_text" class="text-editor" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="false" data-placeholder="اضغط هنا لتحرير النص، ثم حدّد أي جزء لتغيير لونه أو خطه أو حجمه..."></div>
@@ -296,7 +296,8 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("document_text").addEventListener("blur",()=>{textEditSnapshot=false});
  el("document_text").addEventListener("input",()=>{if(getDocumentText()!==lastTextValue){options.inline_styles=[];lastTextValue=getDocumentText();}schedule(700)});
  function applySelectedStyle(extra={}){const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً داخل مربع تحرير المستند.");return}snapshot();const style={start,end,...extra};options.inline_styles=(options.inline_styles||[]).filter(x=>x.end<=start||x.start>=end);options.inline_styles.push(style);schedule();status("سيتم تطبيق التنسيق على النص المحدد.");}
- el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);applySelectedStyle(style)});
+ el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(el("apply_selection_color").checked&&color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);if(!Object.keys(style).length){status("اختر لوناً أو خطاً أو حجماً أولاً.");return}applySelectedStyle(style)});
+ el("clear_selection_style").addEventListener("click",()=>{const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً.");return}snapshot();options.inline_styles=(options.inline_styles||[]).filter(x=>x.end<=start||x.start>=end);schedule();status("تمت إزالة تنسيقات الجزء المحدد.")});
  el("bold_selection").addEventListener("click",()=>applySelectedStyle({bold:true}));
  el("italic_selection").addEventListener("click",()=>applySelectedStyle({italic:true}));
  el("undo").addEventListener("click",()=>{if(!history.length)return;const restored=history.pop();const previousText=restored._document_text;delete restored._document_text;options=restored;if(typeof previousText==="string"){setDocumentText(previousText);lastTextValue=previousText;}renderHeadingLines(headingLines);showValues();schedule()});
