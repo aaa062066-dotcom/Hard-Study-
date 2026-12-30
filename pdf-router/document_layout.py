@@ -368,7 +368,7 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         field_run = OxmlElement("w:r"); field_text = OxmlElement("w:t"); field_text.text = "1"
         field_run.append(field_text); field.append(field_run); run._r.addnext(field)
         run.font.name = layout.font_name; run.font.size = Pt(9)
-    def set_inline_runs(paragraph, value, source_start, base_color, prefix=""):
+    def set_inline_runs(paragraph, value, source_start, base_color, prefix="", default_bold=False):
         for old_run in list(paragraph.runs):
             old_run._element.getparent().remove(old_run._element)
         if prefix:
@@ -388,6 +388,7 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
             if style.get("font_size"): run.font.size = Pt(style["font_size"])
             run.font.color.rgb = RGBColor.from_string((style.get("color") or base_color).lstrip("#"))
             if "bold" in style: run.bold = style["bold"]
+            elif default_bold: run.bold = True
             if "italic" in style: run.italic = style["italic"]
 
     blocks = parse_blocks(text, heading_overrides)
@@ -407,7 +408,7 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
                         for run in p.runs:
                             if ri == 0: run.bold = True
                         cell_start = block.get("_cell_ranges", [[0]])[ri][ci] if ri < len(block.get("_cell_ranges", [])) and ci < len(block["_cell_ranges"][ri]) else int(block.get("_start", 0))
-                        set_inline_runs(p, cell.text, cell_start, palette["body"])
+                        set_inline_runs(p, cell.text, cell_start, palette["body"], default_bold=(ri == 0))
             continue
         if kind == "title":
             p = doc.add_paragraph(style="Title"); p.add_run(value)
