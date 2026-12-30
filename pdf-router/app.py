@@ -216,6 +216,7 @@ def _layout_from_options(font_name="Arial", font_size=12, color_mode="multi", **
         page_number_position=options.get("page_number_position", "none"),
         title_color=options.get("title_color", ""), h1_color=options.get("h1_color", ""),
         h2_color=options.get("h2_color", ""), body_color=options.get("body_color", ""),
+        inline_styles=options.get("inline_styles", []),
     )
 
 
@@ -497,6 +498,7 @@ async def text_to_pdf(
     border_style: str = Form("none"), border_width: float = Form(1),
     border_color: str = Form("#1F4E79"), page_number_position: str = Form("none"),
     title_color: str = Form(""), h1_color: str = Form(""), h2_color: str = Form(""), body_color: str = Form(""),
+    inline_styles: str = Form("[]"),
     x_pdf_router_token: str | None = Header(default=None),
 ):
     _auth(x_pdf_router_token)
@@ -510,6 +512,10 @@ async def text_to_pdf(
         raise HTTPException(400, "عدد تصنيفات العناوين غير صالح.")
     selected_headings = {str(k)[:500]: v for k, v in selected_headings.items()
                          if isinstance(v, str) and v in {"title", "h1", "h2", "body"}}
+    try: selected_inline_styles = json.loads(inline_styles or "[]")
+    except (TypeError, ValueError): raise HTTPException(400, "تنسيقات النص المحدد غير صالحة.")
+    if not isinstance(selected_inline_styles, list) or len(selected_inline_styles) > 120:
+        raise HTTPException(400, "عدد تنسيقات النص المحدد غير صالح.")
     options = dict(title_size=title_size, h1_size=h1_size, h2_size=h2_size,
                    page_size=page_size, orientation=orientation,
                    margin_top=margin_top, margin_bottom=margin_bottom,
@@ -518,7 +524,8 @@ async def text_to_pdf(
                    font_name=font_name, heading_overrides=selected_headings,
                    border_style=border_style, border_width=border_width, border_color=border_color,
                    page_number_position=page_number_position, title_color=title_color,
-                   h1_color=h1_color, h2_color=h2_color, body_color=body_color)
+                   h1_color=h1_color, h2_color=h2_color, body_color=body_color,
+                   inline_styles=selected_inline_styles)
     async with JOB_SEMAPHORE:
         result = _text_to_pdf(text, font_size, color_mode, **options)
     return _pdf_response(result, "text.pdf")
@@ -537,6 +544,7 @@ async def text_to_word(
     border_style: str = Form("none"), border_width: float = Form(1),
     border_color: str = Form("#1F4E79"), page_number_position: str = Form("none"),
     title_color: str = Form(""), h1_color: str = Form(""), h2_color: str = Form(""), body_color: str = Form(""),
+    inline_styles: str = Form("[]"),
     x_pdf_router_token: str | None = Header(default=None),
 ):
     _auth(x_pdf_router_token)
@@ -550,6 +558,10 @@ async def text_to_word(
         raise HTTPException(400, "عدد تصنيفات العناوين غير صالح.")
     selected_headings = {str(k)[:500]: v for k, v in selected_headings.items()
                          if isinstance(v, str) and v in {"title", "h1", "h2", "body"}}
+    try: selected_inline_styles = json.loads(inline_styles or "[]")
+    except (TypeError, ValueError): raise HTTPException(400, "تنسيقات النص المحدد غير صالحة.")
+    if not isinstance(selected_inline_styles, list) or len(selected_inline_styles) > 120:
+        raise HTTPException(400, "عدد تنسيقات النص المحدد غير صالح.")
     options = dict(title_size=title_size, h1_size=h1_size, h2_size=h2_size,
                    page_size=page_size, orientation=orientation,
                    margin_top=margin_top, margin_bottom=margin_bottom,
@@ -558,7 +570,8 @@ async def text_to_word(
                    heading_overrides=selected_headings, border_style=border_style,
                    border_width=border_width, border_color=border_color,
                    page_number_position=page_number_position, title_color=title_color,
-                   h1_color=h1_color, h2_color=h2_color, body_color=body_color)
+                   h1_color=h1_color, h2_color=h2_color, body_color=body_color,
+                   inline_styles=selected_inline_styles)
     async with JOB_SEMAPHORE:
         result = _text_to_docx(text, font_name, font_size, color_mode, **options)
     return _pdf_response(result, "text.docx",
