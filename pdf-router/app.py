@@ -158,17 +158,21 @@ try:
 except Exception:
     ARABIC_FONT_READY = False
 
-def _shape_text(value: str) -> str:
-    return get_display(arabic_reshaper.reshape(value))
+def _shape_text(value: str, base_dir: str = "R") -> str:
+    # Keep mixed Arabic/Latin runs in their logical order while shaping Arabic.
+    return get_display(arabic_reshaper.reshape(value), base_dir=base_dir)
 
-def _text_to_pdf(text: str, font_size: int = 12) -> bytes:
-    """Render logical text lines first, then shape each wrapped Arabic line.
 
-    Wrapping already-shaped (visual-order) Arabic words reverses their logical
-    sequence and can split mixed Arabic/English text incorrectly. Measure the
-    logical candidate after shaping, but retain logical words until each line
-    is complete.
-    """
+def _line_is_rtl(value: str) -> bool:
+    for char in value:
+        if "\\u0600" <= char <= "\\u06ff":
+            return True
+        if char.isalpha():
+            return False
+    return False
+
+def _text_to_pdf(text: str, font_size: int = 12, color_mode: str = "multi") -> bytes:
+    """Render mixed Arabic/English lines with bidi-aware alignment and selectable colors."""
     output = io.BytesIO()
     page = canvas.Canvas(output, pagesize=A4)
     width, height = A4
@@ -177,7 +181,8 @@ def _text_to_pdf(text: str, font_size: int = 12) -> bytes:
     left, right = 42, width - 42
     max_width = right - left
     y = height - 48
-    line_gap = 1.55
+    line_gap = 1.35
+    color_mode = "mono" if str(color_mode).lower() == "mono" else "multi"
 
     def new_page(line_size: int) -> None:
         nonlocal y
@@ -193,18 +198,19 @@ def _text_to_pdf(text: str, font_size: int = 12) -> bytes:
         line_size = min(30, size + 2) if heading else size
         page.setFont(font, line_size)
         if not logical:
-            y -= max(10, line_size)
+            y -= max(8, line_size * 0.8)
             if y < 48:
                 new_page(line_size)
             continue
 
-        rtl = bool(re.search(r"[\u0600-\u06ff]", logical)) and ARABIC_FONT_READY
+        rtl = _line_is_rtl(logical) and ARABIC_FONT_READY
+        base_dir = "R" if rtl else "L"
         words = logical.split()
         wrapped: list[str] = []
         current = ""
         for word in words:
             candidate = (current + " " + word).strip()
-            measured = _shape_text(candidate) if rtl else candidate
+            measured = _shape_text(candidate, base_dir) if rtl else candidate
             if current and pdfmetrics.stringWidth(measured, font, line_size) > max_width:
                 wrapped.append(current)
                 current = word
@@ -213,22 +219,28 @@ def _text_to_pdf(text: str, font_size: int = 12) -> bytes:
         if current:
             wrapped.append(current)
 
+        if color_mode == "mono":
+            page.setFillColorRGB(0, 0, 0)
+        elif heading:
+            page.setFillColorRGB(0.10, 0.25, 0.48)
+        else:
+            page.setFillColorRGB(0.12, 0.14, 0.18)
         for logical_line in wrapped:
             if y < 48:
                 new_page(line_size)
-            rendered = _shape_text(logical_line) if rtl else logical_line
+            rendered = _shape_text(logical_line, base_dir) if rtl else logical_line
             if rtl:
                 page.drawRightString(right, y, rendered)
             else:
                 page.drawString(left, y, rendered)
-            y -= max(14, line_size * line_gap)
+            y -= max(13, line_size * line_gap)
     page.save()
     return output.getvalue()
 
-def _text_to_docx(text: str, font_name: str = 'Arial', font_size: int = 12) -> bytes:
+def _text_to_docx(text: str, font_name: str = 'Arial', font_size: int = 12, color_mode: str = 'multi') -> bytes:
     """Create a compact, readable DOCX with correct paragraph direction."""
     from docx.enum.text import WD_ALIGN_PARAGRAPH
-    from docx.shared import Cm
+    from docx.shared import Cm, RGBColor
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
 
@@ -241,6 +253,7 @@ def _text_to_docx(text: str, font_name: str = 'Arial', font_size: int = 12) -> b
 
     chosen_font = (font_name or 'Arial')[:40]
     chosen_size = max(7, min(font_size, 28))
+    color_mode = 'mono' if str(color_mode).lower() == 'mono' else 'multi'
     normal = document.styles['Normal']
     normal.font.name = chosen_font
     normal.font.size = Pt(chosen_size)
@@ -264,7 +277,7 @@ def _text_to_docx(text: str, font_name: str = 'Arial', font_size: int = 12) -> b
     numbered_heading_re = re.compile(r'^(?:[0-9٠-٩]+[.)،]|[ا-ي][.)،])\s+.{1,90}$')
 
     def apply_direction(paragraph, value):
-        rtl = bool(arabic_re.search(value))
+        rtl = _line_is_rtl(value)
         paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT
         ppr = paragraph._p.get_or_add_pPr()
         bidi = ppr.find(qn('w:bidi'))
@@ -277,6 +290,14 @@ def _text_to_docx(text: str, font_name: str = 'Arial', font_size: int = 12) -> b
         paragraph.paragraph_format.space_after = Pt(3)
         for run in paragraph.runs:
             run.font.name = chosen_font
+            if color_mode == 'mono':
+                run.font.color.rgb = RGBColor(0, 0, 0)
+            elif paragraph.style.name in ('Title', 'Heading 1'):
+                run.font.color.rgb = RGBColor(31, 78, 121)
+            elif paragraph.style.name in ('Heading 2', 'Heading 3'):
+                run.font.color.rgb = RGBColor(0, 112, 120)
+            else:
+                run.font.color.rgb = RGBColor(35, 38, 42)
             rpr = run._element.get_or_add_rPr()
             fonts = rpr.rFonts
             if fonts is None:
@@ -573,24 +594,24 @@ async def images_to_pdf(files: list[UploadFile] = File(...), x_pdf_router_token:
 
 
 @app.post("/v1/text-to-pdf")
-async def text_to_pdf(text: str = Form(...), font_size: int = Form(12),
+async def text_to_pdf(text: str = Form(...), font_size: int = Form(12), color_mode: str = Form('multi'),
                       x_pdf_router_token: str | None = Header(default=None)):
     _auth(x_pdf_router_token)
     if len(text) > 200_000:
         raise HTTPException(413, "النص طويل جداً.")
     async with JOB_SEMAPHORE:
-        result = _text_to_pdf(text, font_size)
+        result = _text_to_pdf(text, font_size, color_mode)
     return _pdf_response(result, "text.pdf")
 
 
 @app.post("/v1/text-to-word")
-async def text_to_word(text: str = Form(...), font_name: str = Form('Arial'), font_size: int = Form(12),
+async def text_to_word(text: str = Form(...), font_name: str = Form('Arial'), font_size: int = Form(12), color_mode: str = Form('multi'),
                        x_pdf_router_token: str | None = Header(default=None)):
     _auth(x_pdf_router_token)
     if len(text) > 200_000:
         raise HTTPException(413, "النص طويل جداً.")
     async with JOB_SEMAPHORE:
-        result = _text_to_docx(text, font_name, font_size)
+        result = _text_to_docx(text, font_name, font_size, color_mode)
     return _pdf_response(result, "text.docx",
                          "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
