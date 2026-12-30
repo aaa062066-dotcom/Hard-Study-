@@ -210,6 +210,12 @@ def _layout_from_options(font_name="Arial", font_size=12, color_mode="multi", **
         margin_right=options.get("margin_right", 2),
         line_spacing=options.get("line_spacing", 1.15),
         paragraph_spacing=options.get("paragraph_spacing", 4),
+        border_style=options.get("border_style", "none"),
+        border_width=options.get("border_width", 1),
+        border_color=options.get("border_color", "#1F4E79"),
+        page_number_position=options.get("page_number_position", "none"),
+        title_color=options.get("title_color", ""), h1_color=options.get("h1_color", ""),
+        h2_color=options.get("h2_color", ""), body_color=options.get("body_color", ""),
     )
 
 
@@ -488,6 +494,9 @@ async def text_to_pdf(
     margin_left: float = Form(2), margin_right: float = Form(2),
     line_spacing: float = Form(1.15), paragraph_spacing: float = Form(4),
     heading_overrides: str = Form("{}"),
+    border_style: str = Form("none"), border_width: float = Form(1),
+    border_color: str = Form("#1F4E79"), page_number_position: str = Form("none"),
+    title_color: str = Form(""), h1_color: str = Form(""), h2_color: str = Form(""), body_color: str = Form(""),
     x_pdf_router_token: str | None = Header(default=None),
 ):
     _auth(x_pdf_router_token)
@@ -506,7 +515,10 @@ async def text_to_pdf(
                    margin_top=margin_top, margin_bottom=margin_bottom,
                    margin_left=margin_left, margin_right=margin_right,
                    line_spacing=line_spacing, paragraph_spacing=paragraph_spacing,
-                   font_name=font_name, heading_overrides=selected_headings)
+                   font_name=font_name, heading_overrides=selected_headings,
+                   border_style=border_style, border_width=border_width, border_color=border_color,
+                   page_number_position=page_number_position, title_color=title_color,
+                   h1_color=h1_color, h2_color=h2_color, body_color=body_color)
     async with JOB_SEMAPHORE:
         result = _text_to_pdf(text, font_size, color_mode, **options)
     return _pdf_response(result, "text.pdf")
@@ -522,6 +534,9 @@ async def text_to_word(
     margin_left: float = Form(2), margin_right: float = Form(2),
     line_spacing: float = Form(1.15), paragraph_spacing: float = Form(4),
     heading_overrides: str = Form("{}"),
+    border_style: str = Form("none"), border_width: float = Form(1),
+    border_color: str = Form("#1F4E79"), page_number_position: str = Form("none"),
+    title_color: str = Form(""), h1_color: str = Form(""), h2_color: str = Form(""), body_color: str = Form(""),
     x_pdf_router_token: str | None = Header(default=None),
 ):
     _auth(x_pdf_router_token)
@@ -540,7 +555,10 @@ async def text_to_word(
                    margin_top=margin_top, margin_bottom=margin_bottom,
                    margin_left=margin_left, margin_right=margin_right,
                    line_spacing=line_spacing, paragraph_spacing=paragraph_spacing,
-                   heading_overrides=selected_headings)
+                   heading_overrides=selected_headings, border_style=border_style,
+                   border_width=border_width, border_color=border_color,
+                   page_number_position=page_number_position, title_color=title_color,
+                   h1_color=h1_color, h2_color=h2_color, body_color=body_color)
     async with JOB_SEMAPHORE:
         result = _text_to_docx(text, font_name, font_size, color_mode, **options)
     return _pdf_response(result, "text.docx",
