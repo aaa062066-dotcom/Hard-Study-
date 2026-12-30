@@ -535,14 +535,14 @@ async function getState(db,userId) {
   return row?.state || "";
 }
 function safePdfFilename(value, fallback = "document") {
-  const clean = String(value || "").trim().replace(/\\.[^.]+$/, "")
-    .replace(/[^\\w.\\-\\u0600-\\u06ff ]+/g, "_").replace(/[ .]+$/g, "").slice(0, 80);
+  const clean = String(value || "").trim().replace(/\.[^.]+$/, "")
+    .replace(/[^\w.\-\u0600-\u06ff ]+/g, "_").replace(/[ .]+$/g, "").slice(0, 80);
   return (clean || fallback) + ".docx";
 }
 async function saveWordPreview(env, chatId, userId, textValue, sourceName, operation) {
   await env.DB.prepare("INSERT INTO hs_pdf_pending_word(telegram_user_id,chat_id,text_value,source_name,operation,updated_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,text_value=excluded.text_value,source_name=excluded.source_name,operation=excluded.operation,updated_at=CURRENT_TIMESTAMP").bind(String(userId),String(chatId),textValue,String(sourceName || "document"),operation).run();
   await setState(env.DB,userId,"pdf:word_preview");
-  const lines = textValue.split(/\\r?\\n/);
+  const lines = textValue.split(/\r?\n/);
   const preview = lines.slice(0,12).join("\n").slice(0,2200);
   const more = lines.length > 12 ? "\n\n... وبقية النص: " + (lines.length - 12) + " سطراً." : "";
   await showPanel(env,chatId,userId,"🧠 معاينة قبل إنشاء ملف Word\n\nالمصدر: " + String(sourceName || "نص").slice(0,100) + "\nعدد الأسطر: " + lines.length + "\n\n" + preview + more + "\n\nراجع النص، ثم اعتمد إنشاء Word. لن أبدأ الإنشاء قبل موافقتك.",{inline_keyboard:[[{text:"✅ اعتماد وإنشاء Word",callback_data:"pdf:word:approve"}],[{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]]});
@@ -550,7 +550,7 @@ async function saveWordPreview(env, chatId, userId, textValue, sourceName, opera
 async function createPendingWord(env,chatId,userId,requestedName=null) {
   const row=await env.DB.prepare("SELECT text_value,source_name FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
   if(!row) throw new Error("انتهت جلسة المعاينة. أعد إرسال النص أو PDF.");
-  const fallback=String(row.source_name || "document").replace(/\\.[^.]+$/," ").trim() || "document";
+  const fallback=String(row.source_name || "document").replace(/\.[^.]+$/,"").trim() || "document";
   const filename=safePdfFilename(requestedName || fallback,fallback);
   await showPanel(env,chatId,userId,"⏳ جارٍ إنشاء ملف Word...");
   const {bytes}=await callPdfRouter(env,"text_to_word",{text:row.text_value,font_size:12},null);
