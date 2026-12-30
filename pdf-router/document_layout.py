@@ -190,13 +190,21 @@ def parse_blocks(text: str, heading_overrides: dict[str, str] | None = None) -> 
         raw = lines[index]
         if raw.startswith("|") and raw.count("|") >= 2:
             table_start = offsets[index]
-            rows = []
+            rows, cell_ranges = [], []
             while index < len(lines) and lines[index].startswith("|") and lines[index].count("|") >= 2:
-                cells = [c.strip() for c in lines[index].strip("|").split("|")]
+                table_line = lines[index]
+                raw_cells = table_line.strip("|").split("|")
+                cells = [cell.strip() for cell in raw_cells]
                 if not all(re.fullmatch(r":?-{2,}:?", c or "-") for c in cells):
+                    ranges, cursor = [], offsets[index] + (1 if table_line.startswith("|") else 0)
+                    for raw_cell, cell in zip(raw_cells, cells):
+                        leading = len(raw_cell) - len(raw_cell.lstrip())
+                        ranges.append(cursor + leading)
+                        cursor += len(raw_cell) + 1
                     rows.append(cells)
+                    cell_ranges.append(ranges)
                 index += 1
-            if rows: blocks.append({"kind": "table", "text": "", "rows": rows, "_start": table_start})
+            if rows: blocks.append({"kind": "table", "text": "", "rows": rows, "_cell_ranges": cell_ranges, "_start": table_start})
             continue
         heading = HEADING_RE.match(raw)
         if heading:
@@ -398,6 +406,8 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
                         style_paragraph(p, cell.text, "body")
                         for run in p.runs:
                             if ri == 0: run.bold = True
+                        cell_start = block.get("_cell_ranges", [[0]])[ri][ci] if ri < len(block.get("_cell_ranges", [])) and ci < len(block["_cell_ranges"][ri]) else int(block.get("_start", 0))
+                        set_inline_runs(p, cell.text, cell_start, palette["body"])
             continue
         if kind == "title":
             p = doc.add_paragraph(style="Title"); p.add_run(value)
@@ -460,9 +470,25 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
     for block in parse_blocks(text, heading_overrides):
         kind, value = block["kind"], block.get("text", "")
         if kind == "table":
-            rows = [[Paragraph(_shape(str(cell)).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"),
-                               ParagraphStyle("HSTableCell", parent=body, fontName=font_for(str(cell)), alignment=TA_RIGHT if is_rtl(str(cell)) else TA_LEFT))
-                     for cell in row] for row in block["rows"]]
+            rows = []
+            for ri, row in enumerate(block["rows"]):
+                rendered_row = []
+                for ci, cell in enumerate(row):
+                    cell_text = str(cell)
+                    cell_start = block.get("_cell_ranges", [[0]])[ri][ci] if ri < len(block.get("_cell_ranges", [])) and ci < len(block["_cell_ranges"][ri]) else int(block.get("_start", 0))
+                    cell_chunks = []
+                    for segment, selected_style in _inline_segments(cell_text, cell_start, layout.inline_styles):
+                        shaped = _shape(_escape_xml(segment))
+                        attrs = []
+                        if selected_style.get("color"): attrs.append('color="' + selected_style["color"] + '"')
+                        if selected_style.get("font_size"): attrs.append('size="' + str(selected_style["font_size"]) + '"')
+                        if selected_style.get("font_name"): attrs.append('name="' + font_for(segment, bool(selected_style.get("bold")), selected_style.get("font_name")) + '"')
+                        if attrs: shaped = "<font " + " ".join(attrs) + ">" + shaped + "</font>"
+                        if selected_style.get("bold"): shaped = "<b>" + shaped + "</b>"
+                        if selected_style.get("italic"): shaped = "<i>" + shaped + "</i>"
+                        cell_chunks.append(shaped)
+                    rendered_row.append(Paragraph("".join(cell_chunks), ParagraphStyle("HSTableCell", parent=body, fontName=font_for(cell_text), alignment=TA_RIGHT if is_rtl(cell_text) else TA_LEFT)))
+                rows.append(rendered_row)
             table = Table(rows, repeatRows=1, hAlign="CENTER")
             table.setStyle(TableStyle([
                 ("GRID", (0,0), (-1,-1), 0.5, colors.HexColor("#8A929B")),
