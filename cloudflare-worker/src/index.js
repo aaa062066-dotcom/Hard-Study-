@@ -195,9 +195,9 @@ const PDF_PROMPTS = {
   split: "✂️ أرسل نطاق الصفحات أولاً، مثل 1-5 أو 3-3.",
   extract_text: "📃 أرسل ملف PDF لاستخراج النص منه. الحد الأقصى 10 MB.",
   images_to_pdf: "🖼️ أرسل صورة بصيغة JPG أو PNG لتحويلها إلى PDF. الحد الأقصى 10 MB.",
-  text_to_pdf: "✍️ أرسل النص مباشرةً، أو أرسل ملف TXT لتحويله إلى PDF.",
-  text_to_word: "📝 أرسل النص مباشرةً، أو أرسل ملف TXT لتحويله إلى Word.",
-  pdf_to_word: "📕 أرسل ملف PDF. سأستخرج النص وأعرض معاينته أولاً، ثم أنشئ Word بعد موافقتك.",
+  text_to_pdf: "✍️ اختر نمط الألوان أولاً، ثم أرسل النص أو ملف TXT.",
+  text_to_word: "📝 اختر نمط الألوان أولاً، ثم أرسل النص أو ملف TXT.",
+  pdf_to_word: "📕 اختر نمط الألوان أولاً، ثم أرسل ملف PDF. سأعرض معاينة النص قبل إنشاء Word.",
   word_to_pdf: "📘 أرسل ملف Word لتحويله إلى PDF. تتطلب هذه العملية محرك تحويل خارجي مجاني مضبوط.",
   ocr: "🔎 أرسل ملف PDF ممسوحاً ضوئياً لإجراء OCR. تتطلب هذه العملية محرك OCR مجاني مضبوط."
 };
@@ -302,6 +302,9 @@ async function telegramFileBytes(env, fileId) {
   return response.arrayBuffer();
 }
 async function processPdfMessage(env, message, operation) {
+  const [baseOperation, requestedColorMode] = String(operation).split(":");
+  operation = baseOperation;
+  const colorMode = requestedColorMode === "mono" ? "mono" : "multi";
   const chatId = message.chat.id, userId = message.from.id;
   try {
     if (operation === "merge") {
@@ -333,8 +336,8 @@ async function processPdfMessage(env, message, operation) {
         textValue = new TextDecoder("utf-8").decode(bytes);
       }
       if (!textValue.trim()) throw new Error("لم يصل نص صالح. أرسل النص أو ملف TXT.");
-      if (operation === "text_to_word") { await saveWordPreview(env,chatId,userId,textValue,message.document?.file_name || "document.txt",operation); return; }
-      const { bytes } = await callPdfRouter(env, operation, { text: textValue, font_size: 12 }, null);
+      if (operation === "text_to_word") { await saveWordPreview(env,chatId,userId,textValue,message.document?.file_name || "document.txt",operation + ":" + colorMode); return; }
+      const { bytes } = await callPdfRouter(env, operation, { text: textValue, font_size: 12, color_mode: colorMode }, null);
       await sendTelegramDocument(env, chatId, bytes, "text.pdf", "application/pdf");
       await setState(env.DB, userId, "");
       await showPanel(env, chatId, userId, "✅ اكتملت المعالجة وأرسلت الملف الناتج.", pdfKeyboard());
@@ -360,7 +363,7 @@ async function processPdfMessage(env, message, operation) {
       const extracted = await callPdfRouter(env,"extract_text",{},{field:"file",bytes,name:filename,type:"application/pdf"});
       const extractedText = new TextDecoder("utf-8").decode(extracted.bytes).trim();
       if (!extractedText) throw new Error("لم أستطع استخراج نص من PDF. قد يكون ممسوحاً ضوئياً ويحتاج OCR غير المتاح حالياً.");
-      await saveWordPreview(env,chatId,userId,extractedText,filename,operation); return;
+      await saveWordPreview(env,chatId,userId,extractedText,filename,operation + ":" + colorMode); return;
     }
     await showPanel(env, chatId, userId, "⏳ وصل الملف. بدأت المعالجة...");
     const upload = { field: operation === "images_to_pdf" ? "files" : "file", bytes, name: filename,
@@ -553,7 +556,8 @@ async function createPendingWord(env,chatId,userId,requestedName=null) {
   const fallback=String(row.source_name || "document").replace(/\.[^.]+$/,"").trim() || "document";
   const filename=safePdfFilename(requestedName || fallback,fallback);
   await showPanel(env,chatId,userId,"⏳ جارٍ إنشاء ملف Word...");
-  const {bytes}=await callPdfRouter(env,"text_to_word",{text:row.text_value,font_size:12},null);
+  const colorMode=String(row.operation||"").endsWith(":mono")?"mono":"multi";
+  const {bytes}=await callPdfRouter(env,"text_to_word",{text:row.text_value,font_size:12,color_mode:colorMode},null);
   await sendTelegramDocument(env,chatId,bytes,filename,"application/vnd.openxmlformats-officedocument.wordprocessingml.document");
   await env.DB.prepare("DELETE FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).run();
   await setState(env.DB,userId,"");
@@ -884,6 +888,18 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     }
     return;
   }
+  if(data.startsWith("pdf:style:")) {
+    const parts=data.split(":");
+    const colorMode=parts[2], operation=parts[3];
+    if(!["mono","multi"].includes(colorMode)||!["text_to_pdf","text_to_word","pdf_to_word"].includes(operation)) {
+      await editMessage(env,chatId,mid,"اختيار تنسيق غير صالح.",pdfKeyboard()); return;
+    }
+    await setState(env.DB,userId,"pdf:"+operation+":"+colorMode);
+    await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
+      [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة PDF",callback_data:"pdf:menu"}]
+    ]});
+    return;
+  }
   if(data.startsWith("pdf:op:")) {
     const operation=data.slice("pdf:op:".length);
     if (!Object.prototype.hasOwnProperty.call(PDF_PROMPTS, operation)) {
@@ -891,6 +907,14 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     }
     if (["word_to_pdf", "ocr"].includes(operation)) {
       await editMessage(env,chatId,mid,"⏸️ هذه العملية تحتاج محركاً خارجياً مجانياً، ولا يوجد محرك مضبوط حالياً. أبقيناها متوقفة حتى لا نرسل ملفاتك إلى خدمة مدفوعة.",pdfKeyboard()); return;
+    }
+    if (["text_to_pdf", "text_to_word", "pdf_to_word"].includes(operation)) {
+      await editMessage(env,chatId,mid,"🎨 اختر ألوان الملف:",{inline_keyboard:[
+        [{text:"⚫ لون موحّد",callback_data:"pdf:style:mono:"+operation}],
+        [{text:"🌈 ألوان متعددة",callback_data:"pdf:style:multi:"+operation}],
+        [{text:"❌ إلغاء",callback_data:"pdf:cancel"}]
+      ]});
+      return;
     }
     if (operation === "merge") {
       await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run();
