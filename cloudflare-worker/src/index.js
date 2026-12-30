@@ -543,14 +543,42 @@ function safePdfFilename(value, fallback = "document", extension = "docx") {
     .replace(/[^\w.\-\u0600-\u06ff ]+/g, "_").replace(/[ .]+$/g, "").slice(0, 80);
   return (clean || fallback) + "." + (extension === "pdf" ? "pdf" : "docx");
 }
+function pendingDocumentFields(row) {
+  const parts=String(row.operation||"text_to_word:multi").split(":");
+  const sourceOperation=parts[0], colorMode=parts[1]==="mono"?"mono":"multi";
+  let layoutOptions={};
+  if(parts.length>2) { try { layoutOptions=JSON.parse(parts.slice(2).join(":")); } catch { throw new Error("إعدادات التنسيق غير صالحة. أعد العملية."); } }
+  return {sourceOperation,colorMode,layoutOptions};
+}
+async function previewPendingDocument(env,chatId,userId) {
+  const row=await env.DB.prepare("SELECT text_value,source_name,operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
+  if(!row) throw new Error("انتهت جلسة المعاينة. أعد إرسال النص أو PDF.");
+  const {sourceOperation,colorMode,layoutOptions}=pendingDocumentFields(row);
+  const kind=sourceOperation==="text_to_pdf"?"PDF":"Word";
+  const fields={text:row.text_value,font_size:layoutOptions.font_size||12,color_mode:colorMode,
+    title_size:layoutOptions.title_size||18,h1_size:layoutOptions.h1_size||16,h2_size:layoutOptions.h2_size||14,
+    page_size:layoutOptions.page_size||"A4",orientation:layoutOptions.orientation||"auto",
+    margin_top:layoutOptions.margin_top||2,margin_bottom:layoutOptions.margin_bottom||2,
+    margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
+    line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing??4,
+    font_name:layoutOptions.font_name||"Arial"};
+  await showPanel(env,chatId,userId,"⏳ أجهّز معاينة كاملة للملف بالتنسيق الحالي...");
+  const {bytes}=await callPdfRouter(env,"text_to_pdf",fields,null);
+  const base=String(row.source_name||"document").replace(/\.[^.]+$/,"").replace(/[^\\w\\u0600-\\u06ff -]/g,"_").slice(0,55)||"document";
+  await sendTelegramDocument(env,chatId,bytes,"معاينة_"+base+".pdf","application/pdf");
+  const modeLabel=colorMode==="mono"?"لون موحّد":"ألوان متعددة";
+  const layoutLabel=(layoutOptions.font_name||"Arial")+" · "+(layoutOptions.font_size||12)+" pt · "+(layoutOptions.page_size||"A4");
+  await showPanel(env,chatId,userId,"📄 معاينة كاملة للملف: "+kind+"\n\nافتح ملف PDF المرفق لمراجعة جميع الصفحات كما ستظهر. هذه معاينة فعلية للتنسيق الحالي. يمكنك تعديل الإعدادات وإعادة المعاينة في أي وقت قبل إنشاء الملف.\n\nالألوان: "+modeLabel+"\nالإعدادات: "+layoutLabel,{inline_keyboard:[
+    [{text:"🎛️ تعديل التنسيق",callback_data:"pdf:preview:custom"},{text:"🔄 إعادة المعاينة",callback_data:"pdf:preview:refresh"}],
+    [{text:"⚫ لون موحّد",callback_data:"pdf:preview:color:mono"},{text:"🌈 ألوان متعددة",callback_data:"pdf:preview:color:multi"}],
+    [{text:"✅ اعتماد وإنشاء "+kind,callback_data:"pdf:word:approve"}],
+    [{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]
+  ]});
+}
 async function saveWordPreview(env, chatId, userId, textValue, sourceName, operation) {
   await env.DB.prepare("INSERT INTO hs_pdf_pending_word(telegram_user_id,chat_id,text_value,source_name,operation,updated_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,text_value=excluded.text_value,source_name=excluded.source_name,operation=excluded.operation,updated_at=CURRENT_TIMESTAMP").bind(String(userId),String(chatId),textValue,String(sourceName || "document"),operation).run();
   await setState(env.DB,userId,"pdf:word_preview");
-  const lines = textValue.split(/\r?\n/);
-  const preview = lines.slice(0,12).join("\n").slice(0,2200);
-  const more = lines.length > 12 ? "\n\n... وبقية النص: " + (lines.length - 12) + " سطراً." : "";
-  const outputKind=String(operation).startsWith("text_to_pdf:")?"PDF":"Word";
-  await showPanel(env,chatId,userId,"🧠 معاينة التنسيق قبل إنشاء الملف\n\nالنوع: "+outputKind+"\nالمصدر: " + String(sourceName || "نص").slice(0,100) + "\nعدد الأسطر: " + lines.length + "\n\n" + preview + more + "\n\nراجع النص، ثم اعتمد إنشاء الملف. لن أبدأ الإنشاء قبل موافقتك.",{inline_keyboard:[[{text:"✅ اعتماد وإنشاء "+outputKind,callback_data:"pdf:word:approve"}],[{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]]});
+  await previewPendingDocument(env,chatId,userId);
 }
 async function createPendingWord(env,chatId,userId,requestedName=null) {
   const row=await env.DB.prepare("SELECT text_value,source_name,operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
@@ -907,7 +935,25 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
   if(data==="pdf:menu") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات PDF\n\nاختر العملية المطلوبة. الحد الأقصى للملف 10 MB. بعض التحويلات تحتاج محركاً خارجياً مجانياً غير مضبوط حالياً.",pdfKeyboard()); return; }
   if(data==="pdf:cancel" || data==="pdf:word:cancel") { await setState(env.DB,userId,""); await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run(); await env.DB.prepare("DELETE FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).run(); await editMessage(env,chatId,mid,"تم إلغاء عملية PDF.",pdfKeyboard()); return; }
-  if(data==="pdf:word:approve") { const row=await env.DB.prepare("SELECT source_name,operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first(); if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو PDF.",pdfKeyboard()); return; } const kind=String(row.operation||"").startsWith("text_to_pdf:")?"PDF":"Word"; await setState(env.DB,userId,"pdf:word_name"); await editMessage(env,chatId,mid,"✅ تمت مراجعة النص.\n\nأرسل اسم ملف "+kind+" الآن، أو اختر استخدام الاسم الأصلي.",{inline_keyboard:[[{text:"استخدم الاسم الأصلي",callback_data:"pdf:word:original"}],[{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]]}); return; }
+  if(data==="pdf:preview:refresh") { try { await previewPendingDocument(env,chatId,userId); } catch(error) { await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذرت المعاينة.")); } return; }
+  if(data==="pdf:preview:custom") {
+    const row=await env.DB.prepare("SELECT operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
+    if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو PDF.",pdfKeyboard()); return; }
+    const {sourceOperation,colorMode,layoutOptions}=pendingDocumentFields(row);
+    await setState(env.DB,userId,"pdf:custom:"+sourceOperation+":"+colorMode+":font:"+encodeURIComponent(JSON.stringify(layoutOptions)));
+    await showCustomLayoutQuestion(env,chatId,userId,mid,"font"); return;
+  }
+  if(data.startsWith("pdf:preview:color:")) {
+    const selected=data.slice("pdf:preview:color:".length);
+    if(!["mono","multi"].includes(selected)) return;
+    const row=await env.DB.prepare("SELECT operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
+    if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو PDF.",pdfKeyboard()); return; }
+    const {sourceOperation,layoutOptions}=pendingDocumentFields(row);
+    await env.DB.prepare("UPDATE hs_pdf_pending_word SET operation=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?").bind(sourceOperation+":"+selected+":"+JSON.stringify(layoutOptions),String(userId)).run();
+    try { await previewPendingDocument(env,chatId,userId); } catch(error) { await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذرت المعاينة.")); }
+    return;
+  }
+  if(data==="pdf:word:approve") { const row=await env.DB.prepare("SELECT source_name,operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first(); if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو PDF.",pdfKeyboard()); return; } const {sourceOperation}=pendingDocumentFields(row); const kind=sourceOperation==="text_to_pdf"?"PDF":"Word"; await setState(env.DB,userId,"pdf:word_name"); await editMessage(env,chatId,mid,"✅ تمت مراجعة الملف كاملاً.\n\nأرسل اسم ملف "+kind+" الآن، أو اختر استخدام الاسم الأصلي.",{inline_keyboard:[[{text:"استخدم الاسم الأصلي",callback_data:"pdf:word:original"}],[{text:"🎛️ الرجوع لتعديل التنسيق",callback_data:"pdf:preview:custom"}],[{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]]}); return; }
   if(data==="pdf:word:original") { try { await createPendingWord(env,chatId,userId); } catch(error) { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"⚠️ "+(error?.message || "تعذر إنشاء Word."),pdfKeyboard()); } return; }
   if(data==="pdf:merge:finish") {
     const row = await env.DB.prepare("SELECT files_json FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).first();
@@ -983,10 +1029,18 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     } else {
       options.margin_top=options.margin_bottom=options.margin_left=options.margin_right=options.margin;
       delete options.margin;
-      await setState(env.DB,userId,"pdf:"+operation+":"+colorMode+":"+JSON.stringify(options));
-      await editMessage(env,chatId,mid,"✅ اكتملت إعدادات التنسيق المخصص.\n\n"+PDF_PROMPTS[operation],{inline_keyboard:[
-        [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة PDF",callback_data:"pdf:menu"}]
-      ]});
+      const pending=await env.DB.prepare("SELECT 1 FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
+      if(pending) {
+        await env.DB.prepare("UPDATE hs_pdf_pending_word SET operation=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?").bind(operation+":"+colorMode+":"+JSON.stringify(options),String(userId)).run();
+        await setState(env.DB,userId,"pdf:word_preview");
+        try { await previewPendingDocument(env,chatId,userId); }
+        catch(error) { await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذرت إعادة المعاينة.")); }
+      } else {
+        await setState(env.DB,userId,"pdf:"+operation+":"+colorMode+":"+JSON.stringify(options));
+        await editMessage(env,chatId,mid,"✅ اكتملت إعدادات التنسيق.\n\nأرسل النص أو الملف لعرض المعاينة الكاملة.",{inline_keyboard:[
+          [{text:"❌ إلغاء",callback_data:"pdf:cancel"}]
+        ]});
+      }
     }
     return;
   }
