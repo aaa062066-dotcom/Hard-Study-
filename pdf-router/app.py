@@ -179,7 +179,7 @@ def _layout_from_options(font_name="Arial", font_size=12, color_mode="multi", **
         h1_size=options.get("h1_size", 16),
         h2_size=options.get("h2_size", 14),
         page_size=options.get("page_size", "A4"),
-        orientation=options.get("orientation", "portrait"),
+        orientation=options.get("orientation", "auto"),
         margin_top=options.get("margin_top", 2),
         margin_bottom=options.get("margin_bottom", 2),
         margin_left=options.get("margin_left", 2),
