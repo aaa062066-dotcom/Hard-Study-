@@ -799,7 +799,7 @@ async function handleMessage(env,message,requestUrl,ctx) {
   if (!parsed && currentState === "pdf:word_name") { if (!message.text?.trim()) { await showPanel(env,chatId,userId,"أرسل اسماً للملف أو اختر استخدام الاسم الأصلي.",{inline_keyboard:[[{text:"استخدم الاسم الأصلي",callback_data:"pdf:word:original"}],[{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]]}); } else { try { await createPendingWord(env,chatId,userId,message.text); } catch(error) { await setState(env.DB,userId,""); await showPanel(env,chatId,userId,"⚠️ "+(error?.message || "تعذر إنشاء Word."),pdfKeyboard()); } } return; }
   if (!parsed && currentState.startsWith("pdf:")) {
     const operation = currentState.slice(4);
-    if (operation === "text_to_pdf" || operation === "text_to_word" || message.document || message.photo) {
+    if (["text_to_pdf", "text_to_word"].includes(operation.split(":")[0]) || message.document || message.photo) {
       await processPdfMessage(env, message, operation);
     } else {
       await showPanel(env, chatId, userId, "أرسل النص أو الملف المطلوب لإكمال العملية، أو اضغط إلغاء.", {
