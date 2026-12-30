@@ -111,6 +111,16 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
 
   try {
     assert.deepEqual(await sendUpdate(message(1, "/start")), { ok: true });
+    const configuredCommands = telegramCalls.filter(call => call.method === "setMyCommands");
+    assert.ok(configuredCommands.some(call =>
+      call.payload.commands?.some(command => command.command === "start" && command.description === "إبدأ")
+    ), "bot command menu must expose /start with the Arabic label إبدأ");
+    assert.ok(configuredCommands.some(call =>
+      call.payload.scope?.type === "all_private_chats" && call.payload.language_code === "ar"
+    ), "Arabic /start command must be configured for all private chats");
+    assert.ok(telegramCalls.some(call =>
+      call.method === "setChatMenuButton" && call.payload.menu_button?.type === "commands"
+    ), "Telegram chat menu button must open the command list");
     assert.equal(DB.database.prepare("SELECT COUNT(*) AS n FROM hs_users").get().n, 1);
     assert.equal(DB.database.prepare("SELECT COUNT(*) AS n FROM hs_user_panels").get().n, 1);
     const homeCall = telegramCalls.find(call => call.method === "sendMessage" && String(call.payload.text || "").includes("هلا بيك"));
@@ -156,8 +166,8 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.deepEqual(table.cells[0].map(cell => cell.text), ["المهمة", "التاريخ", "الأهمية", "الإجراءات"]);
     assert.ok(table.cells[1][3].text.some(item => item.type === "button" && item.button.callback_data === "task:toggle:1"));
     assert.ok(taskCalls.some(call => call.method === "deleteMessage"), "previous panel should be removed before a new user-facing panel");
-    assert.ok(taskCalls.some(call => call.method === "deleteMyCommands"), "bot command scopes should be cleared");
-    assert.ok(!taskCalls.some(call => call.method === "setChatMenuButton"), "do not restore Telegram's default command menu button");
+    assert.ok(!taskCalls.some(call => call.method === "deleteMyCommands"), "configured bot commands must not be cleared");
+    assert.ok(!taskCalls.some(call => call.method === "setChatMenuButton"), "command menu should only be configured once, not reset during later messages");
 
     assert.deepEqual(await sendUpdate(callback(10, "task:toggle:1")), { ok: true });
     assert.equal(DB.database.prepare("SELECT is_done FROM hs_tasks WHERE id=1").get().is_done, 1);
