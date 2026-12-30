@@ -143,6 +143,15 @@ class PdfRouterUnitTests(unittest.TestCase):
 
 
 
+    def test_wide_table_automatically_uses_landscape_in_both_formats(self):
+        source = "Wide engineering table\\n| A | B | C | D | E |\\n| 1 | 2 | 3 | 4 | 5 |"
+        word = Document(io.BytesIO(_text_to_docx(source)))
+        pdf = PdfReader(io.BytesIO(_text_to_pdf(source)))
+        self.assertGreater(word.sections[0].page_width, word.sections[0].page_height)
+        self.assertGreater(float(pdf.pages[0].mediabox.width), float(pdf.pages[0].mediabox.height))
+
+
+
 class PdfRouterProviderTests(unittest.IsolatedAsyncioTestCase):
     async def test_pdfbear_is_used_as_ocr_fallback_when_configured(self):
         with patch.dict(os.environ, {"PDFBEAR_API_KEY": "test-key"}, clear=True):
