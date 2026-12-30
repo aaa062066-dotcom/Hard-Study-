@@ -270,6 +270,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   }
   for(const key of ["font_name","page_size","orientation","border_style","border_width","page_number_position","text_alignment"])el(key).value=options[key==="text_alignment"?"alignment":key];
   syncChoiceGrids();
+  syncTextFormatButtons();
   for(const key of ["border_color","title_color","h1_color","h2_color","body_color"])el(key).value=options[key];
   el("undo").disabled=!history.length;
  }
