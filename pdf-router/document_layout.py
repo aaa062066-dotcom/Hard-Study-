@@ -116,7 +116,7 @@ class Layout:
         clean["orientation"] = raw_orientation if raw_orientation in {"auto", "landscape"} else "portrait"
         clean["color_mode"] = "mono" if str(values.get("color_mode", "multi")).lower() == "mono" else "multi"
         clean["border_style"] = str(values.get("border_style", "none")).lower()
-        if clean["border_style"] not in {"none", "simple", "double", "dotted", "dashed", "decorative", "shadow"}:
+        if clean["border_style"] not in {"none", "simple", "double", "triple", "dotted", "dashed", "dash-dot", "wave", "double-wave", "thin-thick", "thick-thin", "thin-thick-thin", "inset", "outset", "decorative", "shadow"}:
             clean["border_style"] = "none"
         try: clean["border_width"] = max(0.5, min(4.0, float(values.get("border_width", 1))))
         except (TypeError, ValueError): clean["border_width"] = 1.0
@@ -335,7 +335,10 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
             borders = OxmlElement("w:pgBorders")
             sect_pr.append(borders)
         borders.set(qn("w:offsetFrom"), "page")
-        word_style = {"simple": "single", "double": "double", "dotted": "dotted", "dashed": "dashed",
+        word_style = {"simple": "single", "double": "double", "triple": "triple", "dotted": "dotted",
+                      "dashed": "dashed", "dash-dot": "dotDash", "wave": "wave", "double-wave": "doubleWave",
+                      "thin-thick": "thinThickSmallGap", "thick-thin": "thickThinSmallGap",
+                      "thin-thick-thin": "thinThickThinSmallGap", "inset": "inset", "outset": "outset",
                       "decorative": "double", "shadow": "single"}.get(layout.border_style, "single")
         for edge in ("top", "left", "bottom", "right"):
             edge_el = OxmlElement("w:" + edge)
@@ -505,13 +508,18 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
             pdf_canvas.setStrokeColor(colors.HexColor(layout.border_color))
             pdf_canvas.setLineWidth(layout.border_width)
             if layout.border_style == "dotted": pdf_canvas.setDash(1, 2)
-            elif layout.border_style == "dashed": pdf_canvas.setDash(5, 3)
+            elif layout.border_style in {"dashed", "wave", "double-wave"}: pdf_canvas.setDash(5, 3)
+            elif layout.border_style == "dash-dot": pdf_canvas.setDash(5, 2, 1, 2)
             pdf_canvas.rect(inset, inset, width - 2 * inset, height - 2 * inset, stroke=1, fill=0)
             pdf_canvas.setDash()
-            if layout.border_style in {"double", "decorative"}:
+            if layout.border_style in {"double", "decorative", "double-wave", "thin-thick", "thick-thin", "thin-thick-thin", "inset", "outset", "triple"}:
                 gap = 0.12 * cm
-                pdf_canvas.setLineWidth(max(0.5, layout.border_width * 0.55))
+                pdf_canvas.setLineWidth(max(0.5, layout.border_width * (0.7 if layout.border_style in {"thin-thick", "thick-thin", "thin-thick-thin"} else 0.55)))
                 pdf_canvas.rect(inset + gap, inset + gap, width - 2 * (inset + gap), height - 2 * (inset + gap), stroke=1, fill=0)
+                if layout.border_style in {"triple", "thin-thick-thin"}:
+                    gap2 = 0.24 * cm
+                    pdf_canvas.setLineWidth(max(0.4, layout.border_width * 0.35))
+                    pdf_canvas.rect(inset + gap2, inset + gap2, width - 2 * (inset + gap2), height - 2 * (inset + gap2), stroke=1, fill=0)
             elif layout.border_style == "shadow":
                 pdf_canvas.setStrokeColor(colors.HexColor("#AAB3C2"))
                 pdf_canvas.setLineWidth(1.2)
