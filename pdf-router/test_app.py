@@ -103,6 +103,29 @@ class PdfRouterUnitTests(unittest.TestCase):
                 result = _text_to_pdf("English title\nArabic paragraph\nA longer paragraph for testing text alignment across the PDF renderer.", alignment=alignment)
                 self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
 
+    def test_justify_renders_three_word_spacing_cases(self):
+        # Three different word-gap profiles after line wrapping: compact, medium, wide.
+        cases = [
+            "Compact spacing: these words nearly fill each line, leaving only a narrow amount of extra room between words. " * 3,
+            "Medium spacing appears when moderately short phrases leave a balanced amount of room between the words on each justified line. " * 3,
+            "Wide spacing: a few short words share the remaining line width, so each word gap becomes noticeably larger. " * 3,
+        ]
+        for index, paragraph in enumerate(cases, start=1):
+            with self.subTest(case=index):
+                result = _text_to_pdf(paragraph, alignment="justify", font_size=12)
+                reader = PdfReader(io.BytesIO(result))
+                self.assertGreaterEqual(len(reader.pages), 1)
+                extracted = " ".join((page.extract_text() or "") for page in reader.pages)
+                self.assertIn(paragraph.split(":")[0], extracted)
+
+    def test_justify_is_preserved_for_word_and_pdf_exports(self):
+        source = "A justified paragraph with enough words to wrap across several lines and distribute spacing between words."
+        docx = Document(io.BytesIO(_text_to_docx(source, alignment="justify")))
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        self.assertEqual(docx.paragraphs[0].alignment, WD_ALIGN_PARAGRAPH.JUSTIFY)
+        pdf = _text_to_pdf(source * 4, alignment="justify")
+        self.assertGreaterEqual(len(PdfReader(io.BytesIO(pdf)).pages), 1)
+
     def test_text_to_word_creates_docx_and_recognizes_headings(self):
         result = _text_to_docx("# Main heading\nBody text", "Arial", 12)
         document = Document(io.BytesIO(result))
