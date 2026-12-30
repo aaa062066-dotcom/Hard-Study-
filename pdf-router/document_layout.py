@@ -549,7 +549,7 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
             # rather than appearing on the left of an Arabic sentence.
             visual_marker = _shape(_escape_xml(marker)) if rtl else _escape_xml(marker)
             line = rendered + " " + visual_marker if rtl else visual_marker + " " + rendered
-            story.append(Paragraph(line, ParagraphStyle("HSNumberLine", parent=number, fontName=font_for(value), alignment=TA_RIGHT if rtl else TA_LEFT)))
+            story.append(Paragraph(line, ParagraphStyle("HSNumberLine", parent=number, fontName=font_for(value), alignment=paragraph_alignment(value))))
         else:
             story.append(Paragraph(rendered, ParagraphStyle("HSBodyLine", parent=body, fontName=font_for(value), alignment=paragraph_alignment(value))))
     output = io.BytesIO()
