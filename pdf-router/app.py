@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
+import json
 import os
 import time
 from collections import defaultdict
@@ -189,17 +190,17 @@ def _layout_from_options(font_name="Arial", font_size=12, color_mode="multi", **
     )
 
 
-def _text_to_pdf(text: str, font_size: int = 12, color_mode: str = "multi", **options) -> bytes:
+def _text_to_pdf(text: str, font_size: int = 12, color_mode: str = "multi", heading_overrides=None, **options) -> bytes:
     """Render PDF using the shared document structure and layout specification."""
-    return render_pdf(text, _layout_from_options(font_size=font_size, color_mode=color_mode, **options))
+    return render_pdf(text, _layout_from_options(font_size=font_size, color_mode=color_mode, **options), heading_overrides=heading_overrides)
 
 
 def _text_to_docx(text: str, font_name: str = "Arial", font_size: int = 12,
-                  color_mode: str = "multi", **options) -> bytes:
+                  color_mode: str = "multi", heading_overrides=None, **options) -> bytes:
     """Render DOCX using the same structure and layout specification as PDF."""
     return render_docx(text, _layout_from_options(
         font_name=font_name, font_size=font_size, color_mode=color_mode, **options
-    ))
+    ), heading_overrides=heading_overrides)
 
 
 def _extract_text(data: bytes) -> bytes:
@@ -463,17 +464,26 @@ async def text_to_pdf(
     margin_top: float = Form(2), margin_bottom: float = Form(2),
     margin_left: float = Form(2), margin_right: float = Form(2),
     line_spacing: float = Form(1.15), paragraph_spacing: float = Form(4),
+    heading_overrides: str = Form("{}"),
     x_pdf_router_token: str | None = Header(default=None),
 ):
     _auth(x_pdf_router_token)
     if len(text) > 200_000:
         raise HTTPException(413, "النص طويل جداً.")
+    try:
+        selected_headings = json.loads(heading_overrides or "{}")
+    except (TypeError, ValueError):
+        raise HTTPException(400, "تصنيفات العناوين غير صالحة.")
+    if not isinstance(selected_headings, dict) or len(selected_headings) > 100:
+        raise HTTPException(400, "عدد تصنيفات العناوين غير صالح.")
+    selected_headings = {str(k)[:500]: v for k, v in selected_headings.items()
+                         if isinstance(v, str) and v in {"title", "h1", "h2", "body"}}
     options = dict(title_size=title_size, h1_size=h1_size, h2_size=h2_size,
                    page_size=page_size, orientation=orientation,
                    margin_top=margin_top, margin_bottom=margin_bottom,
                    margin_left=margin_left, margin_right=margin_right,
                    line_spacing=line_spacing, paragraph_spacing=paragraph_spacing,
-                   font_name=font_name)
+                   font_name=font_name, heading_overrides=selected_headings)
     async with JOB_SEMAPHORE:
         result = _text_to_pdf(text, font_size, color_mode, **options)
     return _pdf_response(result, "text.pdf")
@@ -488,16 +498,26 @@ async def text_to_word(
     margin_top: float = Form(2), margin_bottom: float = Form(2),
     margin_left: float = Form(2), margin_right: float = Form(2),
     line_spacing: float = Form(1.15), paragraph_spacing: float = Form(4),
+    heading_overrides: str = Form("{}"),
     x_pdf_router_token: str | None = Header(default=None),
 ):
     _auth(x_pdf_router_token)
     if len(text) > 200_000:
         raise HTTPException(413, "النص طويل جداً.")
+    try:
+        selected_headings = json.loads(heading_overrides or "{}")
+    except (TypeError, ValueError):
+        raise HTTPException(400, "تصنيفات العناوين غير صالحة.")
+    if not isinstance(selected_headings, dict) or len(selected_headings) > 100:
+        raise HTTPException(400, "عدد تصنيفات العناوين غير صالح.")
+    selected_headings = {str(k)[:500]: v for k, v in selected_headings.items()
+                         if isinstance(v, str) and v in {"title", "h1", "h2", "body"}}
     options = dict(title_size=title_size, h1_size=h1_size, h2_size=h2_size,
                    page_size=page_size, orientation=orientation,
                    margin_top=margin_top, margin_bottom=margin_bottom,
                    margin_left=margin_left, margin_right=margin_right,
-                   line_spacing=line_spacing, paragraph_spacing=paragraph_spacing)
+                   line_spacing=line_spacing, paragraph_spacing=paragraph_spacing,
+                   heading_overrides=selected_headings)
     async with JOB_SEMAPHORE:
         result = _text_to_docx(text, font_name, font_size, color_mode, **options)
     return _pdf_response(result, "text.docx",
