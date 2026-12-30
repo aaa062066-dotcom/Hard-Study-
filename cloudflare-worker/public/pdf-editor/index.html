@@ -136,7 +136,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
 (async () => {
  const keys=["font_size","title_size","h1_size","h2_size","margin","line_spacing","paragraph_spacing"];
  const defaults={font_size:12,title_size:18,h1_size:16,h2_size:14,margin:2,line_spacing:1.15,paragraph_spacing:4,font_name:"Arial",page_size:"A4",orientation:"auto",border_style:"none",border_width:1,border_color:"#1F4E79",page_number_position:"none",title_color:"#1F4E79",h1_color:"#1F4E79",h2_color:"#007078",body_color:"#23262A"};
- let options={...defaults,heading_overrides:{},inline_styles:[]},history=[],timer=null,requestNo=0,initData="",tg=null,connecting=false,sdkPromise=null,headingLines=[],selectedRange={start:0,end:0},lastTextValue="";
+ let options={...defaults,heading_overrides:{},inline_styles:[]},history=[],timer=null,requestNo=0,initData="",tg=null,connecting=false,sdkPromise=null,headingLines=[],selectedRange={start:0,end:0},lastTextValue="",textEditSnapshot=false;
  const el=id=>document.getElementById(id);
  const status=value=>{el("status").textContent=value};
  function snapshot(){history.push({...options,heading_overrides:{...(options.heading_overrides||{})},_document_text:el("document_text").value});if(history.length>40)history.shift();el("undo").disabled=!history.length}
@@ -289,6 +289,8 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  function rememberSelection(){selectedRange={start:el("document_text").selectionStart,end:el("document_text").selectionEnd};el("selection_hint").textContent=selectedRange.end>selectedRange.start?"تم تحديد "+(selectedRange.end-selectedRange.start)+" حرفاً. اختر التنسيق ثم اضغط تطبيق.":"حدّد جزءاً من النص أولاً."}
  el("document_text").addEventListener("focus",()=>snapshot());
  el("document_text").addEventListener("select",rememberSelection);el("document_text").addEventListener("keyup",rememberSelection);el("document_text").addEventListener("mouseup",rememberSelection);
+ el("document_text").addEventListener("beforeinput",()=>{if(!textEditSnapshot){snapshot();textEditSnapshot=true}});
+ el("document_text").addEventListener("blur",()=>{textEditSnapshot=false});
  el("document_text").addEventListener("input",()=>{if(el("document_text").value!==lastTextValue){options.inline_styles=[];lastTextValue=el("document_text").value;}schedule(700)});
  function applySelectedStyle(extra={}){const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً داخل مربع تحرير المستند.");return}snapshot();const style={start,end,...extra};options.inline_styles=(options.inline_styles||[]).filter(x=>x.end<=start||x.start>=end);options.inline_styles.push(style);schedule();status("سيتم تطبيق التنسيق على النص المحدد.");}
  el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);applySelectedStyle(style)});
