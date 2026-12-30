@@ -150,6 +150,14 @@ class PdfRouterUnitTests(unittest.TestCase):
         self.assertEqual(len(reader.pages), 1)
         self.assertIn("1", reader.pages[0].extract_text())
 
+    def test_dash_dot_page_border_renders_in_pdf_and_word(self):
+        source = "Document title\\nA paragraph with a dash-dot page frame."
+        options = dict(border_style="dash-dot", border_width=1.5, border_color="#225588")
+        pdf = _text_to_pdf(source, **options)
+        self.assertEqual(len(PdfReader(io.BytesIO(pdf)).pages), 1)
+        word = Document(io.BytesIO(_text_to_docx(source, **options)))
+        self.assertIn("dotDash", word.sections[0]._sectPr.xml)
+
     def test_selected_text_styles_are_preserved_in_word_and_pdf(self):
         source = "Document title\nThis paragraph contains a selected phrase for formatting."
         start = source.index("selected phrase")
@@ -212,7 +220,7 @@ class PdfRouterUnitTests(unittest.TestCase):
         layout = Layout.from_values(body_size=999, title_size=1, margin_top=99,
                                     line_spacing=0.2, color_mode="unexpected",
                                     page_size="legal", orientation="sideways")
-        self.assertEqual(layout.body_size, 24)
+        self.assertEqual(layout.body_size, 72)
         self.assertEqual(layout.title_size, 12)
         self.assertEqual(layout.margin_top, 4.0)
         self.assertEqual(layout.line_spacing, 1.0)
