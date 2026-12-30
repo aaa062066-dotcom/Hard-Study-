@@ -162,34 +162,66 @@ def _shape_text(value: str) -> str:
     return get_display(arabic_reshaper.reshape(value))
 
 def _text_to_pdf(text: str, font_size: int = 12) -> bytes:
+    """Render logical text lines first, then shape each wrapped Arabic line.
+
+    Wrapping already-shaped (visual-order) Arabic words reverses their logical
+    sequence and can split mixed Arabic/English text incorrectly. Measure the
+    logical candidate after shaping, but retain logical words until each line
+    is complete.
+    """
     output = io.BytesIO()
     page = canvas.Canvas(output, pagesize=A4)
     width, height = A4
     size = max(7, min(font_size, 28))
     font = "DejaVu" if ARABIC_FONT_READY else "Helvetica"
+    left, right = 42, width - 42
+    max_width = right - left
     y = height - 48
-    for raw_line in text.splitlines() or ['']:
-        heading = raw_line.lstrip().startswith('#')
+    line_gap = 1.55
+
+    def new_page(line_size: int) -> None:
+        nonlocal y
+        page.showPage()
+        y = height - 48
+        page.setFont(font, line_size)
+
+    for raw_line in text.replace("\\r\\n", "\\n").replace("\\r", "\\n").split("\\n") or [""]:
+        logical = raw_line.strip()
+        heading = logical.startswith("#")
+        if heading:
+            logical = logical.lstrip("#").strip()
         line_size = min(30, size + 2) if heading else size
         page.setFont(font, line_size)
-        visual = _shape_text(raw_line) if ARABIC_FONT_READY else raw_line
-        words = visual.split()
-        wrapped, current = [], ''
+        if not logical:
+            y -= max(10, line_size)
+            if y < 48:
+                new_page(line_size)
+            continue
+
+        rtl = bool(re.search(r"[\\u0600-\\u06ff]", logical)) and ARABIC_FONT_READY
+        words = logical.split()
+        wrapped: list[str] = []
+        current = ""
         for word in words:
-            candidate = (current + ' ' + word).strip()
-            if current and pdfmetrics.stringWidth(candidate, font, line_size) > width - 84:
+            candidate = (current + " " + word).strip()
+            measured = _shape_text(candidate) if rtl else candidate
+            if current and pdfmetrics.stringWidth(measured, font, line_size) > max_width:
                 wrapped.append(current)
                 current = word
             else:
                 current = candidate
-        wrapped.append(current)
-        for rendered in wrapped:
+        if current:
+            wrapped.append(current)
+
+        for logical_line in wrapped:
             if y < 48:
-                page.showPage()
-                y = height - 48
-                page.setFont(font, line_size)
-            page.drawRightString(width - 42, y, rendered)
-            y -= max(14, line_size * 1.55)
+                new_page(line_size)
+            rendered = _shape_text(logical_line) if rtl else logical_line
+            if rtl:
+                page.drawRightString(right, y, rendered)
+            else:
+                page.drawString(left, y, rendered)
+            y -= max(14, line_size * line_gap)
     page.save()
     return output.getvalue()
 
