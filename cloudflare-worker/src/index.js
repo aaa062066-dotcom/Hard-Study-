@@ -551,7 +551,7 @@ async function saveWordPreview(env, chatId, userId, textValue, sourceName, opera
   await showPanel(env,chatId,userId,"🧠 معاينة قبل إنشاء ملف Word\n\nالمصدر: " + String(sourceName || "نص").slice(0,100) + "\nعدد الأسطر: " + lines.length + "\n\n" + preview + more + "\n\nراجع النص، ثم اعتمد إنشاء Word. لن أبدأ الإنشاء قبل موافقتك.",{inline_keyboard:[[{text:"✅ اعتماد وإنشاء Word",callback_data:"pdf:word:approve"}],[{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]]});
 }
 async function createPendingWord(env,chatId,userId,requestedName=null) {
-  const row=await env.DB.prepare("SELECT text_value,source_name FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
+  const row=await env.DB.prepare("SELECT text_value,source_name,operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
   if(!row) throw new Error("انتهت جلسة المعاينة. أعد إرسال النص أو PDF.");
   const fallback=String(row.source_name || "document").replace(/\.[^.]+$/,"").trim() || "document";
   const filename=safePdfFilename(requestedName || fallback,fallback);
