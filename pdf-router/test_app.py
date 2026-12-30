@@ -192,6 +192,22 @@ class PdfRouterUnitTests(unittest.TestCase):
         pdf = _text_to_pdf(source, inline_styles=styles)
         self.assertIn(selected, _extract_text(pdf).decode("utf-8"))
 
+    def test_selected_text_underline_and_strikethrough_apply_to_word_and_pdf(self):
+        source = "Title\nA phrase with underline and strike formatting."
+        styles = [
+            {"start": source.index("underline"), "end": source.index("underline") + 9, "underline": True},
+            {"start": source.index("strike"), "end": source.index("strike") + 6, "strike": True},
+        ]
+        word = Document(io.BytesIO(_text_to_docx(source, inline_styles=styles)))
+        runs = word.paragraphs[1].runs
+        underline_run = next(run for run in runs if run.text == "underline")
+        strike_run = next(run for run in runs if run.text == "strike")
+        self.assertTrue(underline_run.underline)
+        self.assertTrue(strike_run.font.strike)
+        pdf = _text_to_pdf(source, inline_styles=styles)
+        self.assertIn("underline", _extract_text(pdf).decode("utf-8"))
+        self.assertIn("strike", _extract_text(pdf).decode("utf-8"))
+
     def test_layout_options_are_clamped_and_normalized(self):
         layout = Layout.from_values(body_size=999, title_size=1, margin_top=99,
                                     line_spacing=0.2, color_mode="unexpected",
