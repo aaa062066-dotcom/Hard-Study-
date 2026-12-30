@@ -75,6 +75,34 @@ class PdfRouterUnitTests(unittest.TestCase):
         blocks = parse_blocks("Document name\nSection picked by user\nBody paragraph", {"Section picked by user": "h2"})
         self.assertEqual(blocks[1]["kind"], "h2")
 
+    def test_user_alignment_options_apply_to_word_paragraphs(self):
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        source = "English title\nArabic paragraph"
+        expected = {
+            "right": WD_ALIGN_PARAGRAPH.RIGHT,
+            "left": WD_ALIGN_PARAGRAPH.LEFT,
+            "center": WD_ALIGN_PARAGRAPH.CENTER,
+            "justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
+        }
+        for alignment, value in expected.items():
+            with self.subTest(alignment=alignment):
+                document = Document(io.BytesIO(_text_to_docx(source, alignment=alignment)))
+                self.assertEqual(document.paragraphs[0].alignment, value)
+                self.assertEqual(document.paragraphs[1].alignment, value)
+
+    def test_alignment_defaults_to_language_direction_and_invalid_values_are_safe(self):
+        self.assertEqual(Layout.from_values().alignment, "auto")
+        self.assertEqual(Layout.from_values(alignment="invalid").alignment, "auto")
+        document = Document(io.BytesIO(_text_to_docx("English title\nعنوان عربي")))
+        self.assertEqual(document.paragraphs[0].alignment, 0)
+        self.assertEqual(document.paragraphs[1].alignment, 2)
+
+    def test_pdf_renders_all_supported_alignment_modes(self):
+        for alignment in ("auto", "right", "left", "center", "justify"):
+            with self.subTest(alignment=alignment):
+                result = _text_to_pdf("English title\nArabic paragraph\nA longer paragraph for testing text alignment across the PDF renderer.", alignment=alignment)
+                self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
+
     def test_text_to_word_creates_docx_and_recognizes_headings(self):
         result = _text_to_docx("# Main heading\nBody text", "Arial", 12)
         document = Document(io.BytesIO(result))
