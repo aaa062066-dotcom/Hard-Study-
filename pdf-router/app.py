@@ -333,8 +333,6 @@ def _text_to_docx(text: str, font_name: str = 'Arial', font_size: int = 12, colo
         else:
             paragraph = document.add_paragraph(line)
         apply_direction(paragraph, line)
-        if first_content and paragraph.style.name == 'Title':
-            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
         first_content = False
 
     output = io.BytesIO()
