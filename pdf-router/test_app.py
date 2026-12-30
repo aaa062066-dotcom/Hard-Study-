@@ -7,6 +7,9 @@ from docx import Document
 from PIL import Image
 from pypdf import PdfReader
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.enums import TA_JUSTIFY
+from reportlab.platypus import Paragraph
 from reportlab.pdfgen import canvas
 
 from app import (
@@ -117,6 +120,23 @@ class PdfRouterUnitTests(unittest.TestCase):
                 self.assertGreaterEqual(len(reader.pages), 1)
                 extracted = " ".join((page.extract_text() or "") for page in reader.pages)
                 self.assertIn(marker, extracted)
+
+    def test_justify_distributes_three_distinct_inter_word_distances(self):
+        cases = [
+            "Compact spacing: these words nearly fill each line, leaving only a narrow amount of extra room between words. " * 3,
+            "Medium spacing appears when moderately short phrases leave a balanced amount of room between the words on each justified line. " * 3,
+            "Wide spacing: a few short words share the remaining line width, so each word gap becomes noticeably larger. " * 3,
+        ]
+        measured_distances = []
+        for paragraph in cases:
+            item = Paragraph(paragraph, ParagraphStyle(
+                "JustifySpacing", fontName="Helvetica", fontSize=12,
+                leading=16, alignment=TA_JUSTIFY,
+            ))
+            item.wrap(280, 800)
+            measured_distances.append(item.blPara.lines[0][0])
+        self.assertLess(measured_distances[0], measured_distances[1])
+        self.assertLess(measured_distances[1], measured_distances[2])
 
     def test_justify_is_preserved_for_word_and_pdf_exports(self):
         source = "A justified paragraph with enough words to wrap across several lines and distribute spacing between words."
