@@ -498,6 +498,7 @@ async def text_to_pdf(
     heading_overrides: str = Form("{}"),
     border_style: str = Form("none"), border_width: float = Form(1),
     border_color: str = Form("#1F4E79"), page_number_position: str = Form("none"),
+    alignment: str = Form("auto"),
     title_color: str = Form(""), h1_color: str = Form(""), h2_color: str = Form(""), body_color: str = Form(""),
     inline_styles: str = Form("[]"),
     x_pdf_router_token: str | None = Header(default=None),
@@ -524,7 +525,7 @@ async def text_to_pdf(
                    line_spacing=line_spacing, paragraph_spacing=paragraph_spacing,
                    font_name=font_name, heading_overrides=selected_headings,
                    border_style=border_style, border_width=border_width, border_color=border_color,
-                   page_number_position=page_number_position, title_color=title_color,
+                   page_number_position=page_number_position, alignment=alignment, title_color=title_color,
                    h1_color=h1_color, h2_color=h2_color, body_color=body_color,
                    inline_styles=selected_inline_styles)
     async with JOB_SEMAPHORE:
@@ -544,6 +545,7 @@ async def text_to_word(
     heading_overrides: str = Form("{}"),
     border_style: str = Form("none"), border_width: float = Form(1),
     border_color: str = Form("#1F4E79"), page_number_position: str = Form("none"),
+    alignment: str = Form("auto"),
     title_color: str = Form(""), h1_color: str = Form(""), h2_color: str = Form(""), body_color: str = Form(""),
     inline_styles: str = Form("[]"),
     x_pdf_router_token: str | None = Header(default=None),
@@ -570,7 +572,7 @@ async def text_to_word(
                    line_spacing=line_spacing, paragraph_spacing=paragraph_spacing,
                    heading_overrides=selected_headings, border_style=border_style,
                    border_width=border_width, border_color=border_color,
-                   page_number_position=page_number_position, title_color=title_color,
+                   page_number_position=page_number_position, alignment=alignment, title_color=title_color,
                    h1_color=h1_color, h2_color=h2_color, body_color=body_color,
                    inline_styles=selected_inline_styles)
     async with JOB_SEMAPHORE:
