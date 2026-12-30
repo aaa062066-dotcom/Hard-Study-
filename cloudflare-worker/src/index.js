@@ -569,7 +569,6 @@ async function previewPendingDocument(env,chatId,userId) {
   const modeLabel=colorMode==="mono"?"لون موحّد":"ألوان متعددة";
   const layoutLabel=(layoutOptions.font_name||"Arial")+" · "+(layoutOptions.font_size||12)+" pt · "+(layoutOptions.page_size||"A4");
   await showPanel(env,chatId,userId,"📄 معاينة كاملة للملف: "+kind+"\n\nافتح ملف PDF المرفق لمراجعة جميع الصفحات. يمكنك ضبط التنسيق من المحرر المباشر، وستتحدث المعاينة مع تغيير القيم.\n\nالألوان: "+modeLabel+"\nالإعدادات: "+layoutLabel,{inline_keyboard:[
-    [{text:"🎚️ محرر مباشر للتنسيق",web_app:{url:"https://hard-study-restore-main-menu-hard-study-bot.aaa062066.workers.dev/pdf-editor/"}}],
     [{text:"🎛️ تعديل التنسيق",callback_data:"pdf:preview:custom"},{text:"🔄 إعادة المعاينة",callback_data:"pdf:preview:refresh"}],
     [{text:"⚫ لون موحّد",callback_data:"pdf:preview:color:mono"},{text:"🌈 ألوان متعددة",callback_data:"pdf:preview:color:multi"}],
     [{text:"✅ اعتماد وإنشاء "+kind,callback_data:"pdf:word:approve"}],
