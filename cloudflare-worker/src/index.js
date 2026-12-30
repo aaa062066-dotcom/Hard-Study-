@@ -610,7 +610,7 @@ function clampEditorOptions(input) {
   const n=(key,fallback,min,max)=>Math.min(max,Math.max(min,Number.isFinite(Number(input?.[key]))?Number(input[key]):fallback));
   const margin=n("margin",2,0.5,4);
   return {
-    font_name:input?.font_name==="Times New Roman"?"Times New Roman":"Arial",
+    font_name:["Arial","Times New Roman","Calibri","Georgia","Garamond","Verdana","Tahoma","Courier New","DejaVu Sans","Liberation Serif"].includes(input?.font_name)?input.font_name:"Arial",
     font_size:n("font_size",12,8,24),title_size:n("title_size",18,12,32),
     h1_size:n("h1_size",16,10,26),h2_size:n("h2_size",14,10,22),
     page_size:input?.page_size==="LETTER"?"LETTER":"A4",
@@ -618,6 +618,14 @@ function clampEditorOptions(input) {
     margin_top:n("margin_top",margin,0.5,4),margin_bottom:n("margin_bottom",margin,0.5,4),
     margin_left:n("margin_left",margin,0.5,4),margin_right:n("margin_right",margin,0.5,4),
     line_spacing:n("line_spacing",1.15,0.8,2),paragraph_spacing:n("paragraph_spacing",4,0,20),
+    border_style:["none","simple","double","dotted","dashed","decorative","shadow"].includes(input?.border_style)?input.border_style:"none",
+    border_width:n("border_width",1,0.5,4),
+    border_color:/^#[0-9a-f]{6}$/i.test(input?.border_color||"")?input.border_color:"#1F4E79",
+    page_number_position:["none","top-left","top-center","top-right","bottom-left","bottom-center","bottom-right"].includes(input?.page_number_position)?input.page_number_position:"none",
+    title_color:/^#[0-9a-f]{6}$/i.test(input?.title_color||"")?input.title_color:"#1F4E79",
+    h1_color:/^#[0-9a-f]{6}$/i.test(input?.h1_color||"")?input.h1_color:"#1F4E79",
+    h2_color:/^#[0-9a-f]{6}$/i.test(input?.h2_color||"")?input.h2_color:"#007078",
+    body_color:/^#[0-9a-f]{6}$/i.test(input?.body_color||"")?input.body_color:"#23262A",
     heading_overrides:input?.heading_overrides&&typeof input.heading_overrides==="object"&&!Array.isArray(input.heading_overrides)
       ? Object.fromEntries(Object.entries(input.heading_overrides).filter(([k,v])=>typeof k==="string"&&k.length<=500&&["title","h1","h2","body"].includes(v)).slice(0,100)) : {}
   };
@@ -642,6 +650,9 @@ async function handlePdfEditorApi(request,env) {
       h1_size:options.h1_size,h2_size:options.h2_size,page_size:options.page_size,orientation:options.orientation,
       margin_top:options.margin_top,margin_bottom:options.margin_bottom,margin_left:options.margin_left,
       margin_right:options.margin_right,line_spacing:options.line_spacing,paragraph_spacing:options.paragraph_spacing,
+      border_style:options.border_style,border_width:options.border_width,border_color:options.border_color,
+      page_number_position:options.page_number_position,title_color:options.title_color,h1_color:options.h1_color,
+      h2_color:options.h2_color,body_color:options.body_color,
       font_name:options.font_name,heading_overrides:JSON.stringify(options.heading_overrides||{})};
     const {bytes:pdfBytes}=await callPdfRouter(env,"text_to_pdf",fields,null);
     const {bytes:imageBytes}=await callPdfRouter(env,"pdf-preview-images",{},{
@@ -684,6 +695,9 @@ async function createPendingWord(env,chatId,userId,requestedName=null) {
     margin_top:layoutOptions.margin_top||2,margin_bottom:layoutOptions.margin_bottom||2,
     margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
     line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing??4,
+    border_style:layoutOptions.border_style||"none",border_width:layoutOptions.border_width||1,
+    border_color:layoutOptions.border_color||"#1F4E79",page_number_position:layoutOptions.page_number_position||"none",
+    title_color:layoutOptions.title_color||"",h1_color:layoutOptions.h1_color||"",h2_color:layoutOptions.h2_color||"",body_color:layoutOptions.body_color||"",
     heading_overrides:JSON.stringify(layoutOptions.heading_overrides||{})};
   fields.font_name=layoutOptions.font_name||"Arial";
   const {bytes}=await callPdfRouter(env,isPdf?"text_to_pdf":"text_to_word",fields,null);
