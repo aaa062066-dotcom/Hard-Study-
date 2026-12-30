@@ -75,6 +75,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
         <label>حجم الورق<select id="page_size"><option value="A4">A4</option><option value="LETTER">Letter</option></select></label>
         <label>اتجاه الصفحة<select id="orientation"><option value="auto">تلقائي</option><option value="portrait">عمودي</option><option value="landscape">أفقي</option></select></label>
       </div>
+      <p class="note">Word يحتفظ باسم الخط الذي تختاره. إذا لم يكن الخط مثبتاً على خادم PDF فسيستخدم PDF أقرب خط متاح، بينما تظهر الخطوط المثبتة فعلياً بدقة أكبر.</p>
     </section>
     <section class="panel">
       <h2>إطارات الصفحات</h2>
@@ -210,7 +211,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
    return true;
   }catch(error){if(number===requestNo)status("تعذّر إنشاء المعاينة: "+error.message);return false}
  }
- function schedule(){clearTimeout(timer);timer=setTimeout(render,280)}
+ function schedule(delay=320){clearTimeout(timer);timer=setTimeout(render,delay)}
  function loadTelegramSdk(){
   if(window.Telegram?.WebApp)return Promise.resolve(window.Telegram.WebApp);
   if(!sdkPromise){
@@ -287,7 +288,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("font_category").addEventListener("change",()=>{const group=el("font_category").value;const labels={formal:"رسمي",traditional:"تقليدي",decorative:"تجميلي",arabic:"عربي"};for(const optgroup of el("font_name").querySelectorAll("optgroup"))optgroup.hidden=optgroup.label!==labels[group];const first=el("font_name").querySelector("optgroup:not([hidden]) option");if(first){snapshot();el("font_name").value=first.value;options.font_name=first.value;schedule()}});
  function rememberSelection(){selectedRange={start:el("document_text").selectionStart,end:el("document_text").selectionEnd};el("selection_hint").textContent=selectedRange.end>selectedRange.start?"تم تحديد "+(selectedRange.end-selectedRange.start)+" حرفاً. اختر التنسيق ثم اضغط تطبيق.":"حدّد جزءاً من النص أولاً."}
  el("document_text").addEventListener("select",rememberSelection);el("document_text").addEventListener("keyup",rememberSelection);el("document_text").addEventListener("mouseup",rememberSelection);
- el("document_text").addEventListener("input",()=>{if(el("document_text").value!==lastTextValue){options.inline_styles=[];lastTextValue=el("document_text").value;}schedule()});
+ el("document_text").addEventListener("input",()=>{if(el("document_text").value!==lastTextValue){options.inline_styles=[];lastTextValue=el("document_text").value;}schedule(700)});
  function applySelectedStyle(extra={}){const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً داخل مربع تحرير المستند.");return}snapshot();const style={start,end,...extra};options.inline_styles=(options.inline_styles||[]).filter(x=>x.end<=start||x.start>=end);options.inline_styles.push(style);schedule();status("سيتم تطبيق التنسيق على النص المحدد.");}
  el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);applySelectedStyle(style)});
  el("bold_selection").addEventListener("click",()=>applySelectedStyle({bold:true}));
