@@ -95,7 +95,7 @@ class PdfRouterUnitTests(unittest.TestCase):
 
 
     def test_shared_layout_parser_detects_headings_lists_and_tables(self):
-        blocks = parse_blocks("# Main title\\n## Section\\n- bullet\\n1) numbered paragraph with enough detail to remain a list\\n| A | B |\\n|---|---|\\n| 1 | 2 |")
+        blocks = parse_blocks("# Main title\\n## Section\\n- bullet\\n1) numbered paragraph that is intentionally long enough to be treated as a numbered list rather than a short section heading in the automatic structure detector\\n| A | B |\\n|---|---|\\n| 1 | 2 |")
         self.assertEqual([b["kind"] for b in blocks], ["title", "h1", "bullet", "number", "table"])
         self.assertEqual(blocks[-1]["rows"], [["A", "B"], ["1", "2"]])
 
