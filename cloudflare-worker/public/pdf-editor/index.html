@@ -56,7 +56,7 @@ select{width:100%;background:#f0f3f8;color:#172033}
 #save{background:#167447}#back{background:#e1e6ef;color:#24334d}
 
 /* Fixed preview + independently scrolling formatting workspace */
-html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:7px}header{position:relative;top:auto;flex:0 0 auto;padding:3px 2px 5px}.toolbar{margin-top:7px}.workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(310px,.92fr);gap:10px;direction:ltr}.preview-panel{grid-column:1;grid-row:1;display:flex;flex-direction:column;min-height:0;margin:0;direction:rtl}.preview-panel #preview{flex:1;min-height:0;max-height:none;overflow:auto}.options-scroll{grid-column:2;grid-row:1;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior-y:contain;padding:0 2px 8px;direction:rtl}.options-scroll .panel{margin:0 0 9px}.footer{position:relative;bottom:auto;flex:0 0 auto;padding:5px 0 0;margin:0;background:transparent}.color-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.color-control{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:6px 0}.color-control input{width:44px;height:34px;border:0;background:transparent;padding:0}.text-editor{width:100%;min-height:180px;max-height:32vh;overflow:auto;resize:vertical;border:1px solid #d5dce7;border-radius:10px;padding:11px;background:#fbfcfe;color:#172033;font:14px/1.8 Arial,sans-serif;direction:auto;unicode-bidi:plaintext;white-space:pre-wrap;outline:none}.text-editor:focus{border-color:#6488bd;box-shadow:0 0 0 2px #6488bd22}.text-editor:empty:before{content:attr(data-placeholder);color:#8993a3;pointer-events:none}.note{line-height:1.65}.selects{margin-top:10px}
+html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:7px}header{position:relative;top:auto;flex:0 0 auto;padding:3px 2px 5px}.toolbar{margin-top:7px}.workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(310px,.92fr);gap:10px;direction:ltr}.preview-panel{grid-column:1;grid-row:1;display:flex;flex-direction:column;min-height:0;margin:0;direction:rtl};overflow-y:auto;overscroll-behavior-y:contain.preview-panel #preview{flex:0 0 auto;min-height:120px;max-height:35vh;overflow:auto}.options-scroll{grid-column:2;grid-row:1;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior-y:contain;padding:0 2px 8px;direction:rtl}.options-scroll .panel{margin:0 0 9px}.footer{position:relative;bottom:auto;flex:0 0 auto;padding:5px 0 0;margin:0;background:transparent}.color-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.color-control{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:6px 0}.color-control input{width:44px;height:34px;border:0;background:transparent;padding:0}.text-editor{width:100%;min-height:180px;max-height:32vh;overflow:auto;resize:vertical;border:1px solid #d5dce7;border-radius:10px;padding:11px;background:#fbfcfe;color:#172033;font:14px/1.8 Arial,sans-serif;direction:auto;unicode-bidi:plaintext;white-space:pre-wrap;outline:none}.text-editor:focus{border-color:#6488bd;box-shadow:0 0 0 2px #6488bd22}.text-editor:empty:before{content:attr(data-placeholder);color:#8993a3;pointer-events:none}.note{line-height:1.65}.selects{margin-top:10px}
 @media(max-width:720px){body{padding:5px 7px calc(6px + env(safe-area-inset-bottom));gap:5px}h1{font-size:17px}.sub{font-size:10px}.toolbar button{padding:8px 10px;font-size:12px}.workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,55%) minmax(0,45%);gap:6px}.preview-panel{grid-column:1;grid-row:1;padding:8px}.options-scroll{grid-column:1;grid-row:2}.preview-panel #preview{padding:5px 3px}.pdf-page{max-width:100%}.text-editor{min-height:130px;max-height:24vh}.footer{padding-top:2px}.footer button{padding:9px 10px}}
 @media(min-width:721px){.preview-panel{position:sticky;top:0}.preview-panel #preview{max-height:none}}
  .page-position-grid,.border-style-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -153,6 +153,17 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
     <div id="preview" role="region" aria-label="معاينة المستند"><div class="note">سيظهر محتوى الملف هنا بعد تحميل المعاينة.</div></div>
     <p class="note">هذه معاينة PDF حقيقية من محرك الإخراج نفسه. تُطبّق الخيارات على Word وPDF.</p>
     <p class="note editor-help">يمكنك ضبط التنسيق من هنا، وستتحدّث المعاينة تلقائياً مع كل تغيير.</p>
+<section class="panel" id="inline-text-controls">
+      <h2>تنسيق النصوص</h2>
+      <p class="note">يمكنك تحديد أي جزء من النص وكتابته أو استبداله مباشرة هنا. بعد التعديل تتحدث المعاينة والملف الناتج بالنص الجديد.</p>
+      <div class="selects" style="margin-bottom:8px">
+        <label>لون التحديد<div style="display:flex;align-items:center;gap:6px"><input id="selection_color" type="color" value="#C00000"><span><input id="apply_selection_color" type="checkbox" checked> تطبيق اللون</span></div></label>
+        <label>حجم التحديد<select id="selection_size"><option value="">كما هو</option><option>8</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option><option>24</option><option>28</option><option>32</option></select></label>
+        <label>خط التحديد<select id="selection_font"><option value="">كما هو</option><option>Arial</option><option>Calibri</option><option>Times New Roman</option><option>Georgia</option><option>Garamond</option><option>Tahoma</option><option>Verdana</option><option>DejaVu Sans</option><option>Courier New</option></select></label>
+        <label>تنسيق التحديد<div style="display:flex;gap:6px"><button class="secondary" id="apply_selection" type="button">تطبيق</button><button class="secondary" id="bold_selection" type="button">B</button><button class="secondary" id="italic_selection" type="button">I</button><button class="secondary" id="underline_selection" type="button">U</button><button class="secondary" id="strike_selection" type="button">S̶</button><button class="secondary" id="clear_selection_style" type="button">مسح التنسيق</button></div></label>
+      </div>
+      <div class="note" id="selection_hint">لا يوجد نص محدد حالياً. تغييرات التنسيق العامة ستُطبّق على المستند كله. حدّد جزءاً من النص لتفعيل وضع تنسيق التحديد.</div>
+    </section>
   </section>
   <div class="options-scroll">
     <section class="panel document-panel"><h2>تحديد النص الكامل للمستند</h2><p class="note">حدّد جزءاً من النص أولاً، ثم غيّر الخط أو الحجم أو اللون أو نمط B/I/U/S لتطبيق التغيير على الجزء المحدد فقط. إذا لم يوجد تحديد، فسيُطبّق التغيير على المستند كله.</p>      <div id="document_text" class="text-editor" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="false" data-placeholder="اضغط هنا لتحرير النص، ثم حدّد أي جزء لتغيير لونه أو خطه أو حجمه..."></div></section>
@@ -179,17 +190,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
       </div>
       <p class="note">Word يحتفظ باسم الخط الذي تختاره. إذا لم يكن الخط مثبتاً على خادم PDF فسيستخدم PDF أقرب خط متاح، بينما تظهر الخطوط المثبتة فعلياً بدقة أكبر.</p>
     </section>
-<section class="panel">
-      <h2>تنسيق النصوص</h2>
-      <p class="note">يمكنك تحديد أي جزء من النص وكتابته أو استبداله مباشرة هنا. بعد التعديل تتحدث المعاينة والملف الناتج بالنص الجديد.</p>
-      <div class="selects" style="margin-bottom:8px">
-        <label>لون التحديد<div style="display:flex;align-items:center;gap:6px"><input id="selection_color" type="color" value="#C00000"><span><input id="apply_selection_color" type="checkbox" checked> تطبيق اللون</span></div></label>
-        <label>حجم التحديد<select id="selection_size"><option value="">كما هو</option><option>8</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option><option>24</option><option>28</option><option>32</option></select></label>
-        <label>خط التحديد<select id="selection_font"><option value="">كما هو</option><option>Arial</option><option>Calibri</option><option>Times New Roman</option><option>Georgia</option><option>Garamond</option><option>Tahoma</option><option>Verdana</option><option>DejaVu Sans</option><option>Courier New</option></select></label>
-        <label>تنسيق التحديد<div style="display:flex;gap:6px"><button class="secondary" id="apply_selection" type="button">تطبيق</button><button class="secondary" id="bold_selection" type="button">B</button><button class="secondary" id="italic_selection" type="button">I</button><button class="secondary" id="underline_selection" type="button">U</button><button class="secondary" id="strike_selection" type="button">S̶</button><button class="secondary" id="clear_selection_style" type="button">مسح التنسيق</button></div></label>
-      </div>
-      <div class="note" id="selection_hint">لا يوجد نص محدد حالياً. تغييرات التنسيق العامة ستُطبّق على المستند كله. حدّد جزءاً من النص لتفعيل وضع تنسيق التحديد.</div>
-    </section>
+
       </div>
     </details>
     <details class="panel" id="spacing-options"><summary>المسافات والهوامش</summary><div class="details-content">
@@ -301,7 +302,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   const timeout=setTimeout(()=>controller?.abort(),30000);
   let response;
   try{
-   response=await fetch("/pdf-editor/api",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,initData,options:{...options,alignment:el("text_alignment")?.value||options.alignment},alignment:el("text_alignment")?.value||options.alignment,...extra}),signal});
+   response=await fetch("/pdf-editor/api",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,initData,options:{...options,alignment:options.alignment},alignment:options.alignment,...extra}),signal});
   }catch(error){
    if(error.name==="AbortError")throw new Error("انتهت مهلة الاتصال بالخادم. أعد المحاولة.");
    throw error;
@@ -467,15 +468,51 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("document_text").addEventListener("blur",()=>{textEditSnapshot=false});
  el("document_text").addEventListener("input",()=>{if(getDocumentText()!==lastTextValue){options.inline_styles=[];lastTextValue=getDocumentText();}schedule(700)});
  function hasTextSelection(){return Number.isFinite(selectedRange.start)&&Number.isFinite(selectedRange.end)&&selectedRange.end>selectedRange.start}
- function rewriteSelectedStyles(extra={},clear=false){const {start,end}=selectedRange;const next=[],covered=[];for(const old of options.inline_styles||[]){if(old.end<=start||old.start>=end){next.push(old);continue}if(old.start<start)next.push({...old,end:start});const a=Math.max(start,old.start),b=Math.min(end,old.end);if(!clear){next.push({...old,start:a,end:b,...extra});covered.push([a,b])}if(old.end>end)next.push({...old,start:end})}if(!clear){covered.sort((a,b)=>a[0]-b[0]);let cursor=start;for(const [a,b] of covered){if(a>cursor)next.push({start:cursor,end:a,...extra});cursor=Math.max(cursor,b)}if(cursor<end)next.push({start:cursor,end,...extra})}options.inline_styles=next;syncTextFormatButtons();}
+ function rewriteSelectedStyles(extra={},clear=false,removeKeys=[]){
+  const {start,end}=selectedRange,next=[],covered=[];
+  for(const old of options.inline_styles||[]){
+   if(old.end<=start||old.start>=end){next.push(old);continue}
+   if(old.start<start)next.push({...old,end:start});
+   const a=Math.max(start,old.start),b=Math.min(end,old.end);
+   if(!clear){
+    const overlap={...old,start:a,end:b};
+    for(const key of removeKeys)delete overlap[key];
+    Object.assign(overlap,extra);
+    if(Object.keys(overlap).some(key=>key!=="start"&&key!=="end"))next.push(overlap);
+    if(!removeKeys.length)covered.push([a,b]);
+   }
+   if(old.end>end)next.push({...old,start:end});
+  }
+  if(!clear&&!removeKeys.length){
+   covered.sort((a,b)=>a[0]-b[0]);let cursor=start;
+   for(const [a,b] of covered){if(a>cursor)next.push({start:cursor,end:a,...extra});cursor=Math.max(cursor,b)}
+   if(cursor<end)next.push({start:cursor,end,...extra});
+  }
+  options.inline_styles=next;syncTextFormatButtons();
+ }
+ function isSelectedStyleActive(styleKey){
+  const {start,end}=selectedRange;if(!hasTextSelection())return false;
+  let cursor=start;
+  const intervals=(options.inline_styles||[]).filter(item=>item[styleKey]===true&&item.end>start&&item.start<end)
+   .map(item=>[Math.max(start,item.start),Math.min(end,item.end)]).sort((a,b)=>a[0]-b[0]);
+  for(const [a,b] of intervals){if(a>cursor)return false;cursor=Math.max(cursor,b);if(cursor>=end)return true}
+  return cursor>=end;
+ }
+ function toggleSelectedStyle(styleKey){
+  if(!hasTextSelection()){status("حدّد النص أولاً داخل مربع تحرير المستند.");return}
+  snapshot();const wasActive=isSelectedStyleActive(styleKey);
+  if(wasActive)rewriteSelectedStyles({},false,[styleKey]);else rewriteSelectedStyles({[styleKey]:true});
+  schedule();status(wasActive?"تم إلغاء التنسيق عن النص المحدد ✓":"تم تفعيل التنسيق على النص المحدد ✓");
+ }
+
  function applySelectedStyle(extra={}){if(!hasTextSelection()){status("حدّد النص أولاً داخل مربع تحرير المستند.");return false}snapshot();rewriteSelectedStyles(extra);schedule();status("تم تطبيق التغيير على النص المحدد فقط ✓");return true;}
  el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(el("apply_selection_color").checked&&color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);if(!Object.keys(style).length){status("اختر لوناً أو خطاً أو حجماً أولاً.");return}applySelectedStyle(style)});
  el("clear_selection_style").addEventListener("click",()=>{const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً.");return}snapshot();rewriteSelectedStyles({},true);schedule();status("تمت إزالة التنسيقات من الجزء المحدد فقط.")});
  document.addEventListener("pointerdown",event=>{if(event.target.closest(".text-format-panel input,.text-format-panel select,.text-format-panel button,#bold_selection,#italic_selection,#underline_selection,#strike_selection,#apply_selection,#clear_selection_style"))rememberSelection()},true);
- el("bold_selection").addEventListener("click",()=>applySelectedStyle({bold:true}));
- el("italic_selection").addEventListener("click",()=>applySelectedStyle({italic:true}));
- el("underline_selection").addEventListener("click",()=>applySelectedStyle({underline:true}));
- el("strike_selection").addEventListener("click",()=>applySelectedStyle({strike:true}));
+ el("bold_selection").addEventListener("click",()=>toggleSelectedStyle("bold"));
+ el("italic_selection").addEventListener("click",()=>toggleSelectedStyle("italic"));
+ el("underline_selection").addEventListener("click",()=>toggleSelectedStyle("underline"));
+ el("strike_selection").addEventListener("click",()=>toggleSelectedStyle("strike"));
  el("undo").addEventListener("click",()=>{if(!history.length)return;const restored=history.pop();const previousText=restored._document_text;delete restored._document_text;options=restored;if(typeof previousText==="string"){setDocumentText(previousText);lastTextValue=previousText;}renderHeadingLines(headingLines);showValues();schedule()});
  el("reset").addEventListener("click",()=>{snapshot();const currentText=getDocumentText();options={...defaults,heading_overrides:{},margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};setDocumentText(currentText);renderHeadingLines(headingLines);showValues();schedule()});
  el("back").addEventListener("click",async()=>{
