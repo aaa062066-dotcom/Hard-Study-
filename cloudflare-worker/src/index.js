@@ -238,15 +238,21 @@ async function callPdfRouter(env, operation, fields, upload) {
   const delays = [1500, 3500, 7000];
   let lastResponse = null;
   let lastNetworkError = null;
+  let routerReady = false;
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      if (attempt === 0) {
+      if (!routerReady) {
         const health = await fetch(base + "/health", { headers: { "X-PDF-Router-Token": env.PDF_ROUTER_TOKEN } });
-        if (!health.ok && retryable.has(health.status)) {
+        if (health.ok) {
+          routerReady = true;
+        } else if (retryable.has(health.status)) {
           lastResponse = health;
           if (attempt < 3) { await new Promise(resolve => setTimeout(resolve, delays[attempt])); continue; }
+        } else {
+          throw new Error("تعذر تهيئة خدمة PDF (HTTP " + health.status + ").");
         }
       }
+      if (!routerReady) continue;
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "X-PDF-Router-Token": env.PDF_ROUTER_TOKEN },
