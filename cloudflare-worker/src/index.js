@@ -562,6 +562,7 @@ async function previewPendingDocument(env,chatId,userId) {
   if(!row) throw new Error("انتهت جلسة المعاينة. أعد إرسال النص أو PDF.");
   const {sourceOperation,colorMode,layoutOptions}=pendingDocumentFields(row);
   const kind=sourceOperation==="text_to_pdf"?"PDF":"Word";
+  await showPanel(env,chatId,userId,"⏳ جارٍ تحضير المستند وإعداد المعاينة...");
   const fields={text:row.text_value,font_size:layoutOptions.font_size||12,color_mode:colorMode,
     title_size:layoutOptions.title_size||18,h1_size:layoutOptions.h1_size||16,h2_size:layoutOptions.h2_size||14,
     page_size:layoutOptions.page_size||"A4",orientation:layoutOptions.orientation||"auto",
@@ -579,12 +580,11 @@ async function previewPendingDocument(env,chatId,userId) {
   const layoutLabel=(layoutOptions.font_name||"Arial")+" · "+(layoutOptions.font_size||12)+" pt · "+(layoutOptions.page_size||"A4");
   await showPanel(env,chatId,userId,"✅ اكتملت المعاينة، جارٍ إرسال ملف PDF...");
   await sendTelegramDocument(env,chatId,bytes,"معاينة_"+base+".pdf","application/pdf");
-  await showPanel(env,chatId,userId,"📄 معاينة كاملة للملف: "+kind+"\n\nافتح ملف PDF المرفق لمراجعة جميع الصفحات. يمكنك ضبط التنسيق من المحرر المباشر، وستتحدث المعاينة مع تغيير القيم.\n\nالألوان: "+modeLabel+"\nالإعدادات: "+layoutLabel,{inline_keyboard:[
-    [{text:"محرر مباشر للتنسيق",web_app:{url:"https://hard-study-restore-main-menu-hard-study-bot.aaa062066.workers.dev/pdf-editor/"} }],
-    [{text:"🎛️ تعديل التنسيق",callback_data:"pdf:preview:custom"},{text:"🔄 إعادة المعاينة",callback_data:"pdf:preview:refresh"}],
-    [{text:"⚫ لون موحّد",callback_data:"pdf:preview:color:mono"},{text:"🌈 ألوان متعددة",callback_data:"pdf:preview:color:multi"}],
+  await showPanel(env,chatId,userId,"📄 معاينة كاملة للملف: "+kind+"\n\nافتح ملف PDF المرفق لمراجعة جميع الصفحات.\n\nنمط التنسيق: "+modeLabel+"\nالإعدادات: "+layoutLabel,{inline_keyboard:[
+    [{text:"🧠 التنسيق الذكي",callback_data:"pdf:smart:menu"}],
+    [{text:"📝 صفحة التحرير المباشر",web_app:{url:"https://hard-study-restore-main-menu-hard-study-bot.aaa062066.workers.dev/pdf-editor/"}}],
     [{text:"✅ اعتماد وإنشاء "+kind,callback_data:"pdf:word:approve"}],
-    [{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]
+    [{text:"رجوع🔙",callback_data:"pdf:menu"}]
   ]});
 }
 async function validatePdfEditorInitData(initData, botToken) {
@@ -1062,6 +1062,17 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     await setState(env.DB,userId,"pdf:custom:"+sourceOperation+":"+colorMode+":font:"+encodeURIComponent(JSON.stringify(layoutOptions)));
     await showCustomLayoutQuestion(env,chatId,userId,mid,"font"); return;
   }
+  if(data==="pdf:smart:menu") {
+    const row=await env.DB.prepare("SELECT operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
+    if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو PDF.",pdfKeyboard()); return; }
+    await editMessage(env,chatId,mid,"🧠 التنسيق الذكي\n\nاختر النمط المناسب للمستند:",{inline_keyboard:[
+      [{text:"⚫ نص رسمي موحّد اللون",callback_data:"pdf:preview:color:mono"}],
+      [{text:"🌈 ألوان وزخارف وخطوط إضافية",callback_data:"pdf:preview:color:multi"}],
+      [{text:"رجوع🔙",callback_data:"pdf:smart:back"}]
+    ]});
+    return;
+  }
+  if(data==="pdf:smart:back") { await previewPendingDocument(env,chatId,userId); return; }
   if(data.startsWith("pdf:preview:color:")) {
     const selected=data.slice("pdf:preview:color:".length);
     if(!["mono","multi"].includes(selected)) return;
