@@ -570,7 +570,7 @@ async function previewPendingDocument(env,chatId,userId) {
     margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
     line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing??4,
     border_style:layoutOptions.border_style||"none",border_width:layoutOptions.border_width||1,
-    border_color:layoutOptions.border_color||"#1F4E79",page_number_position:layoutOptions.page_number_position||"none",
+    border_color:layoutOptions.border_color||"#1F4E79",page_number_position:layoutOptions.page_number_position||"none",alignment:layoutOptions.alignment||"auto",alignment:layoutOptions.alignment||"auto",
     title_color:layoutOptions.title_color||"",h1_color:layoutOptions.h1_color||"",h2_color:layoutOptions.h2_color||"",body_color:layoutOptions.body_color||"",
     inline_styles:JSON.stringify(layoutOptions.inline_styles||[]),
     font_name:layoutOptions.font_name||"Arial",heading_overrides:JSON.stringify(layoutOptions.heading_overrides||{})};
@@ -626,6 +626,7 @@ function clampEditorOptions(input) {
     border_width:n("border_width",1,0.5,4),
     border_color:/^#[0-9a-f]{6}$/i.test(input?.border_color||"")?input.border_color:"#1F4E79",
     page_number_position:["none","top-left","top-center","top-right","bottom-left","bottom-center","bottom-right"].includes(input?.page_number_position)?input.page_number_position:"none",
+    alignment:["auto","right","left","center","justify"].includes(input?.alignment)?input.alignment:"auto",
     title_color:/^#[0-9a-f]{6}$/i.test(input?.title_color||"")?input.title_color:"#000000",
     h1_color:/^#[0-9a-f]{6}$/i.test(input?.h1_color||"")?input.h1_color:"#000000",
     h2_color:/^#[0-9a-f]{6}$/i.test(input?.h2_color||"")?input.h2_color:"#000000",
@@ -663,7 +664,7 @@ async function handlePdfEditorApi(request,env) {
       margin_top:options.margin_top,margin_bottom:options.margin_bottom,margin_left:options.margin_left,
       margin_right:options.margin_right,line_spacing:options.line_spacing,paragraph_spacing:options.paragraph_spacing,
       border_style:options.border_style,border_width:options.border_width,border_color:options.border_color,
-      page_number_position:options.page_number_position,title_color:options.title_color,h1_color:options.h1_color,
+      page_number_position:options.page_number_position,alignment:options.alignment,title_color:options.title_color,h1_color:options.h1_color,
       h2_color:options.h2_color,body_color:options.body_color,
       inline_styles:JSON.stringify(options.inline_styles||[]),
       font_name:options.font_name,heading_overrides:JSON.stringify(options.heading_overrides||{})};
