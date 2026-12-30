@@ -896,7 +896,8 @@ async function showCustomLayoutQuestion(env,chatId,userId,mid,step) {
   const keyboard={inline_keyboard:choices.map(([title,value])=>[{text:title,callback_data:"pdf:custom:pick:"+value}]).concat([[{text:"❌ إلغاء",callback_data:"pdf:cancel"}]])};
   await editMessage(env,chatId,mid,"🎛️ التنسيق المخصص\n\n"+label+"\nاختر القيمة المناسبة:",keyboard);
 }
-\nasync function handleCallback(env,callback,requestUrl,ctx) {
+
+async function handleCallback(env,callback,requestUrl,ctx) {
   if(!callback?.id||!callback?.from?.id||!callback?.message?.chat?.id) return;
   const workerOrigin=new URL(requestUrl).origin;
   const chatId=callback.message.chat.id,userId=callback.from.id,data=callback.data||"",mid=callback.message.message_id;
