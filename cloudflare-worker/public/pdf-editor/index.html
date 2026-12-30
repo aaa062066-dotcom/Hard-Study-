@@ -115,7 +115,7 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
   control.addEventListener("keydown",event=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","Home","End"].includes(event.key))snapshot()});
  });
  el("undo").addEventListener("click",()=>{if(!history.length)return;options=history.pop();showValues();schedule()});
- el("reset").addEventListener("click",()=>{snapshot();options={...defaults};showValues();schedule()});
+ el("reset").addEventListener("click",()=>{snapshot();options={...defaults,margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};showValues();schedule()});
  el("back").addEventListener("click",()=>tg?.close());
  el("save").addEventListener("click",async()=>{
   el("save").disabled=true;status("جارٍ اعتماد الإعدادات...");
