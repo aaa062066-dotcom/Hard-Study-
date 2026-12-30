@@ -221,22 +221,62 @@ async function callPdfRouter(env, operation, fields, upload) {
     word_to_pdf: "word-to-pdf",
     remote_compress: "remote-compress"
   })[operation] || operation;
-  const response = await fetch(base + "/v1/" + routerOperation, {
-    method: "POST",
-    headers: { "X-PDF-Router-Token": env.PDF_ROUTER_TOKEN },
-    body: form
-  });
-  if (!response.ok) {
-    let detail = "";
+  const endpoint = base + "/v1/" + routerOperation;
+  const makeForm = () => {
+    const retryForm = new FormData();
+    for (const [key, value] of Object.entries(fields || {})) retryForm.append(key, String(value));
+    if (Array.isArray(upload)) {
+      for (const item of upload) retryForm.append(item.field || "files", new Blob([item.bytes], { type: item.type || "application/pdf" }), item.name || "file.pdf");
+    } else if (upload) {
+      retryForm.append(upload.field || "file", new Blob([upload.bytes], { type: upload.type || "application/octet-stream" }), upload.name || "file.bin");
+    }
+    return retryForm;
+  };
+  // Railway may put this free service to sleep. Wake it through its cheap
+  // health endpoint before sending a potentially large multipart request.
+  const retryable = new Set([502, 503, 504]);
+  const delays = [1500, 3500, 7000];
+  let lastResponse = null;
+  let lastNetworkError = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      const body = await response.json();
-      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
-    } catch { detail = await response.text().catch(() => ""); }
-    if (response.status === 503) throw new Error("هذه العملية تحتاج محركاً خارجياً مجانياً غير مضبوط حالياً.");
-    if (response.status === 401 || response.status === 403) throw new Error("فشل التحقق من اتصال خدمة PDF. تحقق من Secret الخاص بالنسخة التجريبية.");
-    throw new Error((detail || ("تعذرت المعالجة (HTTP " + response.status + ").")).slice(0, 350));
+      if (attempt === 0) {
+        const health = await fetch(base + "/health", { headers: { "X-PDF-Router-Token": env.PDF_ROUTER_TOKEN } });
+        if (!health.ok && retryable.has(health.status)) {
+          lastResponse = health;
+          if (attempt < 3) { await new Promise(resolve => setTimeout(resolve, delays[attempt])); continue; }
+        }
+      }
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "X-PDF-Router-Token": env.PDF_ROUTER_TOKEN },
+        body: makeForm()
+      });
+      if (response.ok) return { response, bytes: await response.arrayBuffer() };
+      if (retryable.has(response.status) && attempt < 3) {
+        lastResponse = response;
+        await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+        continue;
+      }
+      let detail = "";
+      try {
+        const body = await response.json();
+        detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
+      } catch { detail = await response.text().catch(() => ""); }
+      if (response.status === 503) throw new Error("تعذرت المعالجة مؤقتاً لأن خدمة PDF تستيقظ أو أن محرك هذه العملية غير متاح. حاول مرة أخرى بعد لحظات.");
+      if (response.status === 401 || response.status === 403) throw new Error("فشل التحقق من اتصال خدمة PDF. تحقق من Secret الخاص بالنسخة التجريبية.");
+      throw new Error((detail || ("تعذرت المعالجة (HTTP " + response.status + ").")).slice(0, 350));
+    } catch (error) {
+      if (error instanceof Error && /فشل التحقق|تعذرت المعالجة|محرك هذه العملية/.test(error.message)) throw error;
+      lastNetworkError = error;
+      if (attempt < 3) {
+        await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+        continue;
+      }
+    }
   }
-  return { response, bytes: await response.arrayBuffer() };
+  if (lastResponse) throw new Error("خدمة PDF لم تستجب بعد محاولات إعادة الاتصال (HTTP " + lastResponse.status + "). انتظر قليلاً ثم أعد المحاولة.");
+  throw new Error("تعذر الاتصال بخدمة PDF بعد عدة محاولات: " + String(lastNetworkError?.message || "اتصال غير متاح").slice(0, 180));
 }
 async function sendTelegramDocument(env, chatId, bytes, filename, mimeType) {
   const form = new FormData();
