@@ -644,7 +644,7 @@ async function handlePdfEditorApi(request,env) {
   const row=await env.DB.prepare("SELECT text_value,source_name,operation,chat_id FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
   if(!row) return json({ok:false,error:"انتهت جلسة الملف. أعد إرسال النص أو PDF."},404);
   const {sourceOperation,colorMode,layoutOptions:stored}=pendingDocumentFields(row);
-  const options=clampEditorOptions(body.options||stored||{});
+  const options=clampEditorOptions({...stored,...(body.options||{}),...(typeof body.alignment==="string"?{alignment:body.alignment}:{})});
   if(body.action==="config") {
     const headingLines=String(row.text_value||"").split(/\r?\n/).map(line=>line.trim())
       .filter(line=>line&&line.length<=110&&!line.startsWith("|")).slice(0,60)
@@ -676,7 +676,7 @@ async function handlePdfEditorApi(request,env) {
     try { previewImages=JSON.parse(new TextDecoder().decode(imageBytes)); }
     catch { throw new Error("تعذر قراءة صور معاينة PDF."); }
     if(!Array.isArray(previewImages?.pages)||!previewImages.pages.length) throw new Error("لم يتم إنشاء صفحات المعاينة.");
-    return new Response(JSON.stringify(previewImages),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+    return new Response(JSON.stringify({...previewImages,alignment:options.alignment}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
   }
   if(body.action==="save") {
     const savedText=typeof body.text==="string"?body.text:row.text_value;
