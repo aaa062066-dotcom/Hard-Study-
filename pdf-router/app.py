@@ -214,6 +214,7 @@ def _layout_from_options(font_name="Arial", font_size=12, color_mode="multi", **
         border_width=options.get("border_width", 1),
         border_color=options.get("border_color", "#1F4E79"),
         page_number_position=options.get("page_number_position", "none"),
+        alignment=options.get("alignment", "auto"),
         title_color=options.get("title_color", ""), h1_color=options.get("h1_color", ""),
         h2_color=options.get("h2_color", ""), body_color=options.get("body_color", ""),
         inline_styles=options.get("inline_styles", []),
