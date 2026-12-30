@@ -220,7 +220,10 @@ def parse_blocks(text: str, heading_overrides: dict[str, str] | None = None) -> 
             blocks.append({"kind": "body", "text": raw})
         else:
             blocks.append({"kind": "body", "text": raw})
-        if blocks and "_start" not in blocks[-1]: blocks[-1]["_start"] = offsets[index]
+        if blocks and "_start" not in blocks[-1]:
+            block_text = blocks[-1].get("text", "")
+            relative_start = raw.rfind(block_text) if block_text else 0
+            blocks[-1]["_start"] = offsets[index] + max(0, relative_start)
         if blocks and isinstance(heading_overrides, dict):
             selected = heading_overrides.get(raw)
             if selected in {"title", "h1", "h2", "body"}:
