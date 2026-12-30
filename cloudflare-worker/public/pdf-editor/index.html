@@ -160,6 +160,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
       <div class="details-content">
         <section class="panel">
       <h2>الخطوط والأحجام</h2>
+      <div class="control"><div class="control-head"><label for="text_alignment">محاذاة النص</label><select id="text_alignment" aria-label="محاذاة النص"><option value="auto">حسب لغة النص (افتراضي)</option><option value="right">يمين</option><option value="left">يسار</option><option value="center">وسط</option><option value="justify">ضبط</option></select></div><p class="note">تُطبّق المحاذاة المختارة على الفقرات والعناوين والقوائم في المعاينة وملفات Word وPDF.</p></div>
       <div class="control"><div class="control-head"><label for="font_size">حجم النص</label><span class="value" id="font_size_v"></span><input class="size-number" id="font_size_number" type="number" min="1" max="72" step="1" aria-label="قيمة حجم النص بالنقاط"></div><input class="range" id="font_size" type="range" min="1" max="72" step="1"><div class="bounds"><span>1 pt</span><span>72 pt</span></div></div>
       <div class="control"><div class="control-head"><label for="title_size">حجم العنوان</label><span class="value" id="title_size_v"></span><input class="size-number" id="title_size_number" type="number" min="1" max="72" step="1" aria-label="قيمة حجم النص بالنقاط"></div><input class="range" id="title_size" type="range" min="1" max="72" step="1"><div class="bounds"><span>12 pt</span><span>32 pt</span></div></div>
       <div class="control"><div class="control-head"><label for="h1_size">العناوين الرئيسية</label><span class="value" id="h1_size_v"></span><input class="size-number" id="h1_size_number" type="number" min="1" max="72" step="1" aria-label="قيمة حجم النص بالنقاط"></div><input class="range" id="h1_size" type="range" min="1" max="72" step="1"><div class="bounds"><span>10 pt</span><span>26 pt</span></div></div>
@@ -242,7 +243,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
 <script>
 (async () => {
  const keys=["font_size","title_size","h1_size","h2_size","margin","line_spacing","paragraph_spacing"];
- const defaults={font_size:12,title_size:18,h1_size:16,h2_size:14,margin:2,line_spacing:1.15,paragraph_spacing:4,font_name:"Arial",page_size:"A4",orientation:"auto",border_style:"none",border_width:1,border_color:"#1F4E79",page_number_position:"none",title_color:"#1F4E79",h1_color:"#1F4E79",h2_color:"#007078",body_color:"#000000"};
+ const defaults={font_size:12,title_size:18,h1_size:16,h2_size:14,margin:2,line_spacing:1.15,paragraph_spacing:4,font_name:"Arial",page_size:"A4",orientation:"auto",border_style:"none",border_width:1,border_color:"#1F4E79",page_number_position:"none",alignment:"auto",title_color:"#1F4E79",h1_color:"#1F4E79",h2_color:"#007078",body_color:"#000000"};
  let options={...defaults,heading_overrides:{},inline_styles:[]},history=[],timer=null,requestNo=0,previewController=null,initData="",tg=null,connecting=false,sdkPromise=null,headingLines=[],selectedRange={start:0,end:0},lastTextValue="",textEditSnapshot=false,rangeTouchGuard=null;
  const el=id=>document.getElementById(id);
  const status=value=>{el("status").textContent=value};
@@ -267,7 +268,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
    if(["font_size","title_size","h1_size","h2_size"].includes(key))el(key+"_number").value=options[key];
    el(key+"_v").textContent=key==="margin"?Number(options[key]).toFixed(2)+" cm":key==="line_spacing"?Number(options[key]).toFixed(2):options[key]+" pt";
   }
-  for(const key of ["font_name","page_size","orientation","border_style","border_width","page_number_position"])el(key).value=options[key];
+  for(const key of ["font_name","page_size","orientation","border_style","border_width","page_number_position","text_alignment"])el(key).value=options[key];
   syncChoiceGrids();
   for(const key of ["border_color","title_color","h1_color","h2_color","body_color"])el(key).value=options[key];
   el("undo").disabled=!history.length;
@@ -422,7 +423,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   });
   control.addEventListener("keydown",event=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","Home","End"].includes(event.key))snapshot()});
  });
- for(const key of ["font_name","page_size","orientation","border_color","title_color","h1_color","h2_color","body_color"])el(key).addEventListener("change",()=>{snapshot();options[key]=el(key).value;schedule()});
+ for(const key of ["font_name","page_size","orientation","border_color","title_color","h1_color","h2_color","body_color","text_alignment"])el(key).addEventListener("change",()=>{snapshot();options[key==="text_alignment"?"alignment":key]=el(key).value;schedule()});
  for(const [gridId,key] of [["page-position-grid","page_number_position"],["border-style-grid","border_style"],["border-width-grid","border_width"]]){
   el(gridId).addEventListener("click",event=>{const button=event.target.closest("button[data-value]");if(!button)return;snapshot();options[key]=key==="border_width"?Number(button.dataset.value):button.dataset.value;el(key).value=options[key];syncChoiceGrids();schedule(0)});
  }
