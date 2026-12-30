@@ -40,6 +40,7 @@ h2{font-size:15px;margin:0 0 10px}
 .control{padding:9px 0 12px;border-bottom:1px solid #edf0f4}
 .control:last-child{border-bottom:0}
 .control-head{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px}
+.size-number{width:58px;min-width:48px;padding:5px 4px;border:1px solid #cbd8ef;border-radius:8px;background:#fff;color:#153a78;font:700 13px Arial;text-align:center;direction:ltr}
 .value{display:inline-flex;align-items:center;justify-content:center;min-width:76px;padding:5px 10px;border:1px solid #cbd8ef;border-radius:9px;background:#edf3ff;color:#153a78;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap;box-shadow:inset 0 1px 2px #1e376c12}.control-head label{font-weight:700}.range{display:block;width:100%;height:34px;margin:8px 0 3px;accent-color:#2457a6;direction:ltr;cursor:pointer;touch-action:pan-y}
 .range{width:100%;height:30px;margin:6px 0 0;accent-color:#2457a6;direction:ltr}
 .bounds{display:flex;justify-content:space-between;color:#8a93a2;font-size:10px;direction:ltr}
@@ -80,10 +81,10 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
       <div class="details-content">
         <section class="panel">
       <h2>الخطوط والأحجام</h2>
-      <div class="control"><div class="control-head"><label for="font_size">حجم النص</label><span class="value" id="font_size_v"></span></div><input class="range" id="font_size" type="range" min="1" max="72" step="1"><div class="bounds"><span>1 pt</span><span>72 pt</span></div></div>
-      <div class="control"><div class="control-head"><label for="title_size">حجم العنوان</label><span class="value" id="title_size_v"></span></div><input class="range" id="title_size" type="range" min="12" max="32" step="1"><div class="bounds"><span>12 pt</span><span>32 pt</span></div></div>
-      <div class="control"><div class="control-head"><label for="h1_size">العناوين الرئيسية</label><span class="value" id="h1_size_v"></span></div><input class="range" id="h1_size" type="range" min="10" max="26" step="1"><div class="bounds"><span>10 pt</span><span>26 pt</span></div></div>
-      <div class="control"><div class="control-head"><label for="h2_size">العناوين الفرعية</label><span class="value" id="h2_size_v"></span></div><input class="range" id="h2_size" type="range" min="10" max="22" step="1"><div class="bounds"><span>10 pt</span><span>22 pt</span></div></div>
+      <div class="control"><div class="control-head"><label for="font_size">حجم النص</label><span class="value" id="font_size_v"></span><input class="size-number" id="font_size_number" type="number" min="1" max="72" step="1" aria-label="قيمة حجم النص بالنقاط"></div><input class="range" id="font_size" type="range" min="1" max="72" step="1"><div class="bounds"><span>1 pt</span><span>72 pt</span></div></div>
+      <div class="control"><div class="control-head"><label for="title_size">حجم العنوان</label><span class="value" id="title_size_v"></span><input class="size-number" id="title_size_number" type="number" min="1" max="72" step="1" aria-label="قيمة حجم النص بالنقاط"></div><input class="range" id="title_size" type="range" min="1" max="72" step="1"><div class="bounds"><span>12 pt</span><span>32 pt</span></div></div>
+      <div class="control"><div class="control-head"><label for="h1_size">العناوين الرئيسية</label><span class="value" id="h1_size_v"></span><input class="size-number" id="h1_size_number" type="number" min="1" max="72" step="1" aria-label="قيمة حجم النص بالنقاط"></div><input class="range" id="h1_size" type="range" min="1" max="72" step="1"><div class="bounds"><span>10 pt</span><span>26 pt</span></div></div>
+      <div class="control"><div class="control-head"><label for="h2_size">العناوين الفرعية</label><span class="value" id="h2_size_v"></span><input class="size-number" id="h2_size_number" type="number" min="1" max="72" step="1" aria-label="قيمة حجم النص بالنقاط"></div><input class="range" id="h2_size" type="range" min="1" max="72" step="1"><div class="bounds"><span>10 pt</span><span>22 pt</span></div></div>
       <div class="selects">
         <label>فئة الخط<select id="font_category"><option value="formal">رسمي</option><option value="traditional">تقليدي</option><option value="decorative">تجميلي</option><option value="arabic">عربي</option></select></label>
         <label>نوع الخط<select id="font_name">
@@ -180,6 +181,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  function showValues(){
   for(const key of keys){
    el(key).value=options[key];
+   if(["font_size","title_size","h1_size","h2_size"].includes(key))el(key+"_number").value=options[key];
    el(key+"_v").textContent=key==="margin"?Number(options[key]).toFixed(2)+" cm":key==="line_spacing"?Number(options[key]).toFixed(2):options[key]+" pt";
   }
   for(const key of ["font_name","page_size","orientation","border_style","border_width","page_number_position"])el(key).value=options[key];
@@ -281,9 +283,9 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
    const config=await api("config");
    options={...defaults,...config.options,heading_overrides:{...(config.options?.heading_overrides||{})},inline_styles:Array.isArray(config.options?.inline_styles)?config.options.inline_styles:[]};
    options.margin=options.margin_top??options.margin??2;
-   if(!options.title_color)options.title_color=config.colorMode==="mono"?"#000000":"#1F4E79";
-   if(!options.h1_color)options.h1_color=config.colorMode==="mono"?"#000000":"#1F4E79";
-   if(!options.h2_color)options.h2_color=config.colorMode==="mono"?"#000000":"#007078";
+   if(!options.title_color)options.title_color="#000000";
+   if(!options.h1_color)options.h1_color="#000000";
+   if(!options.h2_color)options.h2_color="#000000";
    if(!options.body_color)options.body_color="#000000";
    setDocumentText(typeof config.text==="string"?config.text:"");lastTextValue=getDocumentText();
    renderHeadingLines(config.headingLines||[]);
@@ -298,6 +300,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
    el("save").disabled=!initData;
   }finally{connecting=false;el("reconnect").disabled=false}
  }
+ ["font_size","title_size","h1_size","h2_size"].forEach(key=>el(key+"_number").addEventListener("change",()=>{const value=Math.max(1,Math.min(72,Math.round(Number(el(key+"_number").value)||1)));snapshot();options[key]=value;el(key).value=value;el(key+"_number").value=value;el(key+"_v").textContent=value+" pt";schedule()}));
  keys.forEach(key=>{
   const control=el(key);
   control.addEventListener("input",()=>{
