@@ -960,8 +960,8 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     if(!["text_to_pdf","text_to_word","pdf_to_word"].includes(operation)||!["mono","multi"].includes(colorMode)) {
       await editMessage(env,chatId,mid,"اختيار تنسيق غير صالح.",pdfKeyboard()); return;
     }
-    await setState(env.DB,userId,"pdf:custom:"+operation+":"+colorMode+":body:%7B%7D");
-    await showCustomLayoutQuestion(env,chatId,userId,mid,"body");
+    await setState(env.DB,userId,"pdf:custom:"+operation+":"+colorMode+":font:%7B%7D");
+    await showCustomLayoutQuestion(env,chatId,userId,mid,"font");
     return;
   }
   if(data.startsWith("pdf:custom:pick:")) {
