@@ -632,7 +632,7 @@ async function handlePdfEditorApi(request,env) {
   const {sourceOperation,colorMode,layoutOptions:stored}=pendingDocumentFields(row);
   const options=clampEditorOptions(body.options||stored||{});
   if(body.action==="config") {
-    const headingLines=String(row.text_value||"").split(/\\r?\\n/).map(line=>line.trim())
+    const headingLines=String(row.text_value||"").split(/\r?\n/).map(line=>line.trim())
       .filter(line=>line&&line.length<=110&&!line.startsWith("|")).slice(0,60)
       .map((text,index)=>({text,suggestion:index===0?"title":(!/[.!؟،؛:]$/.test(text)&&text.length<=72?"h1":"body")}));
     return json({ok:true,sourceOperation,colorMode,options,headingLines});
