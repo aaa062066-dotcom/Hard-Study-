@@ -530,8 +530,14 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
             bullet_text = _shape("• ") + rendered
             story.append(Paragraph(bullet_text, ParagraphStyle("HSBulletLine", parent=bullet, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "number":
-            marker = block.get("marker", "1.")
-            story.append(Paragraph(marker + " " + rendered, ParagraphStyle("HSNumberLine", parent=number, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            rtl = is_rtl(value)
+            marker = arabic_number_marker(block.get("marker", "1."), rtl)
+            # Arabic paragraphs are shaped into visual-order glyphs for ReportLab.
+            # Append the marker after the shaped text so it sits at the right edge,
+            # rather than appearing on the left of an Arabic sentence.
+            visual_marker = _shape(_escape_xml(marker)) if rtl else _escape_xml(marker)
+            line = rendered + " " + visual_marker if rtl else visual_marker + " " + rendered
+            story.append(Paragraph(line, ParagraphStyle("HSNumberLine", parent=number, fontName=font_for(value), alignment=TA_RIGHT if rtl else TA_LEFT)))
         else:
             story.append(Paragraph(rendered, ParagraphStyle("HSBodyLine", parent=body, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
     output = io.BytesIO()
