@@ -151,6 +151,8 @@ class Layout:
                 if font: style["font_name"] = font
                 if isinstance(item.get("bold"), bool): style["bold"] = item["bold"]
                 if isinstance(item.get("italic"), bool): style["italic"] = item["italic"]
+                if isinstance(item.get("underline"), bool): style["underline"] = item["underline"]
+                if isinstance(item.get("strike"), bool): style["strike"] = item["strike"]
                 styles.append(style)
         clean["inline_styles"] = tuple(styles)
         return cls(**clean)
@@ -390,6 +392,8 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
             if "bold" in style: run.bold = style["bold"]
             elif default_bold: run.bold = True
             if "italic" in style: run.italic = style["italic"]
+            if "underline" in style: run.underline = style["underline"]
+            if "strike" in style: run.font.strike = style["strike"]
 
     blocks = parse_blocks(text, heading_overrides)
     for block in blocks:
@@ -487,6 +491,8 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
                         if attrs: shaped = "<font " + " ".join(attrs) + ">" + shaped + "</font>"
                         if selected_style.get("bold"): shaped = "<b>" + shaped + "</b>"
                         if selected_style.get("italic"): shaped = "<i>" + shaped + "</i>"
+                        if selected_style.get("underline"): shaped = "<u>" + shaped + "</u>"
+                        if selected_style.get("strike"): shaped = "<strike>" + shaped + "</strike>"
                         cell_chunks.append(shaped)
                     rendered_row.append(Paragraph("".join(cell_chunks), ParagraphStyle("HSTableCell", parent=body, fontName=font_for(cell_text), alignment=TA_RIGHT if is_rtl(cell_text) else TA_LEFT)))
                 rows.append(rendered_row)
@@ -510,6 +516,8 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
                 if attrs: shaped = "<font " + " ".join(attrs) + ">" + shaped + "</font>"
                 if style.get("bold"): shaped = "<b>" + shaped + "</b>"
                 if style.get("italic"): shaped = "<i>" + shaped + "</i>"
+                if style.get("underline"): shaped = "<u>" + shaped + "</u>"
+                if style.get("strike"): shaped = "<strike>" + shaped + "</strike>"
                 chunks.append(shaped)
             return "".join(chunks)
         rendered = render_inline()
