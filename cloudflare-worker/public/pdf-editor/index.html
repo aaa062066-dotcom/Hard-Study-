@@ -424,7 +424,8 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
     return;
    }
    if(key==="margin"){options.margin=Number(control.value);for(const side of ["margin_top","margin_bottom","margin_left","margin_right"])options[side]=options.margin}
-   else if(["font_size","title_size","h1_size","h2_size"].includes(key)&&hasTextSelection())applySelectedStyle({font_size:Number(control.value)});\n   else options[key]=Number(control.value);
+   else if(["font_size","title_size","h1_size","h2_size"].includes(key)&&hasTextSelection())applySelectedStyle({font_size:Number(control.value)});
+   else options[key]=Number(control.value);
    el(key+"_v").textContent=key==="margin"?options.margin.toFixed(2)+" cm":key==="line_spacing"?options.line_spacing.toFixed(2):options[key]+" pt";
    schedule(70);
   });
@@ -450,7 +451,8 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("document_text").addEventListener("beforeinput",()=>{if(!textEditSnapshot){snapshot();textEditSnapshot=true}});
  el("document_text").addEventListener("blur",()=>{textEditSnapshot=false});
  el("document_text").addEventListener("input",()=>{if(getDocumentText()!==lastTextValue){options.inline_styles=[];lastTextValue=getDocumentText();}schedule(700)});
- function hasTextSelection(){return Number.isFinite(selectedRange.start)&&Number.isFinite(selectedRange.end)&&selectedRange.end>selectedRange.start}\n function applySelectedStyle(extra={}){const {start,end}=selectedRange;if(!hasTextSelection()){status("حدّد النص أولاً داخل مربع تحرير المستند.");return false}const styles=options.inline_styles||[];const existing=styles.find(x=>x.start===start&&x.end===end);snapshot();if(existing)Object.assign(existing,extra);else{options.inline_styles=styles.filter(x=>x.end<=start||x.start>=end);options.inline_styles.push({start,end,...extra})}schedule();status("تم تطبيق التغيير على النص المحدد فقط ✓");return true;}
+ function hasTextSelection(){return Number.isFinite(selectedRange.start)&&Number.isFinite(selectedRange.end)&&selectedRange.end>selectedRange.start}
+ function applySelectedStyle(extra={}){const {start,end}=selectedRange;if(!hasTextSelection()){status("حدّد النص أولاً داخل مربع تحرير المستند.");return false}const styles=options.inline_styles||[];const existing=styles.find(x=>x.start===start&&x.end===end);snapshot();if(existing)Object.assign(existing,extra);else{options.inline_styles=styles.filter(x=>x.end<=start||x.start>=end);options.inline_styles.push({start,end,...extra})}schedule();status("تم تطبيق التغيير على النص المحدد فقط ✓");return true;}
  el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(el("apply_selection_color").checked&&color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);if(!Object.keys(style).length){status("اختر لوناً أو خطاً أو حجماً أولاً.");return}applySelectedStyle(style)});
  el("clear_selection_style").addEventListener("click",()=>{const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً.");return}snapshot();options.inline_styles=(options.inline_styles||[]).filter(x=>x.end<=start||x.start>=end);schedule();status("تمت إزالة تنسيقات الجزء المحدد.")});
  el("bold_selection").addEventListener("click",()=>applySelectedStyle({bold:true}));
