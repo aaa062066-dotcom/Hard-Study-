@@ -424,7 +424,7 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
             if bold and FONT_BOLD_READY: return "HardStudyDejaVuBold"
             if FONT_READY: return "HardStudyDejaVu"
         family = layout.font_name.casefold()
-        if family in {"times new roman", "georgia", "garamond", "liberation serif"}:
+        if family in {"times new roman", "georgia", "garamond", "liberation serif", "cambria", "book antiqua", "palatino linotype"}:
             if bold and TIMES_BOLD_READY: return "HardStudyTimesBold"
             if TIMES_READY: return "HardStudyTimes"
         if family == "courier new":
