@@ -570,7 +570,7 @@ async function previewPendingDocument(env,chatId,userId) {
     margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
     line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing??4,
     border_style:layoutOptions.border_style||"none",border_width:layoutOptions.border_width||1,
-    border_color:layoutOptions.border_color||"#1F4E79",page_number_position:layoutOptions.page_number_position||"none",alignment:layoutOptions.alignment||"auto",alignment:layoutOptions.alignment||"auto",
+    border_color:layoutOptions.border_color||"#1F4E79",page_number_position:layoutOptions.page_number_position||"none",alignment:layoutOptions.alignment||"auto",
     title_color:layoutOptions.title_color||"",h1_color:layoutOptions.h1_color||"",h2_color:layoutOptions.h2_color||"",body_color:layoutOptions.body_color||"",
     inline_styles:JSON.stringify(layoutOptions.inline_styles||[]),
     font_name:layoutOptions.font_name||"Arial",heading_overrides:JSON.stringify(layoutOptions.heading_overrides||{})};
@@ -712,7 +712,7 @@ async function createPendingWord(env,chatId,userId,requestedName=null) {
     margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
     line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing??4,
     border_style:layoutOptions.border_style||"none",border_width:layoutOptions.border_width||1,
-    border_color:layoutOptions.border_color||"#1F4E79",page_number_position:layoutOptions.page_number_position||"none",
+    border_color:layoutOptions.border_color||"#1F4E79",page_number_position:layoutOptions.page_number_position||"none",alignment:layoutOptions.alignment||"auto",
     title_color:layoutOptions.title_color||"",h1_color:layoutOptions.h1_color||"",h2_color:layoutOptions.h2_color||"",body_color:layoutOptions.body_color||"",
     inline_styles:JSON.stringify(layoutOptions.inline_styles||[]),
     heading_overrides:JSON.stringify(layoutOptions.heading_overrides||{})};
