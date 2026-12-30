@@ -68,8 +68,8 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
         <label>فئة الخط<select id="font_category"><option value="formal">رسمي</option><option value="traditional">تقليدي</option><option value="decorative">تجميلي</option><option value="arabic">عربي</option></select></label>
         <label>نوع الخط<select id="font_name">
           <optgroup label="رسمي"><option>Arial</option><option>Calibri</option><option>Times New Roman</option><option>Verdana</option><option>Tahoma</option></optgroup>
-          <optgroup label="تقليدي"><option>Georgia</option><option>Garamond</option><option>Courier New</option><option>Liberation Serif</option></optgroup>
-          <optgroup label="تجميلي"><option>DejaVu Sans</option></optgroup>
+          <optgroup label="تقليدي"><option>Georgia</option><option>Garamond</option><option>Cambria</option><option>Book Antiqua</option><option>Palatino Linotype</option><option>Courier New</option><option>Liberation Serif</option></optgroup>
+          <optgroup label="تجميلي"><option>DejaVu Sans</option><option>Comic Sans MS</option><option>Brush Script MT</option><option>Impact</option><option>Century Gothic</option><option>Trebuchet MS</option></optgroup>
           <optgroup label="عربي"><option>Tahoma</option><option>Arial</option><option>DejaVu Sans</option></optgroup>
         </select></label>
         <label>حجم الورق<select id="page_size"><option value="A4">A4</option><option value="LETTER">Letter</option></select></label>
@@ -292,7 +292,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);applySelectedStyle(style)});
  el("bold_selection").addEventListener("click",()=>applySelectedStyle({bold:true}));
  el("italic_selection").addEventListener("click",()=>applySelectedStyle({italic:true}));
- el("undo").addEventListener("click",()=>{if(!history.length)return;const restored=history.pop();const previousText=restored._document_text;delete restored._document_text;options=restored;if(typeof previousText==="string")el("document_text").value=previousText;renderHeadingLines(headingLines);showValues();schedule()});
+ el("undo").addEventListener("click",()=>{if(!history.length)return;const restored=history.pop();const previousText=restored._document_text;delete restored._document_text;options=restored;if(typeof previousText==="string"){el("document_text").value=previousText;lastTextValue=previousText;}renderHeadingLines(headingLines);showValues();schedule()});
  el("reset").addEventListener("click",()=>{snapshot();const currentText=el("document_text").value;options={...defaults,heading_overrides:{},margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};el("document_text").value=currentText;renderHeadingLines(headingLines);showValues();schedule()});
  el("back").addEventListener("click",()=>{
   const app=tg||window.Telegram?.WebApp;
