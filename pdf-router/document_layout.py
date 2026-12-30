@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import re
 from pathlib import Path
 from dataclasses import dataclass
@@ -507,15 +508,43 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
             inset = 0.55 * cm
             pdf_canvas.setStrokeColor(colors.HexColor(layout.border_color))
             pdf_canvas.setLineWidth(layout.border_width)
+            def draw_wave(x, y, w, h):
+                amplitude, period = 0.035 * cm, 0.22 * cm
+                path = pdf_canvas.beginPath()
+                path.moveTo(x, y)
+                steps = max(20, int(w / (period / 5)))
+                for i in range(1, steps + 1):
+                    px = x + w * i / steps
+                    path.lineTo(px, y + amplitude * math.sin((px - x) * 2 * math.pi / period))
+                steps = max(20, int(h / (period / 5)))
+                for i in range(1, steps + 1):
+                    py = y + h * i / steps
+                    path.lineTo(x + w + amplitude * math.sin((py - y) * 2 * math.pi / period), py)
+                steps = max(20, int(w / (period / 5)))
+                for i in range(1, steps + 1):
+                    px = x + w - w * i / steps
+                    path.lineTo(px, y + h + amplitude * math.sin((px - x) * 2 * math.pi / period))
+                steps = max(20, int(h / (period / 5)))
+                for i in range(1, steps + 1):
+                    py = y + h - h * i / steps
+                    path.lineTo(x + amplitude * math.sin((py - y) * 2 * math.pi / period), py)
+                path.close()
+                pdf_canvas.drawPath(path, stroke=1, fill=0)
             if layout.border_style == "dotted": pdf_canvas.setDash(1, 2)
-            elif layout.border_style in {"dashed", "wave", "double-wave"}: pdf_canvas.setDash(5, 3)
+            elif layout.border_style == "dashed": pdf_canvas.setDash(5, 3)
             elif layout.border_style == "dash-dot": pdf_canvas.setDash(5, 2, 1, 2)
-            pdf_canvas.rect(inset, inset, width - 2 * inset, height - 2 * inset, stroke=1, fill=0)
+            if layout.border_style in {"wave", "double-wave"}:
+                draw_wave(inset, inset, width - 2 * inset, height - 2 * inset)
+            else:
+                pdf_canvas.rect(inset, inset, width - 2 * inset, height - 2 * inset, stroke=1, fill=0)
             pdf_canvas.setDash()
             if layout.border_style in {"double", "decorative", "double-wave", "thin-thick", "thick-thin", "thin-thick-thin", "inset", "outset", "triple"}:
                 gap = 0.12 * cm
                 pdf_canvas.setLineWidth(max(0.5, layout.border_width * (0.7 if layout.border_style in {"thin-thick", "thick-thin", "thin-thick-thin"} else 0.55)))
-                pdf_canvas.rect(inset + gap, inset + gap, width - 2 * (inset + gap), height - 2 * (inset + gap), stroke=1, fill=0)
+                if layout.border_style == "double-wave":
+                    draw_wave(inset + gap, inset + gap, width - 2 * (inset + gap), height - 2 * (inset + gap))
+                else:
+                    pdf_canvas.rect(inset + gap, inset + gap, width - 2 * (inset + gap), height - 2 * (inset + gap), stroke=1, fill=0)
                 if layout.border_style in {"triple", "thin-thick-thin"}:
                     gap2 = 0.24 * cm
                     pdf_canvas.setLineWidth(max(0.4, layout.border_width * 0.35))
