@@ -349,9 +349,14 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
         if is_rtl(value):
             if bold and FONT_BOLD_READY: return "HardStudyDejaVuBold"
             if FONT_READY: return "HardStudyDejaVu"
-        if layout.font_name.casefold() == "times new roman":
+        family = layout.font_name.casefold()
+        if family in {"times new roman", "georgia", "garamond", "liberation serif"}:
             if bold and TIMES_BOLD_READY: return "HardStudyTimesBold"
             if TIMES_READY: return "HardStudyTimes"
+        if family == "courier new":
+            return "Courier-Bold" if bold else "Courier"
+        # Calibri, Arial, Tahoma, Verdana and decorative sans choices use the
+        # installed Liberation Sans fallback in PDF; DOCX keeps the chosen name.
         if bold and ARIAL_BOLD_READY: return "HardStudyArialBold"
         if ARIAL_READY: return "HardStudyArial"
         if bold and FONT_BOLD_READY: return "HardStudyDejaVuBold"
