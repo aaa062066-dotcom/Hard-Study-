@@ -103,14 +103,16 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
   return action==="preview"?response.blob():response.json();
  }
  async function render(){
-  if(!initData){status("الإعدادات ظاهرة. اتصل بـ Telegram لعرض المعاينة.");return}
-  const number=++requestNo;status("جارٍ تحديث المعاينة...");
+  if(!initData){status("بيانات جلسة Telegram غير متاحة. افتح المحرر من زر البوت.");return false}
+  const number=++requestNo;status("تم الاتصال. جارٍ إنشاء معاينة الملف...");
   try{
    const blob=await api("preview");
-   if(number!==requestNo)return;
+   if(number!==requestNo)return false;
+   if(!blob||blob.size===0)throw new Error("وصل رد فارغ من خدمة إنشاء المعاينة.");
    if(blobUrl)URL.revokeObjectURL(blobUrl);
    blobUrl=URL.createObjectURL(blob);el("preview").src=blobUrl;status("تم تحديث المعاينة ✓");
-  }catch(error){if(number===requestNo)status(error.message)}
+   return true;
+  }catch(error){if(number===requestNo)status("تعذّر إنشاء المعاينة: "+error.message);return false}
  }
  function schedule(){clearTimeout(timer);timer=setTimeout(render,420)}
  function loadTelegramSdk(){
@@ -127,31 +129,45 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
   }
   return sdkPromise;
  }
+ function readTelegramInitData(){
+  const hash=new URLSearchParams(location.hash.startsWith("#")?location.hash.slice(1):location.hash);
+  const query=new URLSearchParams(location.search);
+  return hash.get("tgWebAppData")||query.get("tgWebAppData")||window.Telegram?.WebApp?.initData||"";
+ }
  async function connect(){
   if(connecting)return;
-  connecting=true;el("reconnect").disabled=true;status("جارٍ تهيئة اتصال Telegram...");
-  const started=Date.now();
+  connecting=true;el("reconnect").disabled=true;status("جارٍ قراءة جلسة Telegram...");
   try{
-   await Promise.race([loadTelegramSdk(),new Promise(resolve=>setTimeout(()=>resolve(null),7000))]);
-   while(Date.now()-started<20000){
-    const app=window.Telegram?.WebApp;
-    if(app){tg=app;if(typeof app.initData==="string"&&app.initData.length>0){initData=app.initData;break}}
-    await new Promise(resolve=>setTimeout(resolve,100));
+   initData=readTelegramInitData();
+   if(!initData){
+    status("جارٍ تحميل مكتبة Telegram...");
+    loadTelegramSdk().catch(()=>null);
+    const started=Date.now();
+    while(Date.now()-started<8000){
+     initData=readTelegramInitData();
+     if(initData)break;
+     await new Promise(resolve=>setTimeout(resolve,150));
+    }
    }
-   if(!initData){status(tg?"اتصال Telegram موجود، لكن بيانات الجلسة غير متاحة. افتح المحرر من زر البوت ثم اضغط إعادة الاتصال.":"تعذر تحميل جلسة Telegram. افتح المحرر من زر البوت ثم أعد المحاولة.");el("reconnect").hidden=false;return}
-   tg.ready();tg.expand();
-   status("تم الاتصال. جارٍ تحميل إعدادات المستند...");
+   if(!initData){
+    status("لم تصل بيانات جلسة Telegram. افتح المحرر من زر البوت داخل Telegram ثم اضغط إعادة الاتصال.");
+    el("reconnect").hidden=false;el("save").disabled=true;return;
+   }
+   tg=window.Telegram?.WebApp||null;
+   try{tg?.ready?.();tg?.expand?.()}catch{}
+   status("تم التحقق من وجود الجلسة. جارٍ تحميل إعدادات الملف...");
    const config=await api("config");
    options={...defaults,...config.options};
    options.margin=options.margin_top??options.margin??2;
    showValues();
-   await render();
-   el("reconnect").hidden=true;
    el("save").disabled=false;
+   const previewReady=await render();
+   el("reconnect").hidden=previewReady;
+   if(!previewReady)status("تم الاتصال، لكن المعاينة لم تكتمل. اضغط إعادة الاتصال للمحاولة مجدداً.");
   }catch(error){
-   status(error.message||"تعذر الاتصال بالمستند.");
+   status("تعذّر الاتصال أو تحميل إعدادات الملف: "+(error.message||"خطأ غير معروف"));
    el("reconnect").hidden=false;
-   el("save").disabled=true;
+   el("save").disabled=!initData;
   }finally{connecting=false;el("reconnect").disabled=false}
  }
  keys.forEach(key=>{
