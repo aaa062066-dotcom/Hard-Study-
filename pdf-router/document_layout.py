@@ -188,13 +188,14 @@ def parse_blocks(text: str, heading_overrides: dict[str, str] | None = None) -> 
     while index < len(lines):
         raw = lines[index]
         if raw.startswith("|") and raw.count("|") >= 2:
+            table_start = offsets[index]
             rows = []
             while index < len(lines) and lines[index].startswith("|") and lines[index].count("|") >= 2:
                 cells = [c.strip() for c in lines[index].strip("|").split("|")]
                 if not all(re.fullmatch(r":?-{2,}:?", c or "-") for c in cells):
                     rows.append(cells)
                 index += 1
-            if rows: blocks.append({"kind": "table", "text": "", "rows": rows, "_start": offsets[index]})
+            if rows: blocks.append({"kind": "table", "text": "", "rows": rows, "_start": table_start})
             continue
         heading = HEADING_RE.match(raw)
         if heading:
