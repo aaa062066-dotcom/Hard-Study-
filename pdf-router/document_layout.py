@@ -125,8 +125,8 @@ class Layout:
         clean["page_number_position"] = str(values.get("page_number_position", "none")).lower()
         if clean["page_number_position"] not in {"none", "top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"}:
             clean["page_number_position"] = "none"
-        for key, fallback in (("title_color", "#1F4E79"), ("h1_color", "#1F4E79"), ("h2_color", "#007078"), ("body_color", "#23262A")):
-            clean[key] = clean_color(values.get(key), fallback)
+        for key in ("title_color", "h1_color", "h2_color", "body_color"):
+            clean[key] = clean_color(values.get(key), "")
         return cls(**clean)
 
 
@@ -224,7 +224,7 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
     sec.top_margin, sec.bottom_margin = Cm(layout.margin_top), Cm(layout.margin_bottom)
     sec.left_margin, sec.right_margin = Cm(layout.margin_left), Cm(layout.margin_right)
     palette = dict(PALETTES[layout.color_mode])
-    palette.update({"title": layout.title_color, "h1": layout.h1_color, "h2": layout.h2_color, "body": layout.body_color})
+    palette.update({key: value for key, value in {"title": layout.title_color, "h1": layout.h1_color, "h2": layout.h2_color, "body": layout.body_color}.items() if value})
     normal = doc.styles["Normal"]
     normal.font.name, normal.font.size = layout.font_name, Pt(layout.body_size)
     normal.paragraph_format.line_spacing = layout.line_spacing
@@ -343,7 +343,7 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
     page = A4 if layout.page_size == "A4" else LETTER
     if resolve_orientation(text, layout.orientation) == "landscape": page = landscape(page)
     palette = dict(PALETTES[layout.color_mode])
-    palette.update({"title": layout.title_color, "h1": layout.h1_color, "h2": layout.h2_color, "body": layout.body_color})
+    palette.update({key: value for key, value in {"title": layout.title_color, "h1": layout.h1_color, "h2": layout.h2_color, "body": layout.body_color}.items() if value})
     styles = getSampleStyleSheet()
     def font_for(value: str, bold: bool = False) -> str:
         if is_rtl(value):
