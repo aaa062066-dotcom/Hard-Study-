@@ -22,7 +22,7 @@ from docx.shared import Cm, Pt, RGBColor
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT, TA_RIGHT, TA_CENTER
+from reportlab.lib.enums import TA_LEFT, TA_RIGHT, TA_CENTER, TA_JUSTIFY
 from reportlab.lib.pagesizes import A4, LETTER, landscape, portrait
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
@@ -85,6 +85,7 @@ class Layout:
     border_width: float = 1.0
     border_color: str = "#1F4E79"
     page_number_position: str = "none"
+    alignment: str = "auto"
     title_color: str = ""
     h1_color: str = ""
     h2_color: str = ""
@@ -128,6 +129,9 @@ class Layout:
         clean["page_number_position"] = str(values.get("page_number_position", "none")).lower()
         if clean["page_number_position"] not in {"none", "top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"}:
             clean["page_number_position"] = "none"
+        clean["alignment"] = str(values.get("alignment", "auto")).lower()
+        if clean["alignment"] not in {"auto", "right", "left", "center", "justify"}:
+            clean["alignment"] = "auto"
         for key in ("title_color", "h1_color", "h2_color", "body_color"):
             clean[key] = clean_color(values.get(key), "")
         raw_styles = values.get("inline_styles", ())
@@ -310,7 +314,12 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
 
     def style_paragraph(p, source, kind):
         rtl = is_rtl(source)
-        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT
+        p.alignment = {
+            "right": WD_ALIGN_PARAGRAPH.RIGHT,
+            "left": WD_ALIGN_PARAGRAPH.LEFT,
+            "center": WD_ALIGN_PARAGRAPH.CENTER,
+            "justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
+        }.get(layout.alignment, WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT)
         p.paragraph_format.line_spacing = layout.line_spacing
         p.paragraph_format.space_after = Pt(layout.paragraph_spacing)
         p.paragraph_format.widow_control = True
@@ -322,7 +331,7 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         jc = ppr.find(qn("w:jc"))
         if jc is None:
             jc = OxmlElement("w:jc"); ppr.append(jc)
-        jc.set(qn("w:val"), "right" if rtl else "left")
+        jc.set(qn("w:val"), {"right":"right","left":"left","center":"center","justify":"both"}.get(layout.alignment, "right" if rtl else "left"))
         for run in p.runs:
             run.font.name = layout.font_name
             rpr = run._element.get_or_add_rPr()
@@ -460,9 +469,12 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
     left, right = layout.margin_left * cm, layout.margin_right * cm
     width, height = page
     available_width = width - left - right
+    def paragraph_alignment(value: str):
+        return {"right": TA_RIGHT, "left": TA_LEFT, "center": TA_CENTER, "justify": TA_JUSTIFY}.get(
+            layout.alignment, TA_RIGHT if is_rtl(value) else TA_LEFT)
     body = ParagraphStyle("HSBody", parent=styles["BodyText"], fontName=font_for(""), fontSize=layout.body_size,
         leading=layout.body_size * layout.line_spacing, textColor=colors.HexColor(palette["body"]),
-        spaceAfter=layout.paragraph_spacing, alignment=TA_LEFT)
+        spaceAfter=layout.paragraph_spacing, alignment=paragraph_alignment(""))
     title = ParagraphStyle("HSTitle", parent=body, fontSize=layout.title_size, leading=layout.title_size*1.15,
         textColor=colors.HexColor(palette["title"]), alignment=TA_LEFT, spaceAfter=layout.paragraph_spacing+4)
     h1 = ParagraphStyle("HSH1", parent=body, fontSize=layout.h1_size, leading=layout.h1_size*1.15,
@@ -494,7 +506,7 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
                         if selected_style.get("underline"): shaped = "<u>" + shaped + "</u>"
                         if selected_style.get("strike"): shaped = "<strike>" + shaped + "</strike>"
                         cell_chunks.append(shaped)
-                    rendered_row.append(Paragraph("".join(cell_chunks), ParagraphStyle("HSTableCell", parent=body, fontName=font_for(cell_text), alignment=TA_RIGHT if is_rtl(cell_text) else TA_LEFT)))
+                    rendered_row.append(Paragraph("".join(cell_chunks), ParagraphStyle("HSTableCell", parent=body, fontName=font_for(cell_text), alignment=paragraph_alignment(cell_text))))
                 rows.append(rendered_row)
             table = Table(rows, repeatRows=1, hAlign="CENTER")
             table.setStyle(TableStyle([
@@ -521,14 +533,14 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
                 chunks.append(shaped)
             return "".join(chunks)
         rendered = render_inline()
-        if kind == "title": story.append(Paragraph(rendered, ParagraphStyle("HSTitleLine", parent=title, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+        if kind == "title": story.append(Paragraph(rendered, ParagraphStyle("HSTitleLine", parent=title, fontName=font_for(value), alignment=paragraph_alignment(value))))
         elif kind == "h1":
-            story.append(Paragraph(rendered, ParagraphStyle("HSH1Line", parent=h1, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph(rendered, ParagraphStyle("HSH1Line", parent=h1, fontName=font_for(value), alignment=paragraph_alignment(value))))
         elif kind == "h2":
-            story.append(Paragraph(rendered, ParagraphStyle("HSH2Line", parent=h2, fontName=font_for(value, True), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph(rendered, ParagraphStyle("HSH2Line", parent=h2, fontName=font_for(value, True), alignment=paragraph_alignment(value))))
         elif kind == "bullet":
             bullet_text = _shape("• ") + rendered
-            story.append(Paragraph(bullet_text, ParagraphStyle("HSBulletLine", parent=bullet, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph(bullet_text, ParagraphStyle("HSBulletLine", parent=bullet, fontName=font_for(value), alignment=paragraph_alignment(value))))
         elif kind == "number":
             rtl = is_rtl(value)
             marker = arabic_number_marker(block.get("marker", "1."), rtl)
@@ -539,7 +551,7 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
             line = rendered + " " + visual_marker if rtl else visual_marker + " " + rendered
             story.append(Paragraph(line, ParagraphStyle("HSNumberLine", parent=number, fontName=font_for(value), alignment=TA_RIGHT if rtl else TA_LEFT)))
         else:
-            story.append(Paragraph(rendered, ParagraphStyle("HSBodyLine", parent=body, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph(rendered, ParagraphStyle("HSBodyLine", parent=body, fontName=font_for(value), alignment=paragraph_alignment(value))))
     output = io.BytesIO()
     doc = SimpleDocTemplate(output, pagesize=page, rightMargin=right, leftMargin=left,
         topMargin=layout.margin_top*cm, bottomMargin=layout.margin_bottom*cm,
