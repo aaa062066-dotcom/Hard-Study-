@@ -63,12 +63,16 @@ class PdfRouterUnitTests(unittest.TestCase):
         result = _text_to_docx(source, "Arial", 12)
         document = Document(io.BytesIO(result))
         self.assertEqual(document.paragraphs[0].style.name, "Title")
-        self.assertEqual(document.paragraphs[0].alignment, 1)
+        self.assertEqual(document.paragraphs[0].alignment, 2)
         self.assertEqual(document.paragraphs[1].alignment, 2)
         self.assertLessEqual(document.paragraphs[1].paragraph_format.space_after.pt, 3)
         self.assertAlmostEqual(document.sections[0].top_margin.cm, 1.8, places=1)
         self.assertEqual(document.paragraphs[2].style.name, "List Bullet")
 
+
+    def test_english_title_remains_left_aligned(self):
+        document = Document(io.BytesIO(_text_to_docx("English title\nArabic body")))
+        self.assertEqual(document.paragraphs[0].alignment, 0)
 
     def test_mixed_script_direction_uses_first_strong_character(self):
         self.assertTrue(_line_is_rtl("العربية English 123"))
