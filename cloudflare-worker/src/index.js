@@ -570,7 +570,7 @@ async function createPendingWord(env,chatId,userId,requestedName=null) {
     margin_top:layoutOptions.margin_top||2,margin_bottom:layoutOptions.margin_bottom||2,
     margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
     line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing||4};
-  if(!isPdf) fields.font_name=layoutOptions.font_name||"Arial";
+  fields.font_name=layoutOptions.font_name||"Arial";
   const {bytes}=await callPdfRouter(env,isPdf?"text_to_pdf":"text_to_word",fields,null);
   const mime=isPdf?"application/pdf":"application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   await sendTelegramDocument(env,chatId,bytes,filename,mime);
