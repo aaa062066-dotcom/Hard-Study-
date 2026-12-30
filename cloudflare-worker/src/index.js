@@ -584,7 +584,7 @@ async function validatePdfEditorInitData(initData, botToken) {
   params.delete("hash");
   const authDate = Number(params.get("auth_date") || 0);
   if (!Number.isFinite(authDate) || Math.abs(Date.now()/1000-authDate) > 86400) return null;
-  const checkString = [...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");
+  const checkString = [...params.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>k+"="+v).join("\n");
   const encoder = new TextEncoder();
   const tokenKey = await crypto.subtle.importKey("raw",encoder.encode(botToken),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const secret = await crypto.subtle.sign("HMAC",tokenKey,encoder.encode("WebAppData"));
@@ -660,7 +660,7 @@ async function createPendingWord(env,chatId,userId,requestedName=null) {
     page_size:layoutOptions.page_size||"A4",orientation:layoutOptions.orientation||"auto",
     margin_top:layoutOptions.margin_top||2,margin_bottom:layoutOptions.margin_bottom||2,
     margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
-    line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing||4};
+    line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing??4};
   fields.font_name=layoutOptions.font_name||"Arial";
   const {bytes}=await callPdfRouter(env,isPdf?"text_to_pdf":"text_to_word",fields,null);
   const mime=isPdf?"application/pdf":"application/vnd.openxmlformats-officedocument.wordprocessingml.document";
