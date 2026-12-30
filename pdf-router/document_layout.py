@@ -518,7 +518,7 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
             x = {"left": 1.25 * cm, "center": width / 2, "right": width - 1.25 * cm}[horizontal]
             y = height - 1.0 * cm if vertical == "top" else 0.75 * cm
             pdf_canvas.setFont(font_for(""), 9)
-            pdf_canvas.setFillColor(colors.HexColor(layout.body_color))
+            pdf_canvas.setFillColor(colors.HexColor(palette["body"]))
             pdf_canvas.drawCentredString(x, y, str(document.page)) if horizontal == "center" else (
                 pdf_canvas.drawString(x, y, str(document.page)) if horizontal == "left" else pdf_canvas.drawRightString(x, y, str(document.page)))
         pdf_canvas.restoreState()
