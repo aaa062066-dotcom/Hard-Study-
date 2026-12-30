@@ -99,8 +99,8 @@ class Layout:
             value = str(values.get(key, getattr(defaults, key)) or getattr(defaults, key)).strip()
             clean[key] = value[:40]
         for key, low, high in (
-            ("body_size", 1, 72), ("title_size", 12, 30),
-            ("h1_size", 10, 28), ("h2_size", 9, 26),
+            ("body_size", 1, 72), ("title_size", 1, 72),
+            ("h1_size", 1, 72), ("h2_size", 1, 72),
         ):
             try: clean[key] = max(low, min(high, int(values.get(key, getattr(defaults, key)))))
             except (TypeError, ValueError): clean[key] = getattr(defaults, key)
@@ -145,7 +145,7 @@ class Layout:
                 color = clean_color(item.get("color"), "")
                 if color: style["color"] = color
                 try:
-                    if item.get("font_size") is not None: style["font_size"] = max(6, min(48, int(item["font_size"])))
+                    if item.get("font_size") is not None: style["font_size"] = max(1, min(72, int(item["font_size"])))
                 except (TypeError, ValueError): pass
                 font = str(item.get("font_name") or "").strip()[:40]
                 if font: style["font_name"] = font
