@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f3f5f8">
+<title>محرر تنسيق المستند | Hard Study</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{font-family:Arial,system-ui,sans-serif;color:#172033;background:#f3f5f8}
+*{box-sizing:border-box}
+body{margin:0;padding:12px 12px calc(18px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:3;background:#f3f5f8;padding:8px 2px 12px}
+h1{font-size:20px;margin:4px 0}.sub{font-size:12px;color:#687386}
+.toolbar{display:flex;gap:8px;margin-top:12px}
+button,select{font:inherit;border:0;border-radius:10px;padding:11px 13px}
+button{background:#1e376c;color:white;font-weight:700}
+button.secondary{background:#e1e6ef;color:#24334d}
+button:disabled{opacity:.5}
+.panel{background:#fff;border:1px solid #e0e5ed;border-radius:15px;padding:13px;margin:10px 0;box-shadow:0 3px 12px #1b2c4610}
+h2{font-size:15px;margin:0 0 10px}
+.control{padding:9px 0 12px;border-bottom:1px solid #edf0f4}
+.control:last-child{border-bottom:0}
+.control-head{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px}
+.value{font-variant-numeric:tabular-nums;font-weight:700;color:#1e376c;min-width:55px;text-align:left}
+.range{width:100%;height:30px;margin:6px 0 0;accent-color:#2457a6;direction:ltr}
+.bounds{display:flex;justify-content:space-between;color:#8a93a2;font-size:10px;direction:ltr}
+.selects{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+select{width:100%;background:#f0f3f8;color:#172033}
+.preview-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#status{font-size:11px;color:#64748b}
+iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;border-radius:10px;background:#e7ebf1}
+.note{font-size:11px;line-height:1.6;color:#667085}
+.footer{position:sticky;bottom:0;background:#f3f5f8;padding:10px 0 calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
+#save{background:#167447}#back{background:#e1e6ef;color:#24334d}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎚️ محرر التنسيق المباشر</h1>
+  <div class="sub">حرّك أي شريط وشاهد تحديث معاينة الملف تلقائياً.</div>
+  <div class="toolbar">
+    <button class="secondary" id="undo" type="button">↩️ رجوع خطوة</button>
+    <button class="secondary" id="reset" type="button">إعادة ضبط</button>
+  </div>
+</header>
+<section class="panel">
+  <h2>إعدادات الخط</h2>
+  <div class="control"><div class="control-head"><label for="font_size">حجم النص</label><span class="value" id="font_size_v"></span></div><input class="range" id="font_size" type="range" min="8" max="24" step="1"><div class="bounds"><span>8 pt</span><span>24 pt</span></div></div>
+  <div class="control"><div class="control-head"><label for="title_size">حجم العنوان</label><span class="value" id="title_size_v"></span></div><input class="range" id="title_size" type="range" min="12" max="32" step="1"><div class="bounds"><span>12 pt</span><span>32 pt</span></div></div>
+  <div class="control"><div class="control-head"><label for="h1_size">العناوين الرئيسية</label><span class="value" id="h1_size_v"></span></div><input class="range" id="h1_size" type="range" min="10" max="26" step="1"><div class="bounds"><span>10 pt</span><span>26 pt</span></div></div>
+  <div class="control"><div class="control-head"><label for="h2_size">العناوين الفرعية</label><span class="value" id="h2_size_v"></span></div><input class="range" id="h2_size" type="range" min="10" max="22" step="1"><div class="bounds"><span>10 pt</span><span>22 pt</span></div></div>
+</section>
+<section class="panel">
+  <h2>المسافات والصفحة</h2>
+  <div class="control"><div class="control-head"><label for="margin">الهوامش الأربعة</label><span class="value" id="margin_v"></span></div><input class="range" id="margin" type="range" min="0.5" max="4" step="0.25"><div class="bounds"><span>0.5 cm</span><span>4 cm</span></div></div>
+  <div class="control"><div class="control-head"><label for="line_spacing">تباعد الأسطر</label><span class="value" id="line_spacing_v"></span></div><input class="range" id="line_spacing" type="range" min="0.8" max="2" step="0.05"><div class="bounds"><span>0.8</span><span>2.0</span></div></div>
+  <div class="control"><div class="control-head"><label for="paragraph_spacing">المسافة بين الفقرات</label><span class="value" id="paragraph_spacing_v"></span></div><input class="range" id="paragraph_spacing" type="range" min="0" max="20" step="1"><div class="bounds"><span>0 pt</span><span>20 pt</span></div></div>
+  <div class="selects">
+    <label>نوع الخط<select id="font_name"><option>Arial</option><option>Times New Roman</option></select></label>
+    <label>حجم الورق<select id="page_size"><option value="A4">A4</option><option value="LETTER">Letter</option></select></label>
+    <label>اتجاه الصفحة<select id="orientation"><option value="auto">تلقائي</option><option value="portrait">عمودي</option><option value="landscape">أفقي</option></select></label>
+  </div>
+</section>
+<section class="panel">
+  <div class="preview-head"><h2>📄 المعاينة المباشرة</h2><span id="status">جارٍ التحميل...</span></div>
+  <iframe id="preview" title="معاينة المستند"></iframe>
+  <p class="note">تُنشأ المعاينة من محرك PDF نفسه المستخدم عند إنشاء PDF. في ملفات Word تُستخدم إعدادات التنسيق وبنية المستند نفسها، وقد يختلف توزيع الصفحات قليلاً بسبب اختلاف محرك عرض Word.</p>
+</section>
+<div class="footer">
+  <button id="back" type="button">إغلاق</button>
+  <button id="save" type="button">✅ اعتماد التنسيق</button>
+</div>
+<script>
+(() => {
+ const tg=window.Telegram?.WebApp;
+ tg?.ready(); tg?.expand();
+ const initData=tg?.initData||"";
+ const keys=["font_size","title_size","h1_size","h2_size","margin","line_spacing","paragraph_spacing"];
+ const defaults={font_size:12,title_size:18,h1_size:16,h2_size:14,margin:2,line_spacing:1.15,paragraph_spacing:4,font_name:"Arial",page_size:"A4",orientation:"auto"};
+ let options={...defaults},history=[],timer=null,requestNo=0,blobUrl=null;
+ const el=id=>document.getElementById(id);
+ const status=value=>{el("status").textContent=value};
+ function snapshot(){history.push({...options});if(history.length>40)history.shift();el("undo").disabled=!history.length}
+ function showValues(){
+  for(const key of keys){el(key).value=options[key];el(key+"_v").textContent=key==="margin"?Number(options[key]).toFixed(2)+" cm":key==="line_spacing"?Number(options[key]).toFixed(2):options[key]+" pt"}
+  for(const key of ["font_name","page_size","orientation"])el(key).value=options[key];
+  el("undo").disabled=!history.length;
+ }
+ async function api(action,extra={}){
+  const response=await fetch("/pdf-editor/api",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,initData,options,...extra})});
+  if(!response.ok){let message="تعذر تنفيذ الطلب.";try{message=(await response.json()).error||message}catch{}throw new Error(message)}
+  return action==="preview"?response.blob():response.json();
+ }
+ async function render(){
+  const number=++requestNo;status("جارٍ تحديث المعاينة...");
+  try{
+   const blob=await api("preview");
+   if(number!==requestNo)return;
+   if(blobUrl)URL.revokeObjectURL(blobUrl);
+   blobUrl=URL.createObjectURL(blob);el("preview").src=blobUrl;status("تم تحديث المعاينة ✓");
+  }catch(error){if(number===requestNo)status(error.message)}
+ }
+ function schedule(){clearTimeout(timer);timer=setTimeout(render,420)}
+ keys.forEach(key=>el(key).addEventListener("input",()=>{
+  if(key==="margin"){options.margin=Number(el(key).value);for(const side of ["margin_top","margin_bottom","margin_left","margin_right"])options[side]=options.margin}
+  else options[key]=Number(el(key).value);
+  el(key+"_v").textContent=key==="margin"?options.margin.toFixed(2)+" cm":key==="line_spacing"?options.line_spacing.toFixed(2):options[key]+" pt";
+  schedule();
+ }));
+ for(const key of ["font_name","page_size","orientation"])el(key).addEventListener("change",()=>{snapshot();options[key]=el(key).value;schedule()});
+ keys.forEach(key=>el(key).addEventListener("change",snapshot));
+ el("undo").addEventListener("click",()=>{if(!history.length)return;options=history.pop();showValues();schedule()});
+ el("reset").addEventListener("click",()=>{snapshot();options={...defaults};showValues();schedule()});
+ el("back").addEventListener("click",()=>tg?.close());
+ el("save").addEventListener("click",async()=>{
+  el("save").disabled=true;status("جارٍ اعتماد الإعدادات...");
+  try{await api("save");status("تم الاعتماد وتحديث المعاينة في البوت ✓");setTimeout(()=>tg?.close(),650)}
+  catch(error){status(error.message);el("save").disabled=false}
+ });
+ (async()=>{
+  try{
+   const config=await api("config");options={...defaults,...config.options};
+   options.margin=options.margin_top??2;showValues();await render();
+  }catch(error){status(error.message);el("save").disabled=true}
+ })();
+})();
+</script>
+</body>
+</html>
