@@ -243,7 +243,7 @@ select{width:100%;background:#f0f3f8;color:#172033}
   control.addEventListener("keydown",event=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","Home","End"].includes(event.key))snapshot()});
  });
  for(const key of ["font_name","page_size","orientation"])el(key).addEventListener("change",()=>{snapshot();options[key]=el(key).value;schedule()});
- el("undo").addEventListener("click",()=>{if(!history.length)return;options=history.pop();showValues();schedule()});
+ el("undo").addEventListener("click",()=>{if(!history.length)return;options=history.pop();renderHeadingLines(headingLines);showValues();schedule()});
  el("reset").addEventListener("click",()=>{snapshot();options={...defaults,heading_overrides:{},margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};renderHeadingLines(headingLines);showValues();schedule()});
  el("back").addEventListener("click",()=>{
   const app=tg||window.Telegram?.WebApp;
