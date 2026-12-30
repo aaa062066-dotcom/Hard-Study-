@@ -109,7 +109,11 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
   schedule();
  }));
  for(const key of ["font_name","page_size","orientation"])el(key).addEventListener("change",()=>{snapshot();options[key]=el(key).value;schedule()});
- keys.forEach(key=>el(key).addEventListener("change",snapshot));
+ keys.forEach(key=>{
+  const control=el(key);
+  control.addEventListener("pointerdown",snapshot);
+  control.addEventListener("keydown",event=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","Home","End"].includes(event.key))snapshot()});
+ });
  el("undo").addEventListener("click",()=>{if(!history.length)return;options=history.pop();showValues();schedule()});
  el("reset").addEventListener("click",()=>{snapshot();options={...defaults};showValues();schedule()});
  el("back").addEventListener("click",()=>tg?.close());
