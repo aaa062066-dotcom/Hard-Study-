@@ -195,9 +195,9 @@ const PDF_PROMPTS = {
   split: "✂️ أرسل نطاق الصفحات أولاً، مثل 1-5 أو 3-3.",
   extract_text: "📃 أرسل ملف PDF لاستخراج النص منه. الحد الأقصى 10 MB.",
   images_to_pdf: "🖼️ أرسل صورة بصيغة JPG أو PNG لتحويلها إلى PDF. الحد الأقصى 10 MB.",
-  text_to_pdf: "✍️ اختر نمط التنسيق أولاً، ثم أرسل النص أو ملف TXT.",
-  text_to_word: "📝 اختر نمط التنسيق أولاً، ثم أرسل النص أو ملف TXT.",
-  pdf_to_word: "📕 اختر نمط التنسيق أولاً، ثم أرسل ملف PDF. سأعرض معاينة النص قبل إنشاء Word.",
+  text_to_pdf: "✍️ أرسل النص أو ملف TXT. سأعرض لك الملف كاملاً بالتنسيق الذكي أولاً، ثم تستطيع تعديل التنسيق ومراجعة المعاينة قبل الإنشاء.",
+  text_to_word: "📝 أرسل النص أو ملف TXT. سأعرض لك معاينة كاملة للملف، ويمكنك تعديل التنسيق ومراجعته قبل إنشاء Word.",
+  pdf_to_word: "📕 أرسل ملف PDF. سأستخرج النص وأعرض لك معاينة Word كاملة، ويمكنك تعديل التنسيق قبل الإنشاء.",
   word_to_pdf: "📘 أرسل ملف Word لتحويله إلى PDF. تتطلب هذه العملية محرك تحويل خارجي مجاني مضبوط.",
   ocr: "🔎 أرسل ملف PDF ممسوحاً ضوئياً لإجراء OCR. تتطلب هذه العملية محرك OCR مجاني مضبوط."
 };
@@ -1055,10 +1055,9 @@ async function handleCallback(env,callback,requestUrl,ctx) {
       await editMessage(env,chatId,mid,"⏸️ هذه العملية تحتاج محركاً خارجياً مجانياً، ولا يوجد محرك مضبوط حالياً. أبقيناها متوقفة حتى لا نرسل ملفاتك إلى خدمة مدفوعة.",pdfKeyboard()); return;
     }
     if (["text_to_pdf", "text_to_word", "pdf_to_word"].includes(operation)) {
-      await editMessage(env,chatId,mid,"🎨 اختر ألوان الملف:",{inline_keyboard:[
-        [{text:"⚫ لون موحّد",callback_data:"pdf:style:mono:"+operation}],
-        [{text:"🌈 ألوان متعددة",callback_data:"pdf:style:multi:"+operation}],
-        [{text:"❌ إلغاء",callback_data:"pdf:cancel"}]
+      await setState(env.DB,userId,"pdf:"+operation+":multi");
+      await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
+        [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة PDF",callback_data:"pdf:menu"}]
       ]});
       return;
     }
