@@ -14,6 +14,7 @@ import arabic_reshaper
 from bidi.algorithm import get_display
 from docx import Document
 from docx.shared import Pt
+from document_layout import Layout, render_docx, render_pdf
 
 import fitz
 import httpx
@@ -171,174 +172,35 @@ def _line_is_rtl(value: str) -> bool:
             return False
     return False
 
-def _text_to_pdf(text: str, font_size: int = 12, color_mode: str = "multi") -> bytes:
-    """Render mixed Arabic/English lines with bidi-aware alignment and selectable colors."""
-    output = io.BytesIO()
-    page = canvas.Canvas(output, pagesize=A4)
-    width, height = A4
-    size = max(7, min(font_size, 28))
-    font = "DejaVu" if ARABIC_FONT_READY else "Helvetica"
-    left, right = 42, width - 42
-    max_width = right - left
-    y = height - 48
-    line_gap = 1.35
-    color_mode = "mono" if str(color_mode).lower() == "mono" else "multi"
+def _layout_from_options(font_name="Arial", font_size=12, color_mode="multi", **options):
+    return Layout.from_values(
+        font_name=font_name, body_size=font_size, color_mode=color_mode,
+        title_size=options.get("title_size", 18),
+        h1_size=options.get("h1_size", 16),
+        h2_size=options.get("h2_size", 14),
+        page_size=options.get("page_size", "A4"),
+        orientation=options.get("orientation", "portrait"),
+        margin_top=options.get("margin_top", 2),
+        margin_bottom=options.get("margin_bottom", 2),
+        margin_left=options.get("margin_left", 2),
+        margin_right=options.get("margin_right", 2),
+        line_spacing=options.get("line_spacing", 1.15),
+        paragraph_spacing=options.get("paragraph_spacing", 4),
+    )
 
-    def new_page(line_size: int) -> None:
-        nonlocal y
-        page.showPage()
-        y = height - 48
-        page.setFont(font, line_size)
 
-    for raw_line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n") or [""]:
-        logical = raw_line.strip()
-        heading = logical.startswith("#")
-        if heading:
-            logical = logical.lstrip("#").strip()
-        line_size = min(30, size + 2) if heading else size
-        page.setFont(font, line_size)
-        if not logical:
-            y -= max(8, line_size * 0.8)
-            if y < 48:
-                new_page(line_size)
-            continue
+def _text_to_pdf(text: str, font_size: int = 12, color_mode: str = "multi", **options) -> bytes:
+    """Render PDF using the shared document structure and layout specification."""
+    return render_pdf(text, _layout_from_options(font_size=font_size, color_mode=color_mode, **options))
 
-        has_arabic = ARABIC_FONT_READY and any("\u0600" <= char <= "\u06ff" for char in logical)
-        rtl = _line_is_rtl(logical) and ARABIC_FONT_READY
-        base_dir = "R" if rtl else "L"
-        words = logical.split()
-        wrapped: list[str] = []
-        current = ""
-        for word in words:
-            candidate = (current + " " + word).strip()
-            measured = _shape_text(candidate, base_dir) if has_arabic else candidate
-            if current and pdfmetrics.stringWidth(measured, font, line_size) > max_width:
-                wrapped.append(current)
-                current = word
-            else:
-                current = candidate
-        if current:
-            wrapped.append(current)
 
-        if color_mode == "mono":
-            page.setFillColorRGB(0, 0, 0)
-        elif heading:
-            page.setFillColorRGB(0.10, 0.25, 0.48)
-        else:
-            page.setFillColorRGB(0.12, 0.14, 0.18)
-        for logical_line in wrapped:
-            if y < 48:
-                new_page(line_size)
-            rendered = _shape_text(logical_line, base_dir) if has_arabic else logical_line
-            if rtl:
-                page.drawRightString(right, y, rendered)
-            else:
-                page.drawString(left, y, rendered)
-            y -= max(13, line_size * line_gap)
-    page.save()
-    return output.getvalue()
+def _text_to_docx(text: str, font_name: str = "Arial", font_size: int = 12,
+                  color_mode: str = "multi", **options) -> bytes:
+    """Render DOCX using the same structure and layout specification as PDF."""
+    return render_docx(text, _layout_from_options(
+        font_name=font_name, font_size=font_size, color_mode=color_mode, **options
+    ))
 
-def _text_to_docx(text: str, font_name: str = 'Arial', font_size: int = 12, color_mode: str = 'multi') -> bytes:
-    """Create a compact, readable DOCX with correct paragraph direction."""
-    from docx.enum.text import WD_ALIGN_PARAGRAPH
-    from docx.shared import Cm, RGBColor
-    from docx.oxml import OxmlElement
-    from docx.oxml.ns import qn
-
-    document = Document()
-    section = document.sections[0]
-    section.page_width = Cm(21)
-    section.page_height = Cm(29.7)
-    section.top_margin = section.bottom_margin = Cm(1.8)
-    section.left_margin = section.right_margin = Cm(2)
-
-    chosen_font = (font_name or 'Arial')[:40]
-    chosen_size = max(7, min(font_size, 28))
-    color_mode = 'mono' if str(color_mode).lower() == 'mono' else 'multi'
-    normal = document.styles['Normal']
-    normal.font.name = chosen_font
-    normal.font.size = Pt(chosen_size)
-    normal.paragraph_format.space_before = Pt(0)
-    normal.paragraph_format.space_after = Pt(3)
-    normal.paragraph_format.line_spacing = 1.05
-
-    for style_name, size in (('Title', chosen_size + 5), ('Heading 1', chosen_size + 2),
-                             ('Heading 2', chosen_size + 1), ('Heading 3', chosen_size)):
-        style = document.styles[style_name]
-        style.font.name = chosen_font
-        style.font.size = Pt(min(30, size))
-        style.font.bold = True
-        style.paragraph_format.space_before = Pt(6 if style_name != 'Title' else 0)
-        style.paragraph_format.space_after = Pt(3)
-        style.paragraph_format.line_spacing = 1.0
-        style.paragraph_format.keep_with_next = True
-
-    arabic_re = re.compile(r'[\u0600-\u06ff]')
-    bullet_re = re.compile(r'^[-*•▪●]\s*')
-    numbered_heading_re = re.compile(r'^(?:[0-9٠-٩]+[.)،]|[ا-ي][.)،])\s+.{1,90}$')
-
-    def apply_direction(paragraph, value):
-        rtl = _line_is_rtl(value)
-        paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT
-        ppr = paragraph._p.get_or_add_pPr()
-        bidi = ppr.find(qn('w:bidi'))
-        if bidi is None:
-            bidi = OxmlElement('w:bidi')
-            ppr.append(bidi)
-        bidi.set(qn('w:val'), '1' if rtl else '0')
-        paragraph.paragraph_format.line_spacing = 1.05
-        paragraph.paragraph_format.space_before = Pt(0)
-        paragraph.paragraph_format.space_after = Pt(3)
-        for run in paragraph.runs:
-            run.font.name = chosen_font
-            if color_mode == 'mono':
-                run.font.color.rgb = RGBColor(0, 0, 0)
-            elif paragraph.style.name in ('Title', 'Heading 1'):
-                run.font.color.rgb = RGBColor(31, 78, 121)
-            elif paragraph.style.name in ('Heading 2', 'Heading 3'):
-                run.font.color.rgb = RGBColor(0, 112, 120)
-            else:
-                run.font.color.rgb = RGBColor(35, 38, 42)
-            rpr = run._element.get_or_add_rPr()
-            fonts = rpr.rFonts
-            if fonts is None:
-                fonts = OxmlElement('w:rFonts')
-                rpr.insert(0, fonts)
-            for key in ('ascii', 'hAnsi', 'eastAsia', 'cs'):
-                fonts.set(qn('w:' + key), chosen_font)
-            if rtl:
-                rtl_el = rpr.find(qn('w:rtl'))
-                if rtl_el is None:
-                    rtl_el = OxmlElement('w:rtl')
-                    rpr.append(rtl_el)
-                rtl_el.set(qn('w:val'), '1')
-
-    lines = [line.strip() for line in text.replace('\r\n', '\n').replace('\r', '\n').split('\n')]
-    content_lines = [line for line in lines if line]
-    first_content = True
-    for line in content_lines:
-        if line.startswith('### '):
-            paragraph = document.add_heading(line[4:].strip(), level=2)
-        elif line.startswith('## '):
-            paragraph = document.add_heading(line[3:].strip(), level=1)
-        elif line.startswith('# '):
-            paragraph = document.add_heading(line[2:].strip(), level=1)
-        elif first_content and len(line) <= 140:
-            paragraph = document.add_paragraph(style='Title')
-            paragraph.add_run(line)
-            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        elif numbered_heading_re.match(line) and len(line) <= 100:
-            paragraph = document.add_heading(line, level=1)
-        elif bullet_re.match(line):
-            paragraph = document.add_paragraph(bullet_re.sub('', line, count=1), style='List Bullet')
-        else:
-            paragraph = document.add_paragraph(line)
-        apply_direction(paragraph, line)
-        first_content = False
-
-    output = io.BytesIO()
-    document.save(output)
-    return output.getvalue()
 
 def _extract_text(data: bytes) -> bytes:
     _verify_pdf(data)
