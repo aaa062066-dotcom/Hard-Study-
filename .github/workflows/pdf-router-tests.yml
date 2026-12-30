@@ -38,5 +38,7 @@ jobs:
       - name: Run unit tests
         working-directory: pdf-router
         run: python -m unittest -v test_app
-      - name: Build Docker image
-        run: docker build -f pdf-router/Dockerfile -t hard-study-pdf-router:test .
+      - name: Build Railway root Docker image
+        run: docker build -f Dockerfile -t hard-study-pdf-router:railway-test .
+      - name: Build Render Docker image
+        run: docker build -f pdf-router/Dockerfile -t hard-study-pdf-router:render-test .
