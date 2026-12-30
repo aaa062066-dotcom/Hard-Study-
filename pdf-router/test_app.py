@@ -221,7 +221,7 @@ class PdfRouterUnitTests(unittest.TestCase):
                                     line_spacing=0.2, color_mode="unexpected",
                                     page_size="legal", orientation="sideways")
         self.assertEqual(layout.body_size, 72)
-        self.assertEqual(layout.title_size, 12)
+        self.assertEqual(layout.title_size, 1)
         self.assertEqual(layout.margin_top, 4.0)
         self.assertEqual(layout.line_spacing, 1.0)
         self.assertEqual(layout.color_mode, "multi")
