@@ -1,0 +1,282 @@
+"""Shared deterministic layout engine for Hard Study DOCX and PDF output.
+
+Both formats consume the same parsed block model and formatting specification.
+The PDF renderer mirrors the DOCX layout rules using ReportLab; pagination can
+still differ slightly between Office renderers because they use different layout engines.
+"""
+from __future__ import annotations
+
+import io
+import re
+from dataclasses import dataclass
+from typing import Any
+
+import arabic_reshaper
+from bidi.algorithm import get_display
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Cm, Pt, RGBColor
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT, TA_RIGHT, TA_CENTER
+from reportlab.lib.pagesizes import A4, LETTER, landscape, portrait
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import cm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
+
+ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
+BULLET_RE = re.compile(r"^\s*[-*•▪●]\s*")
+NUMBER_RE = re.compile(r"^\s*(?:\d+|[٠-٩]+)[.)،]\s*")
+HEADING_RE = re.compile(r"^(?:#{1,3})\s*")
+SECTION_NAMES = {
+    "introduction", "abstract", "literature review", "previous studies",
+    "materials and methods", "methodology", "results", "discussion",
+    "conclusion", "references", "appendix", "المقدمة", "الملخص",
+    "الدراسات السابقة", "المنهجية", "النتائج", "المناقشة", "الخاتمة",
+    "الاستنتاجات", "المراجع", "المصادر",
+}
+FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+FONT_READY = False
+try:
+    if FONT_PATH:
+        pdfmetrics.registerFont(TTFont("HardStudyDejaVu", FONT_PATH))
+        FONT_READY = True
+except Exception:
+    FONT_READY = False
+
+PALETTES = {
+    "mono": {"title": "#000000", "h1": "#000000", "h2": "#000000", "body": "#000000", "table": "#000000"},
+    "multi": {"title": "#1F4E79", "h1": "#1F4E79", "h2": "#007078", "body": "#23262A", "table": "#23262A"},
+}
+
+@dataclass(frozen=True)
+class Layout:
+    font_name: str = "Arial"
+    body_size: int = 12
+    title_size: int = 18
+    h1_size: int = 16
+    h2_size: int = 14
+    page_size: str = "A4"
+    orientation: str = "portrait"
+    margin_top: float = 2.0
+    margin_bottom: float = 2.0
+    margin_left: float = 2.0
+    margin_right: float = 2.0
+    line_spacing: float = 1.15
+    paragraph_spacing: float = 4.0
+    color_mode: str = "multi"
+
+    @classmethod
+    def from_values(cls, **values: Any) -> "Layout":
+        defaults = cls()
+        clean = {}
+        for key in ("font_name",):
+            value = str(values.get(key, getattr(defaults, key)) or getattr(defaults, key)).strip()
+            clean[key] = value[:40]
+        for key, low, high in (
+            ("body_size", 8, 24), ("title_size", 12, 30),
+            ("h1_size", 10, 28), ("h2_size", 9, 26),
+        ):
+            try: clean[key] = max(low, min(high, int(values.get(key, getattr(defaults, key)))))
+            except (TypeError, ValueError): clean[key] = getattr(defaults, key)
+        for key, low, high in (
+            ("margin_top", 1.0, 4.0), ("margin_bottom", 1.0, 4.0),
+            ("margin_left", 1.0, 4.0), ("margin_right", 1.0, 4.0),
+            ("line_spacing", 1.0, 2.0), ("paragraph_spacing", 0.0, 18.0),
+        ):
+            try: clean[key] = max(low, min(high, float(values.get(key, getattr(defaults, key)))))
+            except (TypeError, ValueError): clean[key] = getattr(defaults, key)
+        clean["page_size"] = str(values.get("page_size", "A4")).upper()
+        if clean["page_size"] not in {"A4", "LETTER"}: clean["page_size"] = "A4"
+        clean["orientation"] = "landscape" if str(values.get("orientation", "portrait")).lower() == "landscape" else "portrait"
+        clean["color_mode"] = "mono" if str(values.get("color_mode", "multi")).lower() == "mono" else "multi"
+        return cls(**clean)
+
+
+def is_rtl(text: str) -> bool:
+    for char in text:
+        if ARABIC_RE.match(char):
+            return True
+        if char.isalpha():
+            return False
+    return False
+
+
+def parse_blocks(text: str) -> list[dict[str, str]]:
+    """Classify text deterministically while preserving each source line."""
+    lines = [line.strip() for line in str(text).replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    lines = [line for line in lines if line]
+    blocks: list[dict[str, str]] = []
+    first = True
+    index = 0
+    while index < len(lines):
+        raw = lines[index]
+        if raw.startswith("|") and raw.count("|") >= 2:
+            rows = []
+            while index < len(lines) and lines[index].startswith("|") and lines[index].count("|") >= 2:
+                cells = [c.strip() for c in lines[index].strip("|").split("|")]
+                if not all(re.fullmatch(r":?-{2,}:?", c or "-") for c in cells):
+                    rows.append(cells)
+                index += 1
+            if rows: blocks.append({"kind": "table", "text": "", "rows": rows})
+            continue
+        heading = HEADING_RE.match(raw)
+        if heading:
+            level = len(raw) - len(raw.lstrip("#"))
+            blocks.append({"kind": "title" if first and level == 1 else ("h1" if level <= 2 else "h2"), "text": raw[level:].strip()})
+        elif BULLET_RE.match(raw):
+            blocks.append({"kind": "bullet", "text": BULLET_RE.sub("", raw, count=1)})
+        elif NUMBER_RE.match(raw):
+            payload = NUMBER_RE.sub("", raw, count=1).strip()
+            if len(payload) <= 90 and not re.search(r"[.!؟،؛:]$", payload):
+                blocks.append({"kind": "h1", "text": raw})
+            else:
+                blocks.append({"kind": "number", "text": payload})
+        elif first and len(raw) <= 140:
+            blocks.append({"kind": "title", "text": raw})
+        elif raw.casefold().rstrip(":") in SECTION_NAMES and len(raw) <= 100:
+            blocks.append({"kind": "h1", "text": raw})
+        elif len(raw) <= 80 and len(raw.split()) <= 8 and not re.search(r"[.!؟،؛:]$", raw) and raw.casefold() not in SECTION_NAMES:
+            # Conservative classification: short ambiguous lines remain body text.
+            blocks.append({"kind": "body", "text": raw})
+        else:
+            blocks.append({"kind": "body", "text": raw})
+        first = False
+        index += 1
+    return blocks
+
+
+def _shape(text: str) -> str:
+    return get_display(arabic_reshaper.reshape(text), base_dir="R" if is_rtl(text) else "L")
+
+
+def render_docx(text: str, layout: Layout) -> bytes:
+    doc = Document()
+    sec = doc.sections[0]
+    sec.page_width, sec.page_height = (Cm(21), Cm(29.7)) if layout.page_size == "A4" else (Cm(21.59), Cm(27.94))
+    if layout.orientation == "landscape":
+        sec.orientation = 1
+        sec.page_width, sec.page_height = sec.page_height, sec.page_width
+    sec.top_margin, sec.bottom_margin = Cm(layout.margin_top), Cm(layout.margin_bottom)
+    sec.left_margin, sec.right_margin = Cm(layout.margin_left), Cm(layout.margin_right)
+    palette = PALETTES[layout.color_mode]
+    normal = doc.styles["Normal"]
+    normal.font.name, normal.font.size = layout.font_name, Pt(layout.body_size)
+    normal.paragraph_format.line_spacing = layout.line_spacing
+    normal.paragraph_format.space_after = Pt(layout.paragraph_spacing)
+    for name, size in (("Title", layout.title_size), ("Heading 1", layout.h1_size), ("Heading 2", layout.h2_size)):
+        style = doc.styles[name]
+        style.font.name, style.font.size, style.font.bold = layout.font_name, Pt(size), True
+        style.font.color.rgb = RGBColor.from_string(palette["title" if name == "Title" else ("h1" if name == "Heading 1" else "h2")].lstrip("#"))
+        style.paragraph_format.keep_with_next = True
+        style.paragraph_format.space_after = Pt(layout.paragraph_spacing)
+        style.paragraph_format.line_spacing = layout.line_spacing
+
+    def style_paragraph(p, source, kind):
+        rtl = is_rtl(source)
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER if kind == "title" else (WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT)
+        p.paragraph_format.line_spacing = layout.line_spacing
+        p.paragraph_format.space_after = Pt(layout.paragraph_spacing)
+        p.paragraph_format.widow_control = True
+        ppr = p._p.get_or_add_pPr()
+        bidi = ppr.find(qn("w:bidi"))
+        if bidi is None:
+            bidi = OxmlElement("w:bidi"); ppr.append(bidi)
+        bidi.set(qn("w:val"), "1" if rtl else "0")
+        for run in p.runs:
+            run.font.name = layout.font_name
+            rpr = run._element.get_or_add_rPr()
+            fonts = rpr.rFonts
+            if fonts is None:
+                fonts = OxmlElement("w:rFonts"); rpr.insert(0, fonts)
+            for attr in ("ascii", "hAnsi", "eastAsia", "cs"):
+                fonts.set(qn("w:" + attr), layout.font_name)
+            color_key = kind if kind in {"title", "h1", "h2"} else "body"
+            run.font.color.rgb = RGBColor.from_string(palette[color_key].lstrip("#"))
+            if rtl:
+                rtl_el = rpr.find(qn("w:rtl"))
+                if rtl_el is None:
+                    rtl_el = OxmlElement("w:rtl"); rpr.append(rtl_el)
+                rtl_el.set(qn("w:val"), "1")
+
+    blocks = parse_blocks(text)
+    for block in blocks:
+        kind, value = block["kind"], block.get("text", "")
+        if kind == "table":
+            rows = block["rows"]
+            width = max(len(row) for row in rows)
+            table = doc.add_table(rows=len(rows), cols=width)
+            table.style = "Table Grid"
+            for ri, row in enumerate(rows):
+                for ci in range(width):
+                    cell = table.cell(ri, ci)
+                    cell.text = row[ci] if ci < len(row) else ""
+                    for p in cell.paragraphs:
+                        style_paragraph(p, cell.text, "body")
+                        for run in p.runs:
+                            if ri == 0: run.bold = True
+            continue
+        if kind == "title":
+            p = doc.add_paragraph(style="Title"); p.add_run(value)
+        elif kind in {"h1", "h2"}:
+            p = doc.add_heading(value, level=1 if kind == "h1" else 2)
+        elif kind in {"bullet", "number"}:
+            p = doc.add_paragraph(value, style="List Bullet" if kind == "bullet" else "List Number")
+        else:
+            p = doc.add_paragraph(value)
+        style_paragraph(p, value, kind)
+    doc.core_properties.title = next((b.get("text", "") for b in blocks if b["kind"] == "title"), "Hard Study document")
+    output = io.BytesIO(); doc.save(output); return output.getvalue()
+
+
+def render_pdf(text: str, layout: Layout) -> bytes:
+    page = A4 if layout.page_size == "A4" else LETTER
+    if layout.orientation == "landscape": page = landscape(page)
+    palette = PALETTES[layout.color_mode]
+    styles = getSampleStyleSheet()
+    font = "HardStudyDejaVu" if FONT_READY else "Helvetica"
+    left, right = layout.margin_left * cm, layout.margin_right * cm
+    width, height = page
+    available_width = width - left - right
+    body = ParagraphStyle("HSBody", parent=styles["BodyText"], fontName=font, fontSize=layout.body_size,
+        leading=layout.body_size * layout.line_spacing, textColor=colors.HexColor(palette["body"]),
+        spaceAfter=layout.paragraph_spacing, alignment=TA_RIGHT)
+    title = ParagraphStyle("HSTitle", parent=body, fontSize=layout.title_size, leading=layout.title_size*1.15,
+        textColor=colors.HexColor(palette["title"]), alignment=TA_CENTER, spaceAfter=layout.paragraph_spacing+4)
+    h1 = ParagraphStyle("HSH1", parent=body, fontSize=layout.h1_size, leading=layout.h1_size*1.15,
+        textColor=colors.HexColor(palette["h1"]), spaceBefore=6, keepWithNext=True)
+    h2 = ParagraphStyle("HSH2", parent=body, fontSize=layout.h2_size, leading=layout.h2_size*1.15,
+        textColor=colors.HexColor(palette["h2"]), spaceBefore=4, keepWithNext=True)
+    bullet = ParagraphStyle("HSBullet", parent=body, leftIndent=14, firstLineIndent=-9)
+    number = ParagraphStyle("HSNumber", parent=body, leftIndent=14, firstLineIndent=-9)
+    story = []
+    for block in parse_blocks(text):
+        kind, value = block["kind"], block.get("text", "")
+        if kind == "table":
+            rows = [[Paragraph(_shape(str(cell)).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"), body) for cell in row] for row in block["rows"]]
+            table = Table(rows, repeatRows=1, hAlign="CENTER")
+            table.setStyle(TableStyle([
+                ("GRID", (0,0), (-1,-1), 0.5, colors.HexColor("#8A929B")),
+                ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#E8EEF4") if layout.color_mode == "multi" else colors.white),
+                ("VALIGN", (0,0), (-1,-1), "MIDDLE"),
+                ("LEFTPADDING", (0,0), (-1,-1), 5), ("RIGHTPADDING", (0,0), (-1,-1), 5),
+                ("TOPPADDING", (0,0), (-1,-1), 4), ("BOTTOMPADDING", (0,0), (-1,-1), 4),
+            ]))
+            story.append(table); story.append(Spacer(1, layout.paragraph_spacing)); continue
+        safe = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        rendered = _shape(safe)
+        if kind == "title": story.append(Paragraph(rendered, title))
+        elif kind == "h1": story.append(Paragraph(rendered, h1))
+        elif kind == "h2": story.append(Paragraph(rendered, h2))
+        elif kind == "bullet": story.append(Paragraph("• " + rendered, bullet))
+        elif kind == "number": story.append(Paragraph("• " + rendered, number))
+        else: story.append(Paragraph(rendered, body))
+    output = io.BytesIO()
+    doc = SimpleDocTemplate(output, pagesize=page, rightMargin=right, leftMargin=left,
+        topMargin=layout.margin_top*cm, bottomMargin=layout.margin_bottom*cm,
+        title=next((b.get("text", "") for b in parse_blocks(text) if b["kind"] == "title"), "Hard Study document"))
+    doc.build(story)
+    return output.getvalue()
