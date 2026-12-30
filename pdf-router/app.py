@@ -645,65 +645,6 @@ async def remote_compress(file: UploadFile = File(...), x_pdf_router_token: str 
     async with JOB_SEMAPHORE:
         result = await _run_remote("remote_compress", file.filename or "document.pdf", data)
     return _pdf_response(result, "compressed.pdf")
-)
-
-    def apply_direction(paragraph, value):
-        rtl = bool(arabic_re.search(value))
-        paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT
-        ppr = paragraph._p.get_or_add_pPr()
-        bidi = ppr.find(qn('w:bidi'))
-        if bidi is None:
-            bidi = OxmlElement('w:bidi')
-            ppr.append(bidi)
-        bidi.set(qn('w:val'), '1' if rtl else '0')
-        paragraph.paragraph_format.line_spacing = 1.05
-        paragraph.paragraph_format.space_before = Pt(0)
-        paragraph.paragraph_format.space_after = Pt(3)
-        for run in paragraph.runs:
-            run.font.name = chosen_font
-            rpr = run._element.get_or_add_rPr()
-            fonts = rpr.rFonts
-            if fonts is None:
-                fonts = OxmlElement('w:rFonts')
-                rpr.insert(0, fonts)
-            for key in ('ascii', 'hAnsi', 'eastAsia', 'cs'):
-                fonts.set(qn('w:' + key), chosen_font)
-            if rtl:
-                rtl_el = rpr.find(qn('w:rtl'))
-                if rtl_el is None:
-                    rtl_el = OxmlElement('w:rtl')
-                    rpr.append(rtl_el)
-                rtl_el.set(qn('w:val'), '1')
-
-    lines = [line.strip() for line in text.replace('\\r\\n', '\\n').replace('\\r', '\\n').split('\\n')]
-    content_lines = [line for line in lines if line]
-    first_content = True
-    for line in content_lines:
-        if line.startswith('### '):
-            paragraph = document.add_heading(line[4:].strip(), level=2)
-        elif line.startswith('## '):
-            paragraph = document.add_heading(line[3:].strip(), level=1)
-        elif line.startswith('# '):
-            paragraph = document.add_heading(line[2:].strip(), level=1)
-        elif first_content and len(line) <= 140:
-            paragraph = document.add_paragraph(style='Title')
-            paragraph.add_run(line)
-            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        elif numbered_heading_re.match(line) and len(line) <= 100:
-            paragraph = document.add_heading(line, level=1)
-        elif bullet_re.match(line):
-            paragraph = document.add_paragraph(bullet_re.sub('', line, count=1), style='List Bullet')
-        else:
-            paragraph = document.add_paragraph(line)
-        apply_direction(paragraph, line)
-        if first_content and paragraph.style.name == 'Title':
-            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        first_content = False
-
-    output = io.BytesIO()
-    document.save(output)
-    return output.getvalue()
-
 def _extract_text(data: bytes) -> bytes:
     _verify_pdf(data)
     document = fitz.open(stream=data, filetype="pdf")
