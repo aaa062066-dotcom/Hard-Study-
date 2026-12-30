@@ -58,6 +58,18 @@ class PdfRouterUnitTests(unittest.TestCase):
         self.assertEqual(document.paragraphs[1].text, "Body text")
 
 
+    def test_arabic_word_is_right_aligned_and_compact(self):
+        source = "خطوات كتابة تقرير مختبر مثالي\\n\\n1. صفحة العنوان\\n- عنوان التجربة.\\n- اسمك."
+        result = _text_to_docx(source, "Arial", 12)
+        document = Document(io.BytesIO(result))
+        self.assertEqual(document.paragraphs[0].style.name, "Title")
+        self.assertEqual(document.paragraphs[0].alignment, 1)
+        self.assertEqual(document.paragraphs[1].alignment, 2)
+        self.assertLessEqual(document.paragraphs[1].paragraph_format.space_after.pt, 3)
+        self.assertAlmostEqual(document.sections[0].top_margin.cm, 1.8, places=1)
+        self.assertEqual(document.paragraphs[2].style.name, "List Bullet")
+
+
 class PdfRouterProviderTests(unittest.IsolatedAsyncioTestCase):
     async def test_pdfbear_is_used_as_ocr_fallback_when_configured(self):
         with patch.dict(os.environ, {"PDFBEAR_API_KEY": "test-key"}, clear=True):
