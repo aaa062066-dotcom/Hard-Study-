@@ -13,7 +13,7 @@ from app import (
     _compress, _extract_text, _images_to_pdf, _merge, _split,
     _text_to_docx, _text_to_pdf, _run_remote, _line_is_rtl,
 )
-from document_layout import Layout, parse_blocks
+from document_layout import Layout, parse_blocks, arabic_number_marker
 
 
 def sample_pdf(text="sample"):
@@ -74,6 +74,19 @@ class PdfRouterUnitTests(unittest.TestCase):
     def test_english_title_remains_left_aligned(self):
         document = Document(io.BytesIO(_text_to_docx("English title\nArabic body")))
         self.assertEqual(document.paragraphs[0].alignment, 1)
+
+    def test_arabic_title_headings_and_numbered_list_are_rtl_and_not_overbold(self):
+        source = "عنوان عربي\n## عنوان القسم\n1. هذا بند مرقم عربي يحتوي على شرح طويل بما يكفي ليبقى عنصراً مرقماً وليس عنواناً تلقائياً"
+        document = Document(io.BytesIO(_text_to_docx(source)))
+        self.assertEqual(document.paragraphs[0].alignment, 2)
+        self.assertEqual(document.paragraphs[1].alignment, 2)
+        self.assertEqual(document.paragraphs[2].alignment, 2)
+        self.assertTrue(document.paragraphs[0]._p.pPr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}bidi") is not None)
+        self.assertTrue(document.paragraphs[2].text.startswith("١."))
+        self.assertFalse(document.paragraphs[0].runs[0].bold)
+        self.assertFalse(document.paragraphs[1].runs[0].bold)
+        self.assertEqual(arabic_number_marker("12.", True), "١٢.")
+        self.assertEqual(arabic_number_marker("12.", False), "12.")
 
     def test_mixed_script_direction_uses_first_strong_character(self):
         self.assertTrue(_line_is_rtl("العربية English 123"))
