@@ -130,11 +130,13 @@ def parse_blocks(text: str) -> list[dict[str, str]]:
         elif BULLET_RE.match(raw):
             blocks.append({"kind": "bullet", "text": BULLET_RE.sub("", raw, count=1)})
         elif NUMBER_RE.match(raw):
+            marker_match = NUMBER_RE.match(raw)
+            marker = marker_match.group(0).strip()
             payload = NUMBER_RE.sub("", raw, count=1).strip()
             if len(payload) <= 90 and not re.search(r"[.!؟،؛:]$", payload):
                 blocks.append({"kind": "h1", "text": raw})
             else:
-                blocks.append({"kind": "number", "text": payload})
+                blocks.append({"kind": "number", "text": payload, "marker": marker})
         elif first and len(raw) <= 140:
             blocks.append({"kind": "title", "text": raw})
         elif raw.casefold().rstrip(":") in SECTION_NAMES and len(raw) <= 100:
@@ -243,7 +245,7 @@ def render_pdf(text: str, layout: Layout) -> bytes:
     available_width = width - left - right
     body = ParagraphStyle("HSBody", parent=styles["BodyText"], fontName=font, fontSize=layout.body_size,
         leading=layout.body_size * layout.line_spacing, textColor=colors.HexColor(palette["body"]),
-        spaceAfter=layout.paragraph_spacing, alignment=TA_RIGHT)
+        spaceAfter=layout.paragraph_spacing, alignment=TA_LEFT)
     title = ParagraphStyle("HSTitle", parent=body, fontSize=layout.title_size, leading=layout.title_size*1.15,
         textColor=colors.HexColor(palette["title"]), alignment=TA_CENTER, spaceAfter=layout.paragraph_spacing+4)
     h1 = ParagraphStyle("HSH1", parent=body, fontSize=layout.h1_size, leading=layout.h1_size*1.15,
@@ -256,7 +258,9 @@ def render_pdf(text: str, layout: Layout) -> bytes:
     for block in parse_blocks(text):
         kind, value = block["kind"], block.get("text", "")
         if kind == "table":
-            rows = [[Paragraph(_shape(str(cell)).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"), body) for cell in row] for row in block["rows"]]
+            rows = [[Paragraph(_shape(str(cell)).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"),
+                               ParagraphStyle("HSTableCell", parent=body, alignment=TA_RIGHT if is_rtl(str(cell)) else TA_LEFT))
+                     for cell in row] for row in block["rows"]]
             table = Table(rows, repeatRows=1, hAlign="CENTER")
             table.setStyle(TableStyle([
                 ("GRID", (0,0), (-1,-1), 0.5, colors.HexColor("#8A929B")),
@@ -269,11 +273,17 @@ def render_pdf(text: str, layout: Layout) -> bytes:
         safe = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         rendered = _shape(safe)
         if kind == "title": story.append(Paragraph(rendered, title))
-        elif kind == "h1": story.append(Paragraph(rendered, h1))
-        elif kind == "h2": story.append(Paragraph(rendered, h2))
-        elif kind == "bullet": story.append(Paragraph("• " + rendered, bullet))
-        elif kind == "number": story.append(Paragraph("• " + rendered, number))
-        else: story.append(Paragraph(rendered, body))
+        elif kind == "h1":
+            story.append(Paragraph(rendered, ParagraphStyle("HSH1Line", parent=h1, alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+        elif kind == "h2":
+            story.append(Paragraph(rendered, ParagraphStyle("HSH2Line", parent=h2, alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+        elif kind == "bullet":
+            story.append(Paragraph("• " + rendered, ParagraphStyle("HSBulletLine", parent=bullet, alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+        elif kind == "number":
+            marker = block.get("marker", "1.")
+            story.append(Paragraph(marker + " " + rendered, ParagraphStyle("HSNumberLine", parent=number, alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+        else:
+            story.append(Paragraph(rendered, ParagraphStyle("HSBodyLine", parent=body, alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
     output = io.BytesIO()
     doc = SimpleDocTemplate(output, pagesize=page, rightMargin=right, leftMargin=left,
         topMargin=layout.margin_top*cm, bottomMargin=layout.margin_bottom*cm,
