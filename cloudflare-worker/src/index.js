@@ -880,11 +880,13 @@ async function handleMessage(env,message,requestUrl,ctx) {
 
 function customLayoutQuestion(step) {
   const questions = {
+    font: ["نوع الخط", [["Arial","Arial"],["Times New Roman","TimesNewRoman"]]],
     body: ["حجم خط النص", [["11","11"],["12","12"],["14","14"]]],
     title: ["حجم العنوان الرئيسي", [["16","16"],["18","18"],["20","20"]]],
     h1: ["حجم العناوين الرئيسية", [["14","14"],["16","16"],["18","18"]]],
     h2: ["حجم العناوين الفرعية", [["12","12"],["14","14"],["16","16"]]],
     page: ["حجم الورق", [["A4","A4"],["Letter","LETTER"]]],
+    orientation: ["اتجاه الصفحة", [["عمودي","portrait"],["أفقي","landscape"]]],
     margin: ["الهوامش (سم)", [["1.5","1.5"],["2","2"],["2.5","2.5"]]],
     line: ["تباعد الأسطر", [["مفرد","1"],["1.15","1.15"],["1.5","1.5"]]],
     paragraph: ["المسافة بين الفقرات (نقطة)", [["2","2"],["4","4"],["8","8"]]]
@@ -967,13 +969,13 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     const match=state.match(/^pdf:custom:([^:]+):([^:]+):([^:]+):(.+)$/);
     if(!match) { await editMessage(env,chatId,mid,"انتهت جلسة التنسيق المخصص. ابدأ العملية من جديد.",pdfKeyboard()); return; }
     const [,operation,colorMode,step,encoded]=match;
-    const steps=["body","title","h1","h2","page","margin","line","paragraph"];
-    const values={body:["11","12","14"],title:["16","18","20"],h1:["14","16","18"],h2:["12","14","16"],page:["A4","LETTER"],margin:["1.5","2","2.5"],line:["1","1.15","1.5"],paragraph:["2","4","8"]};
+    const steps=["font","body","title","h1","h2","page","orientation","margin","line","paragraph"];
+    const values={font:["Arial","TimesNewRoman"],body:["11","12","14"],title:["16","18","20"],h1:["14","16","18"],h2:["12","14","16"],page:["A4","LETTER"],orientation:["portrait","landscape"],margin:["1.5","2","2.5"],line:["1","1.15","1.5"],paragraph:["2","4","8"]};
     const selected=data.slice("pdf:custom:pick:".length);
     if(!values[step]?.includes(selected)) { await editMessage(env,chatId,mid,"القيمة المختارة غير صالحة.",pdfKeyboard()); return; }
     let options={}; try { options=JSON.parse(decodeURIComponent(encoded)); } catch {}
-    const keys={body:"font_size",title:"title_size",h1:"h1_size",h2:"h2_size",page:"page_size",margin:"margin",line:"line_spacing",paragraph:"paragraph_spacing"};
-    options[keys[step]]=step==="page"?selected:Number(selected);
+    const keys={font:"font_name",body:"font_size",title:"title_size",h1:"h1_size",h2:"h2_size",page:"page_size",orientation:"orientation",margin:"margin",line:"line_spacing",paragraph:"paragraph_spacing"};
+    options[keys[step]]=step==="page"?selected:step==="font"?(selected==="TimesNewRoman"?"Times New Roman":"Arial"):step==="orientation"?selected:Number(selected);
     const next=steps[steps.indexOf(step)+1];
     if(next) {
       await setState(env.DB,userId,"pdf:custom:"+operation+":"+colorMode+":"+next+":"+encodeURIComponent(JSON.stringify(options)));
