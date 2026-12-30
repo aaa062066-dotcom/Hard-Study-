@@ -68,7 +68,7 @@ class PdfRouterUnitTests(unittest.TestCase):
         self.assertEqual(document.paragraphs[1].alignment, 2)
         self.assertLessEqual(document.paragraphs[1].paragraph_format.space_after.pt, 4)
         self.assertAlmostEqual(document.sections[0].top_margin.cm, 2.0, places=1)
-        self.assertEqual(document.paragraphs[2].style.name, "List Bullet")
+        self.assertTrue(document.paragraphs[2].text.startswith("• "))
 
 
     def test_english_title_remains_left_aligned(self):
