@@ -11,7 +11,7 @@ from reportlab.pdfgen import canvas
 
 from app import (
     _compress, _extract_text, _images_to_pdf, _merge, _split,
-    _text_to_docx, _text_to_pdf, _run_remote,
+    _text_to_docx, _text_to_pdf, _run_remote, _line_is_rtl,
 )
 
 
@@ -68,6 +68,25 @@ class PdfRouterUnitTests(unittest.TestCase):
         self.assertLessEqual(document.paragraphs[1].paragraph_format.space_after.pt, 3)
         self.assertAlmostEqual(document.sections[0].top_margin.cm, 1.8, places=1)
         self.assertEqual(document.paragraphs[2].style.name, "List Bullet")
+
+
+    def test_mixed_script_direction_uses_first_strong_character(self):
+        self.assertTrue(_line_is_rtl("العربية English 123"))
+        self.assertFalse(_line_is_rtl("English العربية 123"))
+
+    def test_word_color_modes_are_distinct_and_monochrome_is_black(self):
+        source = "عنوان التقرير\n1. القسم الأول\nنص عادي"
+        mono = Document(io.BytesIO(_text_to_docx(source, color_mode="mono")))
+        multi = Document(io.BytesIO(_text_to_docx(source, color_mode="multi")))
+        self.assertEqual(str(mono.paragraphs[0].runs[0].font.color.rgb), "000000")
+        self.assertNotEqual(str(multi.paragraphs[0].runs[0].font.color.rgb),
+                            str(multi.paragraphs[-1].runs[0].font.color.rgb))
+
+    def test_pdf_renderer_accepts_both_color_modes_and_mixed_script(self):
+        source = "العربية English 123\nEnglish العربية 456"
+        for mode in ("mono", "multi"):
+            result = _text_to_pdf(source, color_mode=mode)
+            self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
 
 
 class PdfRouterProviderTests(unittest.IsolatedAsyncioTestCase):
