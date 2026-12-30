@@ -95,6 +95,19 @@ class PdfRouterUnitTests(unittest.TestCase):
                 self.assertEqual(document.paragraphs[0].alignment, value)
                 self.assertEqual(document.paragraphs[1].alignment, value)
 
+    def test_selected_alignment_changes_only_paragraphs_touched_by_selection(self):
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        source = "First paragraph\nSecond paragraph with selected words\nThird paragraph"
+        selected = "selected words"
+        start = source.index(selected)
+        styles = [{"start": start, "end": start + len(selected), "alignment": "center"}]
+        document = Document(io.BytesIO(_text_to_docx(source, inline_styles=styles)))
+        self.assertEqual(document.paragraphs[0].alignment, WD_ALIGN_PARAGRAPH.LEFT)
+        self.assertEqual(document.paragraphs[1].alignment, WD_ALIGN_PARAGRAPH.CENTER)
+        self.assertEqual(document.paragraphs[2].alignment, WD_ALIGN_PARAGRAPH.LEFT)
+        pdf = _text_to_pdf(source, inline_styles=styles)
+        self.assertEqual(len(PdfReader(io.BytesIO(pdf)).pages), 1)
+
     def test_alignment_defaults_to_language_direction_and_invalid_values_are_safe(self):
         self.assertEqual(Layout.from_values().alignment, "auto")
         self.assertEqual(Layout.from_values(alignment="invalid").alignment, "auto")
