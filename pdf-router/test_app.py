@@ -137,8 +137,14 @@ class PdfRouterUnitTests(unittest.TestCase):
         self.assertEqual(word.paragraphs[0].style.name, "Heading 1")
         self.assertEqual(word.paragraphs[1].style.name, "Heading 1")
         self.assertEqual(word.paragraphs[2].alignment, 2)
+        self.assertEqual(word.paragraphs[3].alignment, 0)
+        self.assertEqual(word.paragraphs[0].runs[0].font.size.pt, 16)
+        self.assertEqual(word.paragraphs[2].runs[0].font.size.pt, 11)
         self.assertEqual(str(word.paragraphs[0].runs[0].font.color.rgb), "000000")
-        self.assertEqual(len(PdfReader(io.BytesIO(pdf)).pages), 1)
+        pdf_reader = PdfReader(io.BytesIO(pdf))
+        self.assertEqual(len(pdf_reader.pages), 1)
+        self.assertAlmostEqual(float(pdf_reader.pages[0].mediabox.width), float(A4[0]), places=0)
+        self.assertAlmostEqual(float(pdf_reader.pages[0].mediabox.height), float(A4[1]), places=0)
         self.assertIn("Engineering Report", _extract_text(pdf).decode("utf-8"))
 
 
