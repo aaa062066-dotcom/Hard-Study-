@@ -615,8 +615,8 @@ function clampEditorOptions(input) {
   const margin=n("margin",2,0.5,4);
   return {
     font_name:["Arial","Times New Roman","Calibri","Georgia","Garamond","Verdana","Tahoma","Courier New","DejaVu Sans","Liberation Serif","Cambria","Book Antiqua","Palatino Linotype","Century Gothic","Trebuchet MS","Comic Sans MS","Brush Script MT","Impact"].includes(input?.font_name)?input.font_name:"Arial",
-    font_size:n("font_size",12,8,24),title_size:n("title_size",18,12,32),
-    h1_size:n("h1_size",16,10,26),h2_size:n("h2_size",14,10,22),
+    font_size:n("font_size",12,1,72),title_size:n("title_size",18,1,72),
+    h1_size:n("h1_size",16,1,72),h2_size:n("h2_size",14,1,72),
     page_size:input?.page_size==="LETTER"?"LETTER":"A4",
     orientation:["portrait","landscape","auto"].includes(input?.orientation)?input.orientation:"auto",
     margin_top:n("margin_top",margin,0.5,4),margin_bottom:n("margin_bottom",margin,0.5,4),
@@ -626,11 +626,11 @@ function clampEditorOptions(input) {
     border_width:n("border_width",1,0.5,4),
     border_color:/^#[0-9a-f]{6}$/i.test(input?.border_color||"")?input.border_color:"#1F4E79",
     page_number_position:["none","top-left","top-center","top-right","bottom-left","bottom-center","bottom-right"].includes(input?.page_number_position)?input.page_number_position:"none",
-    title_color:/^#[0-9a-f]{6}$/i.test(input?.title_color||"")?input.title_color:"#1F4E79",
-    h1_color:/^#[0-9a-f]{6}$/i.test(input?.h1_color||"")?input.h1_color:"#1F4E79",
-    h2_color:/^#[0-9a-f]{6}$/i.test(input?.h2_color||"")?input.h2_color:"#007078",
-    body_color:/^#[0-9a-f]{6}$/i.test(input?.body_color||"")?input.body_color:"#23262A",
-    inline_styles:Array.isArray(input?.inline_styles)?input.inline_styles.filter(x=>x&&Number.isInteger(x.start)&&Number.isInteger(x.end)&&x.start>=0&&x.end>x.start&&x.end-x.start<=20000).slice(0,120).map(x=>({start:x.start,end:x.end,...(/^#[0-9a-f]{6}$/i.test(x.color||"")?{color:x.color}:{}),...(Number.isInteger(x.font_size)&&x.font_size>=6&&x.font_size<=48?{font_size:x.font_size}:{}),...(typeof x.font_name==="string"&&x.font_name.length<=40?{font_name:x.font_name}:{}),...(typeof x.bold==="boolean"?{bold:x.bold}:{}),...(typeof x.italic==="boolean"?{italic:x.italic}:{}),...(typeof x.underline==="boolean"?{underline:x.underline}:{}),...(typeof x.strike==="boolean"?{strike:x.strike}:{})})):[],
+    title_color:/^#[0-9a-f]{6}$/i.test(input?.title_color||"")?input.title_color:"#000000",
+    h1_color:/^#[0-9a-f]{6}$/i.test(input?.h1_color||"")?input.h1_color:"#000000",
+    h2_color:/^#[0-9a-f]{6}$/i.test(input?.h2_color||"")?input.h2_color:"#000000",
+    body_color:/^#[0-9a-f]{6}$/i.test(input?.body_color||"")?input.body_color:"#000000",
+    inline_styles:Array.isArray(input?.inline_styles)?input.inline_styles.filter(x=>x&&Number.isInteger(x.start)&&Number.isInteger(x.end)&&x.start>=0&&x.end>x.start&&x.end-x.start<=20000).slice(0,120).map(x=>({start:x.start,end:x.end,...(/^#[0-9a-f]{6}$/i.test(x.color||"")?{color:x.color}:{}),...(Number.isInteger(x.font_size)&&x.font_size>=1&&x.font_size<=72?{font_size:x.font_size}:{}),...(typeof x.font_name==="string"&&x.font_name.length<=40?{font_name:x.font_name}:{}),...(typeof x.bold==="boolean"?{bold:x.bold}:{}),...(typeof x.italic==="boolean"?{italic:x.italic}:{}),...(typeof x.underline==="boolean"?{underline:x.underline}:{}),...(typeof x.strike==="boolean"?{strike:x.strike}:{})})):[],
     heading_overrides:input?.heading_overrides&&typeof input.heading_overrides==="object"&&!Array.isArray(input.heading_overrides)
       ? Object.fromEntries(Object.entries(input.heading_overrides).filter(([k,v])=>typeof k==="string"&&k.length<=500&&["title","h1","h2","body"].includes(v)).slice(0,100)) : {}
   };
