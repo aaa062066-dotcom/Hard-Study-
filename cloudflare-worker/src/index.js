@@ -566,7 +566,7 @@ async function createPendingWord(env,chatId,userId,requestedName=null) {
   await showPanel(env,chatId,userId,"⏳ جارٍ إنشاء ملف "+(isPdf?"PDF":"Word")+" بالتنسيق المعتمد...");
   const fields={text:row.text_value,font_size:layoutOptions.font_size||12,color_mode:colorMode,
     title_size:layoutOptions.title_size||18,h1_size:layoutOptions.h1_size||16,h2_size:layoutOptions.h2_size||14,
-    page_size:layoutOptions.page_size||"A4",orientation:layoutOptions.orientation||"portrait",
+    page_size:layoutOptions.page_size||"A4",orientation:layoutOptions.orientation||"auto",
     margin_top:layoutOptions.margin_top||2,margin_bottom:layoutOptions.margin_bottom||2,
     margin_left:layoutOptions.margin_left||2,margin_right:layoutOptions.margin_right||2,
     line_spacing:layoutOptions.line_spacing||1.15,paragraph_spacing:layoutOptions.paragraph_spacing||4};
