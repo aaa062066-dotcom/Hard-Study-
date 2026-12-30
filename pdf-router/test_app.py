@@ -144,7 +144,7 @@ class PdfRouterUnitTests(unittest.TestCase):
 
 
     def test_wide_table_automatically_uses_landscape_in_both_formats(self):
-        source = "Wide engineering table\\n| A | B | C | D | E |\\n| 1 | 2 | 3 | 4 | 5 |"
+        source = "Wide engineering table\n| A | B | C | D | E |\n| 1 | 2 | 3 | 4 | 5 |"
         word = Document(io.BytesIO(_text_to_docx(source)))
         pdf = PdfReader(io.BytesIO(_text_to_pdf(source)))
         self.assertGreater(word.sections[0].page_width, word.sections[0].page_height)
