@@ -62,7 +62,7 @@ TIMES_BOLD_READY = _register_first_font("HardStudyTimesBold", ("LiberationSerif-
 
 PALETTES = {
     "mono": {"title": "#000000", "h1": "#000000", "h2": "#000000", "body": "#000000", "table": "#000000"},
-    "multi": {"title": "#1F4E79", "h1": "#1F4E79", "h2": "#007078", "body": "#23262A", "table": "#23262A"},
+    "multi": {"title": "#1F4E79", "h1": "#1F4E79", "h2": "#007078", "body": "#000000", "table": "#000000"},
 }
 
 @dataclass(frozen=True)
@@ -99,14 +99,14 @@ class Layout:
             value = str(values.get(key, getattr(defaults, key)) or getattr(defaults, key)).strip()
             clean[key] = value[:40]
         for key, low, high in (
-            ("body_size", 8, 24), ("title_size", 12, 30),
+            ("body_size", 1, 72), ("title_size", 12, 30),
             ("h1_size", 10, 28), ("h2_size", 9, 26),
         ):
             try: clean[key] = max(low, min(high, int(values.get(key, getattr(defaults, key)))))
             except (TypeError, ValueError): clean[key] = getattr(defaults, key)
         for key, low, high in (
-            ("margin_top", 1.0, 4.0), ("margin_bottom", 1.0, 4.0),
-            ("margin_left", 1.0, 4.0), ("margin_right", 1.0, 4.0),
+            ("margin_top", 0.5, 4.0), ("margin_bottom", 0.5, 4.0),
+            ("margin_left", 0.5, 4.0), ("margin_right", 0.5, 4.0),
             ("line_spacing", 1.0, 2.0), ("paragraph_spacing", 0.0, 18.0),
         ):
             try: clean[key] = max(low, min(high, float(values.get(key, getattr(defaults, key)))))
@@ -568,7 +568,7 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
                 pdf_canvas.drawPath(path, stroke=1, fill=0)
             if layout.border_style == "dotted": pdf_canvas.setDash(1, 2)
             elif layout.border_style == "dashed": pdf_canvas.setDash(5, 3)
-            elif layout.border_style == "dash-dot": pdf_canvas.setDash(5, 2, 1, 2)
+            elif layout.border_style == "dash-dot": pdf_canvas.setDash([5, 2, 1, 2], 0)
             if layout.border_style in {"wave", "double-wave"}:
                 draw_wave(inset, inset, width - 2 * inset, height - 2 * inset)
             else:
