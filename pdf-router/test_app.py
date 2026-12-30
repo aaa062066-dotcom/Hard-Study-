@@ -11,7 +11,7 @@ from reportlab.pdfgen import canvas
 
 from app import (
     _compress, _extract_text, _images_to_pdf, _merge, _split,
-    _text_to_docx, _text_to_pdf, _run_remote, _line_is_rtl,
+    _text_to_docx, _text_to_pdf, _run_remote, _line_is_rtl, _pdf_preview_images,
 )
 from document_layout import Layout, parse_blocks, arabic_number_marker
 
@@ -47,6 +47,17 @@ class PdfRouterUnitTests(unittest.TestCase):
         result = _text_to_pdf("Hard Study PDF Router")
         self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
         self.assertIn("Hard Study", _extract_text(result).decode("utf-8"))
+
+    def test_server_pdf_preview_images_preserve_each_page(self):
+        source = _text_to_pdf("معاينة عربية مرتبة\nالنص العربي يجب أن يظهر متصلاً وبالاتجاه الصحيح")
+        result = _pdf_preview_images(source)
+        self.assertEqual(result["renderer"], "mupdf")
+        self.assertEqual(len(result["pages"]), 1)
+        page = result["pages"][0]
+        self.assertEqual(page["page"], 1)
+        self.assertGreater(page["width"], 500)
+        self.assertTrue(page["image"].startswith("iVBOR"))
+
 
     def test_arabic_text_to_pdf_generates_a_valid_pdf(self):
         result = _text_to_pdf("اختبار تحويل النص العربي إلى PDF")
