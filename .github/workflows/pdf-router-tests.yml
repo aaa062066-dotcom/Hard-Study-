@@ -6,6 +6,7 @@ on:
       - hard-study-pdf-smart-router-experiment
     paths:
       - "pdf-router/**"
+      - "pdf-router/document_layout.py"
       - "render.yaml"
       - ".github/workflows/pdf-router-tests.yml"
   pull_request:
@@ -33,7 +34,7 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r pdf-router/requirements.txt
       - name: Compile Python modules
-        run: python -m py_compile pdf-router/app.py pdf-router/test_app.py
+        run: python -m py_compile pdf-router/app.py pdf-router/document_layout.py pdf-router/test_app.py
       - name: Run unit tests
         working-directory: pdf-router
         run: python -m unittest -v test_app
