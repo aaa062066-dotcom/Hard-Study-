@@ -29,6 +29,7 @@ details[open]>summary:after{content:"−"}
 #underline_selection{text-decoration:underline;text-underline-offset:3px}
 #strike_selection{text-decoration:line-through}
 #bold_selection,#italic_selection,#underline_selection,#strike_selection{min-width:36px;padding:7px 10px;font-size:14px;background:#e8edf5;color:#172033;border:1px solid #cbd4e2}
+#bold_selection.selected,#italic_selection.selected,#underline_selection.selected,#strike_selection.selected{background:#2457a6!important;color:#fff!important;border:2px solid #153a78!important;box-shadow:0 0 0 2px #2457a633;}
 #preview{overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;touch-action:pan-y}
 .preview-panel .note:last-child{display:none}
 .pdf-page{flex:0 0 auto}
@@ -278,6 +279,19 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
    grid.querySelectorAll("button[data-value]").forEach(button=>{const active=String(button.dataset.value)===String(options[key]);button.classList.toggle("selected",active);button.setAttribute("aria-pressed",String(active))});
   }
  }
+ function syncTextFormatButtons(){
+  const {start,end}=selectedRange;
+  const hasSelection=Number.isFinite(start)&&Number.isFinite(end)&&end>start;
+  for(const [buttonId,styleKey] of [["bold_selection","bold"],["italic_selection","italic"],["underline_selection","underline"],["strike_selection","strike"]]){
+   let cursor=start;
+   const intervals=hasSelection?(options.inline_styles||[]).filter(item=>item[styleKey]===true&&item.end>start&&item.start<end).map(item=>[Math.max(start,item.start),Math.min(end,item.end)]).sort((a,b)=>a[0]-b[0]):[];
+   for(const [a,b] of intervals){if(a>cursor)break;cursor=Math.max(cursor,b)}
+   const active=hasSelection&&cursor>=end;
+   const button=el(buttonId);
+   button.classList.toggle("selected",active);
+   button.setAttribute("aria-pressed",String(active));
+  }
+ }
  showValues();
  async function api(action,extra={},externalSignal=null){
   if(!initData)throw new Error("جلسة Telegram غير متصلة. افتح المحرر من زر البوت ثم أعد الاتصال.");
@@ -444,7 +458,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   el(gridId).addEventListener("click",event=>{const button=event.target.closest("button[data-value]");if(!button)return;snapshot();options[key]=key==="border_width"?Number(button.dataset.value):button.dataset.value;el(key).value=options[key];syncChoiceGrids();schedule(0)});
  }
  el("font_category").addEventListener("change",()=>{const group=el("font_category").value;const labels={formal:"رسمي",traditional:"تقليدي",decorative:"تجميلي",arabic:"عربي"};for(const optgroup of el("font_name").querySelectorAll("optgroup"))optgroup.hidden=optgroup.label!==labels[group];const first=el("font_name").querySelector("optgroup:not([hidden]) option");if(first){snapshot();el("font_name").value=first.value;if(hasTextSelection())applySelectedStyle({font_name:first.value});else{options.font_name=first.value;schedule()}}});
- function rememberSelection(){const editor=el("document_text"),selection=window.getSelection();if(!selection||!selection.rangeCount||!editor.contains(selection.anchorNode)||!editor.contains(selection.focusNode))return;const offset=(node,position)=>{const range=document.createRange();range.selectNodeContents(editor);range.setEnd(node,position);return range.toString().length};const a=offset(selection.anchorNode,selection.anchorOffset),b=offset(selection.focusNode,selection.focusOffset);selectedRange={start:Math.min(a,b),end:Math.max(a,b)};const active=selectedRange.end>selectedRange.start;el("selection_hint").textContent=active?"وضع تنسيق التحديد مفعّل: "+(selectedRange.end-selectedRange.start)+" حرفاً. تغييرات الخط والحجم واللون وB/I/U/S تخص هذا الجزء فقط، والمحاذاة تخص الفقرة أو الفقرات التي يقع فيها التحديد.":"لا يوجد نص محدد حالياً. التغييرات العامة ستُطبّق على المستند كله."}
+ function rememberSelection(){const editor=el("document_text"),selection=window.getSelection();if(!selection||!selection.rangeCount||!editor.contains(selection.anchorNode)||!editor.contains(selection.focusNode))return;const offset=(node,position)=>{const range=document.createRange();range.selectNodeContents(editor);range.setEnd(node,position);return range.toString().length};const a=offset(selection.anchorNode,selection.anchorOffset),b=offset(selection.focusNode,selection.focusOffset);selectedRange={start:Math.min(a,b),end:Math.max(a,b)};const active=selectedRange.end>selectedRange.start;syncTextFormatButtons();el("selection_hint").textContent=active?"وضع تنسيق التحديد مفعّل: "+(selectedRange.end-selectedRange.start)+" حرفاً. تغييرات الخط والحجم واللون وB/I/U/S تخص هذا الجزء فقط، والمحاذاة تخص الفقرة أو الفقرات التي يقع فيها التحديد.":"لا يوجد نص محدد حالياً. التغييرات العامة ستُطبّق على المستند كله."}
  el("document_text").addEventListener("keyup",rememberSelection);el("document_text").addEventListener("mouseup",rememberSelection);document.addEventListener("selectionchange",rememberSelection);
  el("document_text").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();document.execCommand("insertText",false,"\n")}});
  el("document_text").addEventListener("paste",event=>{event.preventDefault();const text=event.clipboardData?.getData("text/plain")||"";document.execCommand("insertText",false,text)});
@@ -452,7 +466,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("document_text").addEventListener("blur",()=>{textEditSnapshot=false});
  el("document_text").addEventListener("input",()=>{if(getDocumentText()!==lastTextValue){options.inline_styles=[];lastTextValue=getDocumentText();}schedule(700)});
  function hasTextSelection(){return Number.isFinite(selectedRange.start)&&Number.isFinite(selectedRange.end)&&selectedRange.end>selectedRange.start}
- function rewriteSelectedStyles(extra={},clear=false){const {start,end}=selectedRange;const next=[],covered=[];for(const old of options.inline_styles||[]){if(old.end<=start||old.start>=end){next.push(old);continue}if(old.start<start)next.push({...old,end:start});const a=Math.max(start,old.start),b=Math.min(end,old.end);if(!clear){next.push({...old,start:a,end:b,...extra});covered.push([a,b])}if(old.end>end)next.push({...old,start:end})}if(!clear){covered.sort((a,b)=>a[0]-b[0]);let cursor=start;for(const [a,b] of covered){if(a>cursor)next.push({start:cursor,end:a,...extra});cursor=Math.max(cursor,b)}if(cursor<end)next.push({start:cursor,end,...extra})}options.inline_styles=next;}
+ function rewriteSelectedStyles(extra={},clear=false){const {start,end}=selectedRange;const next=[],covered=[];for(const old of options.inline_styles||[]){if(old.end<=start||old.start>=end){next.push(old);continue}if(old.start<start)next.push({...old,end:start});const a=Math.max(start,old.start),b=Math.min(end,old.end);if(!clear){next.push({...old,start:a,end:b,...extra});covered.push([a,b])}if(old.end>end)next.push({...old,start:end})}if(!clear){covered.sort((a,b)=>a[0]-b[0]);let cursor=start;for(const [a,b] of covered){if(a>cursor)next.push({start:cursor,end:a,...extra});cursor=Math.max(cursor,b)}if(cursor<end)next.push({start:cursor,end,...extra})}options.inline_styles=next;syncTextFormatButtons();}
  function applySelectedStyle(extra={}){if(!hasTextSelection()){status("حدّد النص أولاً داخل مربع تحرير المستند.");return false}snapshot();rewriteSelectedStyles(extra);schedule();status("تم تطبيق التغيير على النص المحدد فقط ✓");return true;}
  el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(el("apply_selection_color").checked&&color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);if(!Object.keys(style).length){status("اختر لوناً أو خطاً أو حجماً أولاً.");return}applySelectedStyle(style)});
  el("clear_selection_style").addEventListener("click",()=>{const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً.");return}snapshot();rewriteSelectedStyles({},true);schedule();status("تمت إزالة التنسيقات من الجزء المحدد فقط.")});
