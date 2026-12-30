@@ -7,6 +7,7 @@ still differ slightly between Office renderers because they use different layout
 from __future__ import annotations
 
 import io
+import json
 import re
 from pathlib import Path
 from dataclasses import dataclass
@@ -87,6 +88,7 @@ class Layout:
     h1_color: str = ""
     h2_color: str = ""
     body_color: str = ""
+    inline_styles: tuple = ()
 
     @classmethod
     def from_values(cls, **values: Any) -> "Layout":
@@ -127,6 +129,29 @@ class Layout:
             clean["page_number_position"] = "none"
         for key in ("title_color", "h1_color", "h2_color", "body_color"):
             clean[key] = clean_color(values.get(key), "")
+        raw_styles = values.get("inline_styles", ())
+        if isinstance(raw_styles, str):
+            try: raw_styles = json.loads(raw_styles or "[]")
+            except (TypeError, ValueError): raw_styles = []
+        styles = []
+        if isinstance(raw_styles, (list, tuple)):
+            for item in raw_styles[:120]:
+                if not isinstance(item, dict): continue
+                try: start, end = int(item.get("start", -1)), int(item.get("end", -1))
+                except (TypeError, ValueError): continue
+                if start < 0 or end <= start: continue
+                style = {"start": start, "end": min(end, start + 20000)}
+                color = clean_color(item.get("color"), "")
+                if color: style["color"] = color
+                try:
+                    if item.get("font_size") is not None: style["font_size"] = max(6, min(48, int(item["font_size"])))
+                except (TypeError, ValueError): pass
+                font = str(item.get("font_name") or "").strip()[:40]
+                if font: style["font_name"] = font
+                if isinstance(item.get("bold"), bool): style["bold"] = item["bold"]
+                if isinstance(item.get("italic"), bool): style["italic"] = item["italic"]
+                styles.append(style)
+        clean["inline_styles"] = tuple(styles)
         return cls(**clean)
 
 
@@ -148,8 +173,15 @@ def arabic_number_marker(marker: str, rtl: bool) -> str:
 
 def parse_blocks(text: str, heading_overrides: dict[str, str] | None = None) -> list[dict[str, str]]:
     """Classify text deterministically, then apply explicit per-line user choices."""
-    lines = [line.strip() for line in str(text).replace("\r\n", "\n").replace("\r", "\n").split("\n")]
-    lines = [line for line in lines if line]
+    source = str(text).replace("\r\n", "\n").replace("\r", "\n")
+    lines, offsets = [], []
+    cursor = 0
+    for raw_line in source.split("\n"):
+        value = raw_line.strip()
+        if value:
+            lines.append(value)
+            offsets.append(cursor + len(raw_line) - len(raw_line.lstrip()))
+        cursor += len(raw_line) + 1
     blocks: list[dict[str, str]] = []
     first = True
     index = 0
@@ -162,7 +194,7 @@ def parse_blocks(text: str, heading_overrides: dict[str, str] | None = None) -> 
                 if not all(re.fullmatch(r":?-{2,}:?", c or "-") for c in cells):
                     rows.append(cells)
                 index += 1
-            if rows: blocks.append({"kind": "table", "text": "", "rows": rows})
+            if rows: blocks.append({"kind": "table", "text": "", "rows": rows, "_start": offsets[index]})
             continue
         heading = HEADING_RE.match(raw)
         if heading:
@@ -187,6 +219,7 @@ def parse_blocks(text: str, heading_overrides: dict[str, str] | None = None) -> 
             blocks.append({"kind": "body", "text": raw})
         else:
             blocks.append({"kind": "body", "text": raw})
+        if blocks and "_start" not in blocks[-1]: blocks[-1]["_start"] = offsets[index]
         if blocks and isinstance(heading_overrides, dict):
             selected = heading_overrides.get(raw)
             if selected in {"title", "h1", "h2", "body"}:
@@ -199,6 +232,28 @@ def parse_blocks(text: str, heading_overrides: dict[str, str] | None = None) -> 
 
 def _shape(text: str) -> str:
     return get_display(arabic_reshaper.reshape(text), base_dir="R" if is_rtl(text) else "L")
+
+
+def _inline_segments(value: str, source_start: int, styles: tuple) -> list[tuple[str, dict]]:
+    if not styles: return [(value, {})]
+    boundaries = {0, len(value)}
+    relevant = []
+    for item in styles:
+        start = max(0, int(item.get("start", 0)) - source_start)
+        end = min(len(value), int(item.get("end", 0)) - source_start)
+        if end <= start: continue
+        relevant.append((start, end, item)); boundaries.update((start, end))
+    points = sorted(boundaries)
+    result = []
+    for left, right in zip(points, points[1:]):
+        if right <= left: continue
+        selected = next((item for start, end, item in reversed(relevant) if start <= left and end >= right), {})
+        result.append((value[left:right], selected))
+    return result
+
+
+def _escape_xml(value: str) -> str:
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 
@@ -297,6 +352,24 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         field_run = OxmlElement("w:r"); field_text = OxmlElement("w:t"); field_text.text = "1"
         field_run.append(field_text); field.append(field_run); run._r.addnext(field)
         run.font.name = layout.font_name; run.font.size = Pt(9)
+    def set_inline_runs(paragraph, value, source_start):
+        for old_run in list(paragraph.runs):
+            old_run._element.getparent().remove(old_run._element)
+        for segment, style in _inline_segments(value, source_start, layout.inline_styles):
+            run = paragraph.add_run(segment)
+            selected_font = style.get("font_name", layout.font_name)
+            run.font.name = selected_font
+            rpr = run._element.get_or_add_rPr()
+            fonts = rpr.rFonts
+            if fonts is None:
+                fonts = OxmlElement("w:rFonts"); rpr.insert(0, fonts)
+            for attr in ("ascii", "hAnsi", "eastAsia", "cs"):
+                fonts.set(qn("w:" + attr), selected_font)
+            if style.get("font_size"): run.font.size = Pt(style["font_size"])
+            if style.get("color"): run.font.color.rgb = RGBColor.from_string(style["color"].lstrip("#"))
+            if "bold" in style: run.bold = style["bold"]
+            if "italic" in style: run.italic = style["italic"]
+
     blocks = parse_blocks(text, heading_overrides)
     for block in blocks:
         kind, value = block["kind"], block.get("text", "")
@@ -319,22 +392,16 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         elif kind in {"h1", "h2"}:
             p = doc.add_heading(value, level=1 if kind == "h1" else 2)
         elif kind == "bullet":
-            rtl = is_rtl(value)
-            marker = "• "
-            p = doc.add_paragraph(marker + value)
-            style_paragraph(p, value, kind)
+            p = doc.add_paragraph("• " + value)
         elif kind == "number":
-            rtl = is_rtl(value)
-            marker = arabic_number_marker(block.get("marker", "1."), rtl)
+            marker = arabic_number_marker(block.get("marker", "1."), is_rtl(value))
             p = doc.add_paragraph(marker + " " + value)
-            style_paragraph(p, value, kind)
         else:
             p = doc.add_paragraph(value)
-            style_paragraph(p, value, kind)
+        style_paragraph(p, value, kind)
         if kind in {"title", "h1", "h2"}:
-            style_paragraph(p, value, kind)
-            for run in p.runs:
-                run.bold = False
+            for run in p.runs: run.bold = False
+        set_inline_runs(p, value, int(block.get("_start", 0)))
     doc.core_properties.title = next((b.get("text", "") for b in blocks if b["kind"] == "title"), "Hard Study document")
     output = io.BytesIO(); doc.save(output); return output.getvalue()
 
@@ -391,8 +458,20 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
                 ("TOPPADDING", (0,0), (-1,-1), 4), ("BOTTOMPADDING", (0,0), (-1,-1), 4),
             ]))
             story.append(table); story.append(Spacer(1, layout.paragraph_spacing)); continue
-        safe = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        rendered = _shape(safe)
+        def render_inline():
+            chunks = []
+            for segment, style in _inline_segments(value, int(block.get("_start", 0)), layout.inline_styles):
+                shaped = _shape(_escape_xml(segment))
+                attrs = []
+                if style.get("color"): attrs.append('color="' + style["color"] + '"')
+                if style.get("font_size"): attrs.append('size="' + str(style["font_size"]) + '"')
+                if style.get("font_name"): attrs.append('name="' + font_for(segment, bool(style.get("bold"))) + '"')
+                if attrs: shaped = "<font " + " ".join(attrs) + ">" + shaped + "</font>"
+                if style.get("bold"): shaped = "<b>" + shaped + "</b>"
+                if style.get("italic"): shaped = "<i>" + shaped + "</i>"
+                chunks.append(shaped)
+            return "".join(chunks)
+        rendered = render_inline()
         if kind == "title": story.append(Paragraph(rendered, ParagraphStyle("HSTitleLine", parent=title, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "h1":
             story.append(Paragraph(rendered, ParagraphStyle("HSH1Line", parent=h1, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
