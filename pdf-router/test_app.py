@@ -179,6 +179,19 @@ class PdfRouterUnitTests(unittest.TestCase):
         pdf = _text_to_pdf(source, inline_styles=styles)
         self.assertIn(selected, _extract_text(pdf).decode("utf-8"))
 
+    def test_selected_text_formatting_is_applied_inside_tables(self):
+        source = "Title\n| Name | Value |\n|---|---|\n| Selected phrase | 42 |"
+        selected = "Selected phrase"
+        start = source.index(selected)
+        styles = [{"start": start, "end": start + len(selected), "color": "#2468AC", "font_size": 16}]
+        word = Document(io.BytesIO(_text_to_docx(source, inline_styles=styles)))
+        runs = word.tables[0].cell(1, 0).paragraphs[0].runs
+        selected_run = next(run for run in runs if run.text == selected)
+        self.assertEqual(str(selected_run.font.color.rgb), "2468AC")
+        self.assertEqual(selected_run.font.size.pt, 16)
+        pdf = _text_to_pdf(source, inline_styles=styles)
+        self.assertIn(selected, _extract_text(pdf).decode("utf-8"))
+
     def test_layout_options_are_clamped_and_normalized(self):
         layout = Layout.from_values(body_size=999, title_size=1, margin_top=99,
                                     line_spacing=0.2, color_mode="unexpected",
