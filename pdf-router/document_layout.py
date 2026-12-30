@@ -476,7 +476,7 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
         leading=layout.body_size * layout.line_spacing, textColor=colors.HexColor(palette["body"]),
         spaceAfter=layout.paragraph_spacing, alignment=paragraph_alignment(""))
     title = ParagraphStyle("HSTitle", parent=body, fontSize=layout.title_size, leading=layout.title_size*1.15,
-        textColor=colors.HexColor(palette["title"]), alignment=TA_LEFT, spaceAfter=layout.paragraph_spacing+4)
+        textColor=colors.HexColor(palette["title"]), alignment=paragraph_alignment(""), spaceAfter=layout.paragraph_spacing+4)
     h1 = ParagraphStyle("HSH1", parent=body, fontSize=layout.h1_size, leading=layout.h1_size*1.15,
         textColor=colors.HexColor(palette["h1"]), spaceBefore=6, keepWithNext=True)
     h2 = ParagraphStyle("HSH2", parent=body, fontSize=layout.h2_size, leading=layout.h2_size*1.15,
