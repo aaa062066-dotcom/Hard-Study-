@@ -370,7 +370,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
     status("لم تصل بيانات جلسة Telegram. افتح المحرر من زر البوت داخل Telegram ثم اضغط إعادة الاتصال.");
     el("reconnect").hidden=false;el("save").disabled=true;return;
    }
-   tg=window.Telegram?.WebApp||null;
+   tg=await loadTelegramSdk()||window.Telegram?.WebApp||null;
    try{tg?.ready?.();tg?.expand?.()}catch{}
    status("تم التحقق من وجود الجلسة. جارٍ تحميل إعدادات الملف...");
    const config=await api("config");
@@ -424,6 +424,11 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   control.addEventListener("keydown",event=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","PageUp","PageDown","Home","End"].includes(event.key))snapshot()});
  });
  for(const key of ["font_name","page_size","orientation","border_color"])el(key).addEventListener("change",()=>{snapshot();options[key]=el(key).value;schedule()});
+ for(const key of ["title_color","h1_color","h2_color","body_color"]){
+  const updateColor=()=>{const value=el(key).value;if(value===options[key])return;snapshot();options[key]=value;schedule(0)};
+  el(key).addEventListener("input",updateColor);
+  el(key).addEventListener("change",updateColor);
+ }
  function updateAlignmentPreview(){const value=el("text_alignment").value;if(value===options.alignment)return;snapshot();options.alignment=value;status("جارٍ تحديث المعاينة حسب المحاذاة المختارة...");schedule(0)}
  el("text_alignment").addEventListener("input",updateAlignmentPreview);
  el("text_alignment").addEventListener("change",updateAlignmentPreview);
@@ -447,11 +452,19 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("strike_selection").addEventListener("click",()=>applySelectedStyle({strike:true}));
  el("undo").addEventListener("click",()=>{if(!history.length)return;const restored=history.pop();const previousText=restored._document_text;delete restored._document_text;options=restored;if(typeof previousText==="string"){setDocumentText(previousText);lastTextValue=previousText;}renderHeadingLines(headingLines);showValues();schedule()});
  el("reset").addEventListener("click",()=>{snapshot();const currentText=getDocumentText();options={...defaults,heading_overrides:{},margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};setDocumentText(currentText);renderHeadingLines(headingLines);showValues();schedule()});
- el("back").addEventListener("click",()=>{
-  const app=tg||window.Telegram?.WebApp;
-  if(app&&typeof app.close==="function"){app.close();return}
-  if(window.history.length>1){window.history.back();return}
-  status("يمكنك إغلاق المحرر من زر الرجوع في Telegram.");
+ el("back").addEventListener("click",async()=>{
+  const button=el("back");
+  button.disabled=true;status("جارٍ إغلاق محرر التنسيق...");
+  try{
+   const app=tg||await loadTelegramSdk()||window.Telegram?.WebApp;
+   tg=app||tg;
+   if(app&&typeof app.close==="function"){app.close();return}
+   if(window.history.length>1){window.history.back();return}
+   window.close();
+   setTimeout(()=>{button.disabled=false;status("تعذر إغلاق النافذة تلقائياً. استخدم زر الرجوع في Telegram.");},250);
+  }catch(error){
+   button.disabled=false;status("تعذر إغلاق المحرر: "+(error?.message||"أعد المحاولة."));
+  }
  });
  function setPreviewFullscreen(enabled){
   document.body.classList.toggle("preview-fullscreen",enabled);
@@ -467,9 +480,15 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("save").disabled=false;
  el("save").addEventListener("click",async()=>{
   if(!initData){await connect();if(!initData){status("لم يتم اعتماد التنسيق. افتح المحرر من زر البوت واتصل بـ Telegram أولاً.");return}}
-  el("save").disabled=true;status("جارٍ اعتماد الإعدادات...");
-  try{await api("save",{text:getDocumentText()});status("تم الاعتماد وتحديث المعاينة في البوت ✓");setTimeout(()=>tg?.close(),650)}
-  catch(error){status(error.message);el("save").disabled=false}
+  const button=el("save");
+  if(button.dataset.saving==="true")return;
+  button.dataset.saving="true";button.disabled=true;status("جارٍ اعتماد الإعدادات وإرسال المعاينة...");
+  try{
+   const result=await api("save",{text:getDocumentText()});
+   if(result?.ok===false)throw new Error(result.error||"تعذر اعتماد التنسيق.");
+   status("تم اعتماد هذه النسخة وإرسالها إلى Telegram ✓ يمكنك مواصلة التعديل واعتماد نسخة أخرى.");
+  }catch(error){status(error.message||"تعذر اعتماد التنسيق.");}
+  finally{button.dataset.saving="false";button.disabled=false;}
  });
  // Retry the Telegram bridge when the Mini App returns to the foreground.
  window.addEventListener("focus",()=>{if(!initData)connect()});
