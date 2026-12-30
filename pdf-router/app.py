@@ -783,7 +783,7 @@ async def images_to_pdf(files: list[UploadFile] = File(...), x_pdf_router_token:
 async def text_to_pdf(
     text: str = Form(...), font_name: str = Form("Arial"), font_size: int = Form(12), color_mode: str = Form("multi"),
     title_size: int = Form(18), h1_size: int = Form(16), h2_size: int = Form(14),
-    page_size: str = Form("A4"), orientation: str = Form("portrait"),
+    page_size: str = Form("A4"), orientation: str = Form("auto"),
     margin_top: float = Form(2), margin_bottom: float = Form(2),
     margin_left: float = Form(2), margin_right: float = Form(2),
     line_spacing: float = Form(1.15), paragraph_spacing: float = Form(4),
