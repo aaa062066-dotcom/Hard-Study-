@@ -109,12 +109,19 @@ class Layout:
 
 
 def is_rtl(text: str) -> bool:
+    """Use the first strong character, ignoring leading numbers and punctuation."""
     for char in text:
         if ARABIC_RE.match(char):
             return True
         if char.isalpha():
             return False
     return False
+
+
+def arabic_number_marker(marker: str, rtl: bool) -> str:
+    if not rtl:
+        return marker
+    return marker.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
 
 
 def parse_blocks(text: str) -> list[dict[str, str]]:
@@ -196,7 +203,7 @@ def render_docx(text: str, layout: Layout) -> bytes:
     normal.paragraph_format.space_after = Pt(layout.paragraph_spacing)
     for name, size in (("Title", layout.title_size), ("Heading 1", layout.h1_size), ("Heading 2", layout.h2_size)):
         style = doc.styles[name]
-        style.font.name, style.font.size, style.font.bold = layout.font_name, Pt(size), True
+        style.font.name, style.font.size, style.font.bold = layout.font_name, Pt(size), False
         style.font.color.rgb = RGBColor.from_string(palette["title" if name == "Title" else ("h1" if name == "Heading 1" else "h2")].lstrip("#"))
         style.paragraph_format.keep_with_next = True
         style.paragraph_format.space_after = Pt(layout.paragraph_spacing)
@@ -204,7 +211,7 @@ def render_docx(text: str, layout: Layout) -> bytes:
 
     def style_paragraph(p, source, kind):
         rtl = is_rtl(source)
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER if kind == "title" else (WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT)
+        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT
         p.paragraph_format.line_spacing = layout.line_spacing
         p.paragraph_format.space_after = Pt(layout.paragraph_spacing)
         p.paragraph_format.widow_control = True
@@ -213,6 +220,10 @@ def render_docx(text: str, layout: Layout) -> bytes:
         if bidi is None:
             bidi = OxmlElement("w:bidi"); ppr.append(bidi)
         bidi.set(qn("w:val"), "1" if rtl else "0")
+        jc = ppr.find(qn("w:jc"))
+        if jc is None:
+            jc = OxmlElement("w:jc"); ppr.append(jc)
+        jc.set(qn("w:val"), "right" if rtl else "left")
         for run in p.runs:
             run.font.name = layout.font_name
             rpr = run._element.get_or_add_rPr()
@@ -250,11 +261,22 @@ def render_docx(text: str, layout: Layout) -> bytes:
             p = doc.add_paragraph(style="Title"); p.add_run(value)
         elif kind in {"h1", "h2"}:
             p = doc.add_heading(value, level=1 if kind == "h1" else 2)
-        elif kind in {"bullet", "number"}:
-            p = doc.add_paragraph(value, style="List Bullet" if kind == "bullet" else "List Number")
+        elif kind == "bullet":
+            rtl = is_rtl(value)
+            marker = "• "
+            p = doc.add_paragraph(marker + value)
+            style_paragraph(p, value, kind)
+        elif kind == "number":
+            rtl = is_rtl(value)
+            marker = arabic_number_marker(block.get("marker", "1."), rtl)
+            p = doc.add_paragraph(marker + " " + value)
+            style_paragraph(p, value, kind)
         else:
             p = doc.add_paragraph(value)
-        style_paragraph(p, value, kind)
+            style_paragraph(p, value, kind)
+        if kind in {"title", "h1", "h2"}:
+            for run in p.runs:
+                run.bold = False
     doc.core_properties.title = next((b.get("text", "") for b in blocks if b["kind"] == "title"), "Hard Study document")
     output = io.BytesIO(); doc.save(output); return output.getvalue()
 
@@ -282,7 +304,7 @@ def render_pdf(text: str, layout: Layout) -> bytes:
         leading=layout.body_size * layout.line_spacing, textColor=colors.HexColor(palette["body"]),
         spaceAfter=layout.paragraph_spacing, alignment=TA_LEFT)
     title = ParagraphStyle("HSTitle", parent=body, fontSize=layout.title_size, leading=layout.title_size*1.15,
-        textColor=colors.HexColor(palette["title"]), alignment=TA_CENTER, spaceAfter=layout.paragraph_spacing+4)
+        textColor=colors.HexColor(palette["title"]), alignment=TA_LEFT, spaceAfter=layout.paragraph_spacing+4)
     h1 = ParagraphStyle("HSH1", parent=body, fontSize=layout.h1_size, leading=layout.h1_size*1.15,
         textColor=colors.HexColor(palette["h1"]), spaceBefore=6, keepWithNext=True)
     h2 = ParagraphStyle("HSH2", parent=body, fontSize=layout.h2_size, leading=layout.h2_size*1.15,
@@ -307,13 +329,13 @@ def render_pdf(text: str, layout: Layout) -> bytes:
             story.append(table); story.append(Spacer(1, layout.paragraph_spacing)); continue
         safe = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         rendered = _shape(safe)
-        if kind == "title": story.append(Paragraph(rendered, ParagraphStyle("HSTitleLine", parent=title, fontName=font_for(value, True))))
+        if kind == "title": story.append(Paragraph(rendered, ParagraphStyle("HSTitleLine", parent=title, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "h1":
-            story.append(Paragraph(rendered, ParagraphStyle("HSH1Line", parent=h1, fontName=font_for(value, True), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph(rendered, ParagraphStyle("HSH1Line", parent=h1, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "h2":
             story.append(Paragraph(rendered, ParagraphStyle("HSH2Line", parent=h2, fontName=font_for(value, True), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "bullet":
-            story.append(Paragraph("• " + rendered, ParagraphStyle("HSBulletLine", parent=bullet, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph(_shape("• " + value), ParagraphStyle("HSBulletLine", parent=bullet, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "number":
             marker = block.get("marker", "1.")
             story.append(Paragraph(marker + " " + rendered, ParagraphStyle("HSNumberLine", parent=number, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
