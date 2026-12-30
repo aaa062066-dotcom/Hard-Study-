@@ -185,7 +185,7 @@ def _text_to_pdf(text: str, font_size: int = 12) -> bytes:
         y = height - 48
         page.setFont(font, line_size)
 
-    for raw_line in text.replace("\\r\\n", "\\n").replace("\\r", "\\n").split("\\n") or [""]:
+    for raw_line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n") or [""]:
         logical = raw_line.strip()
         heading = logical.startswith("#")
         if heading:
@@ -198,7 +198,7 @@ def _text_to_pdf(text: str, font_size: int = 12) -> bytes:
                 new_page(line_size)
             continue
 
-        rtl = bool(re.search(r"[\\u0600-\\u06ff]", logical)) and ARABIC_FONT_READY
+        rtl = bool(re.search(r"[\u0600-\u06ff]", logical)) and ARABIC_FONT_READY
         words = logical.split()
         wrapped: list[str] = []
         current = ""
