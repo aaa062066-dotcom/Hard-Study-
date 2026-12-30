@@ -157,6 +157,8 @@ class Layout:
                 if isinstance(item.get("italic"), bool): style["italic"] = item["italic"]
                 if isinstance(item.get("underline"), bool): style["underline"] = item["underline"]
                 if isinstance(item.get("strike"), bool): style["strike"] = item["strike"]
+                inline_alignment = str(item.get("alignment") or "").lower()
+                if inline_alignment in {"right", "left", "center", "justify"}: style["alignment"] = inline_alignment
                 styles.append(style)
         clean["inline_styles"] = tuple(styles)
         return cls(**clean)
@@ -312,14 +314,22 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         style.paragraph_format.space_after = Pt(layout.paragraph_spacing)
         style.paragraph_format.line_spacing = layout.line_spacing
 
-    def style_paragraph(p, source, kind):
+    def alignment_for_range(source_start, source_length):
+        source_end = source_start + max(0, source_length)
+        for item in reversed(layout.inline_styles):
+            if item.get("alignment") and item.get("start", 0) < source_end and item.get("end", 0) > source_start:
+                return item["alignment"]
+        return layout.alignment
+
+    def style_paragraph(p, source, kind, source_start=0):
         rtl = is_rtl(source)
+        paragraph_align = alignment_for_range(source_start, len(source))
         p.alignment = {
             "right": WD_ALIGN_PARAGRAPH.RIGHT,
             "left": WD_ALIGN_PARAGRAPH.LEFT,
             "center": WD_ALIGN_PARAGRAPH.CENTER,
             "justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
-        }.get(layout.alignment, WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT)
+        }.get(paragraph_align, WD_ALIGN_PARAGRAPH.RIGHT if rtl else WD_ALIGN_PARAGRAPH.LEFT)
         p.paragraph_format.line_spacing = layout.line_spacing
         p.paragraph_format.space_after = Pt(layout.paragraph_spacing)
         p.paragraph_format.widow_control = True
@@ -331,7 +341,7 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         jc = ppr.find(qn("w:jc"))
         if jc is None:
             jc = OxmlElement("w:jc"); ppr.append(jc)
-        jc.set(qn("w:val"), {"right":"right","left":"left","center":"center","justify":"both"}.get(layout.alignment, "right" if rtl else "left"))
+        jc.set(qn("w:val"), {"right":"right","left":"left","center":"center","justify":"both"}.get(paragraph_align, "right" if rtl else "left"))
         for run in p.runs:
             run.font.name = layout.font_name
             rpr = run._element.get_or_add_rPr()
@@ -417,10 +427,10 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
                     cell = table.cell(ri, ci)
                     cell.text = row[ci] if ci < len(row) else ""
                     for p in cell.paragraphs:
-                        style_paragraph(p, cell.text, "body")
+                        cell_start = block.get("_cell_ranges", [[0]])[ri][ci] if ri < len(block.get("_cell_ranges", [])) and ci < len(block["_cell_ranges"][ri]) else int(block.get("_start", 0))
+                        style_paragraph(p, cell.text, "body", cell_start)
                         for run in p.runs:
                             if ri == 0: run.bold = True
-                        cell_start = block.get("_cell_ranges", [[0]])[ri][ci] if ri < len(block.get("_cell_ranges", [])) and ci < len(block["_cell_ranges"][ri]) else int(block.get("_start", 0))
                         set_inline_runs(p, cell.text, cell_start, palette["body"], default_bold=(ri == 0))
             continue
         if kind == "title":
@@ -434,7 +444,7 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
             p = doc.add_paragraph(marker + " " + value)
         else:
             p = doc.add_paragraph(value)
-        style_paragraph(p, value, kind)
+        style_paragraph(p, value, kind, int(block.get("_start", 0)))
         if kind in {"title", "h1", "h2"}:
             for run in p.runs: run.bold = False
         base_color = palette[kind if kind in {"title", "h1", "h2"} else "body"]
@@ -469,9 +479,12 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
     left, right = layout.margin_left * cm, layout.margin_right * cm
     width, height = page
     available_width = width - left - right
-    def paragraph_alignment(value: str):
+    def paragraph_alignment(value: str, source_start: int = 0):
+        source_end = source_start + len(value)
+        selected_alignment = next((item["alignment"] for item in reversed(layout.inline_styles)
+            if item.get("alignment") and item.get("start", 0) < source_end and item.get("end", 0) > source_start), layout.alignment)
         return {"right": TA_RIGHT, "left": TA_LEFT, "center": TA_CENTER, "justify": TA_JUSTIFY}.get(
-            layout.alignment, TA_RIGHT if is_rtl(value) else TA_LEFT)
+            selected_alignment, TA_RIGHT if is_rtl(value) else TA_LEFT)
     body = ParagraphStyle("HSBody", parent=styles["BodyText"], fontName=font_for(""), fontSize=layout.body_size,
         leading=layout.body_size * layout.line_spacing, textColor=colors.HexColor(palette["body"]),
         spaceAfter=layout.paragraph_spacing, alignment=paragraph_alignment(""))
@@ -506,7 +519,7 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
                         if selected_style.get("underline"): shaped = "<u>" + shaped + "</u>"
                         if selected_style.get("strike"): shaped = "<strike>" + shaped + "</strike>"
                         cell_chunks.append(shaped)
-                    rendered_row.append(Paragraph("".join(cell_chunks), ParagraphStyle("HSTableCell", parent=body, fontName=font_for(cell_text), alignment=paragraph_alignment(cell_text))))
+                    rendered_row.append(Paragraph("".join(cell_chunks), ParagraphStyle("HSTableCell", parent=body, fontName=font_for(cell_text), alignment=paragraph_alignment(cell_text, cell_start))))
                 rows.append(rendered_row)
             table = Table(rows, repeatRows=1, hAlign="CENTER")
             table.setStyle(TableStyle([
@@ -533,14 +546,14 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
                 chunks.append(shaped)
             return "".join(chunks)
         rendered = render_inline()
-        if kind == "title": story.append(Paragraph(rendered, ParagraphStyle("HSTitleLine", parent=title, fontName=font_for(value), alignment=paragraph_alignment(value))))
+        if kind == "title": story.append(Paragraph(rendered, ParagraphStyle("HSTitleLine", parent=title, fontName=font_for(value), alignment=paragraph_alignment(value, int(block.get("_start", 0))) )))
         elif kind == "h1":
-            story.append(Paragraph(rendered, ParagraphStyle("HSH1Line", parent=h1, fontName=font_for(value), alignment=paragraph_alignment(value))))
+            story.append(Paragraph(rendered, ParagraphStyle("HSH1Line", parent=h1, fontName=font_for(value), alignment=paragraph_alignment(value, int(block.get("_start", 0))) )))
         elif kind == "h2":
-            story.append(Paragraph(rendered, ParagraphStyle("HSH2Line", parent=h2, fontName=font_for(value, True), alignment=paragraph_alignment(value))))
+            story.append(Paragraph(rendered, ParagraphStyle("HSH2Line", parent=h2, fontName=font_for(value, True), alignment=paragraph_alignment(value, int(block.get("_start", 0))) )))
         elif kind == "bullet":
             bullet_text = _shape("• ") + rendered
-            story.append(Paragraph(bullet_text, ParagraphStyle("HSBulletLine", parent=bullet, fontName=font_for(value), alignment=paragraph_alignment(value))))
+            story.append(Paragraph(bullet_text, ParagraphStyle("HSBulletLine", parent=bullet, fontName=font_for(value), alignment=paragraph_alignment(value, int(block.get("_start", 0))) )))
         elif kind == "number":
             rtl = is_rtl(value)
             marker = arabic_number_marker(block.get("marker", "1."), rtl)
@@ -549,9 +562,9 @@ def render_pdf(text: str, layout: Layout, heading_overrides: dict[str, str] | No
             # rather than appearing on the left of an Arabic sentence.
             visual_marker = _shape(_escape_xml(marker)) if rtl else _escape_xml(marker)
             line = rendered + " " + visual_marker if rtl else visual_marker + " " + rendered
-            story.append(Paragraph(line, ParagraphStyle("HSNumberLine", parent=number, fontName=font_for(value), alignment=paragraph_alignment(value))))
+            story.append(Paragraph(line, ParagraphStyle("HSNumberLine", parent=number, fontName=font_for(value), alignment=paragraph_alignment(value, int(block.get("_start", 0))) )))
         else:
-            story.append(Paragraph(rendered, ParagraphStyle("HSBodyLine", parent=body, fontName=font_for(value), alignment=paragraph_alignment(value))))
+            story.append(Paragraph(rendered, ParagraphStyle("HSBodyLine", parent=body, fontName=font_for(value), alignment=paragraph_alignment(value, int(block.get("_start", 0))) )))
     output = io.BytesIO()
     doc = SimpleDocTemplate(output, pagesize=page, rightMargin=right, leftMargin=left,
         topMargin=layout.margin_top*cm, bottomMargin=layout.margin_bottom*cm,
