@@ -38,14 +38,24 @@ SECTION_NAMES = {
     "الدراسات السابقة", "المنهجية", "النتائج", "المناقشة", "الخاتمة",
     "الاستنتاجات", "المراجع", "المصادر",
 }
-FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-FONT_READY = False
-try:
-    if FONT_PATH:
-        pdfmetrics.registerFont(TTFont("HardStudyDejaVu", FONT_PATH))
-        FONT_READY = True
-except Exception:
-    FONT_READY = False
+def _register_first_font(name: str, candidates: tuple[str, ...]) -> bool:
+    for candidate in candidates:
+        matches = list(Path("/usr/share/fonts/truetype").rglob(candidate))
+        if matches:
+            try:
+                pdfmetrics.registerFont(TTFont(name, str(matches[0])))
+                return True
+            except Exception:
+                pass
+    return False
+
+
+FONT_READY = _register_first_font("HardStudyDejaVu", ("DejaVuSans.ttf",))
+FONT_BOLD_READY = _register_first_font("HardStudyDejaVuBold", ("DejaVuSans-Bold.ttf",))
+ARIAL_READY = _register_first_font("HardStudyArial", ("LiberationSans-Regular.ttf",))
+ARIAL_BOLD_READY = _register_first_font("HardStudyArialBold", ("LiberationSans-Bold.ttf",))
+TIMES_READY = _register_first_font("HardStudyTimes", ("LiberationSerif-Regular.ttf",))
+TIMES_BOLD_READY = _register_first_font("HardStudyTimesBold", ("LiberationSerif-Bold.ttf",))
 
 PALETTES = {
     "mono": {"title": "#000000", "h1": "#000000", "h2": "#000000", "body": "#000000", "table": "#000000"},
@@ -239,11 +249,21 @@ def render_pdf(text: str, layout: Layout) -> bytes:
     if layout.orientation == "landscape": page = landscape(page)
     palette = PALETTES[layout.color_mode]
     styles = getSampleStyleSheet()
-    font = "HardStudyDejaVu" if FONT_READY else "Helvetica"
+    def font_for(value: str, bold: bool = False) -> str:
+        if is_rtl(value):
+            if bold and FONT_BOLD_READY: return "HardStudyDejaVuBold"
+            if FONT_READY: return "HardStudyDejaVu"
+        if layout.font_name.casefold() == "times new roman":
+            if bold and TIMES_BOLD_READY: return "HardStudyTimesBold"
+            if TIMES_READY: return "HardStudyTimes"
+        if bold and ARIAL_BOLD_READY: return "HardStudyArialBold"
+        if ARIAL_READY: return "HardStudyArial"
+        if bold and FONT_BOLD_READY: return "HardStudyDejaVuBold"
+        return "HardStudyDejaVu" if FONT_READY else "Helvetica"
     left, right = layout.margin_left * cm, layout.margin_right * cm
     width, height = page
     available_width = width - left - right
-    body = ParagraphStyle("HSBody", parent=styles["BodyText"], fontName=font, fontSize=layout.body_size,
+    body = ParagraphStyle("HSBody", parent=styles["BodyText"], fontName=font_for(""), fontSize=layout.body_size,
         leading=layout.body_size * layout.line_spacing, textColor=colors.HexColor(palette["body"]),
         spaceAfter=layout.paragraph_spacing, alignment=TA_LEFT)
     title = ParagraphStyle("HSTitle", parent=body, fontSize=layout.title_size, leading=layout.title_size*1.15,
@@ -259,7 +279,7 @@ def render_pdf(text: str, layout: Layout) -> bytes:
         kind, value = block["kind"], block.get("text", "")
         if kind == "table":
             rows = [[Paragraph(_shape(str(cell)).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"),
-                               ParagraphStyle("HSTableCell", parent=body, alignment=TA_RIGHT if is_rtl(str(cell)) else TA_LEFT))
+                               ParagraphStyle("HSTableCell", parent=body, fontName=font_for(str(cell)), alignment=TA_RIGHT if is_rtl(str(cell)) else TA_LEFT))
                      for cell in row] for row in block["rows"]]
             table = Table(rows, repeatRows=1, hAlign="CENTER")
             table.setStyle(TableStyle([
@@ -272,18 +292,18 @@ def render_pdf(text: str, layout: Layout) -> bytes:
             story.append(table); story.append(Spacer(1, layout.paragraph_spacing)); continue
         safe = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         rendered = _shape(safe)
-        if kind == "title": story.append(Paragraph(rendered, title))
+        if kind == "title": story.append(Paragraph(rendered, ParagraphStyle("HSTitleLine", parent=title, fontName=font_for(value, True))))
         elif kind == "h1":
-            story.append(Paragraph(rendered, ParagraphStyle("HSH1Line", parent=h1, alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph(rendered, ParagraphStyle("HSH1Line", parent=h1, fontName=font_for(value, True), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "h2":
-            story.append(Paragraph(rendered, ParagraphStyle("HSH2Line", parent=h2, alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph(rendered, ParagraphStyle("HSH2Line", parent=h2, fontName=font_for(value, True), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "bullet":
-            story.append(Paragraph("• " + rendered, ParagraphStyle("HSBulletLine", parent=bullet, alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph("• " + rendered, ParagraphStyle("HSBulletLine", parent=bullet, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         elif kind == "number":
             marker = block.get("marker", "1.")
-            story.append(Paragraph(marker + " " + rendered, ParagraphStyle("HSNumberLine", parent=number, alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph(marker + " " + rendered, ParagraphStyle("HSNumberLine", parent=number, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
         else:
-            story.append(Paragraph(rendered, ParagraphStyle("HSBodyLine", parent=body, alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
+            story.append(Paragraph(rendered, ParagraphStyle("HSBodyLine", parent=body, fontName=font_for(value), alignment=TA_RIGHT if is_rtl(value) else TA_LEFT)))
     output = io.BytesIO()
     doc = SimpleDocTemplate(output, pagesize=page, rightMargin=right, leftMargin=left,
         topMargin=layout.margin_top*cm, bottomMargin=layout.margin_bottom*cm,
