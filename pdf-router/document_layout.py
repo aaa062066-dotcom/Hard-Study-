@@ -352,7 +352,7 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         field_run = OxmlElement("w:r"); field_text = OxmlElement("w:t"); field_text.text = "1"
         field_run.append(field_text); field.append(field_run); run._r.addnext(field)
         run.font.name = layout.font_name; run.font.size = Pt(9)
-    def set_inline_runs(paragraph, value, source_start):
+    def set_inline_runs(paragraph, value, source_start, base_color):
         for old_run in list(paragraph.runs):
             old_run._element.getparent().remove(old_run._element)
         for segment, style in _inline_segments(value, source_start, layout.inline_styles):
@@ -366,7 +366,7 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
             for attr in ("ascii", "hAnsi", "eastAsia", "cs"):
                 fonts.set(qn("w:" + attr), selected_font)
             if style.get("font_size"): run.font.size = Pt(style["font_size"])
-            if style.get("color"): run.font.color.rgb = RGBColor.from_string(style["color"].lstrip("#"))
+            run.font.color.rgb = RGBColor.from_string((style.get("color") or base_color).lstrip("#"))
             if "bold" in style: run.bold = style["bold"]
             if "italic" in style: run.italic = style["italic"]
 
@@ -401,7 +401,8 @@ def render_docx(text: str, layout: Layout, heading_overrides: dict[str, str] | N
         style_paragraph(p, value, kind)
         if kind in {"title", "h1", "h2"}:
             for run in p.runs: run.bold = False
-        set_inline_runs(p, value, int(block.get("_start", 0)))
+        base_color = palette[kind if kind in {"title", "h1", "h2"} else "body"]
+        set_inline_runs(p, value, int(block.get("_start", 0)), base_color)
     doc.core_properties.title = next((b.get("text", "") for b in blocks if b["kind"] == "title"), "Hard Study document")
     output = io.BytesIO(); doc.save(output); return output.getvalue()
 
