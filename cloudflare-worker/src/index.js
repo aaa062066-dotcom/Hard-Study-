@@ -522,7 +522,7 @@ async function ensureTables(db) {
       telegram_user_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, text_value TEXT NOT NULL,
       source_name TEXT NOT NULL DEFAULT 'document', operation TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    `)
+    )`)
   ]);
 }
 async function setState(db,userId,state) {
