@@ -108,27 +108,34 @@ async function movePanelToBottom(env, chatId, userId) {
     return false;
   }
 }
-async function clearBotCommandMenu(env, chatId = null) {
-  const scopes = chatId == null
-    ? [{}, { scope: { type: "all_private_chats" } }]
-    : [{ scope: { type: "chat", chat_id: chatId } }];
-  let allSucceeded = true;
-  for (const base of scopes) {
-    for (const language_code of [null, "ar", "en"]) {
-      try {
-        await telegram(env, "deleteMyCommands", language_code ? { ...base, language_code } : base);
-      } catch (error) {
-        allSucceeded = false;
-        console.error("Could not clear bot commands:", JSON.stringify({
-          message: error?.message || "Unknown error",
-          description: error?.telegram?.description || null
-        }));
-      }
-    }
+async function configureStartMenu(env) {
+  const commands = [{ command: "start", description: "إبدأ" }];
+  let commandsSet = false;
+  try {
+    await telegram(env, "setMyCommands", { commands });
+    await telegram(env, "setMyCommands", {
+      commands,
+      scope: { type: "all_private_chats" },
+      language_code: "ar"
+    });
+    commandsSet = true;
+  } catch (error) {
+    console.error("Could not configure /start command:", JSON.stringify({
+      message: error?.message || "Unknown error",
+      description: error?.telegram?.description || null
+    }));
   }
-  // Telegram always displays a menu control in bot chats. Do not reset it to
-  // MenuButtonDefault here, because the default behavior opens the command list.
-  return allSucceeded;
+  let menuSet = false;
+  try {
+    await telegram(env, "setChatMenuButton", { menu_button: { type: "commands" } });
+    menuSet = true;
+  } catch (error) {
+    console.error("Could not replace Student Portal menu button:", JSON.stringify({
+      message: error?.message || "Unknown error",
+      description: error?.telegram?.description || null
+    }));
+  }
+  return commandsSet && menuSet;
 }
 async function removeLegacyReplyKeyboard(env, chatId) {
   const key = String(chatId);
@@ -885,9 +892,8 @@ async function handleMessage(env,message,requestUrl,ctx) {
   await removeLegacyReplyKeyboard(env,chatId);
   await movePanelToBottom(env,chatId,userId);
   if (!commandMenuCleaned) {
-    commandMenuCleaned = await clearBotCommandMenu(env);
+    commandMenuCleaned = await configureStartMenu(env);
   }
-  await clearBotCommandMenu(env,chatId);
   await rememberUser(env.DB,message.from);
   const parsed=commandOf(text);
   const currentState=await getState(env.DB,userId);
@@ -1323,9 +1329,9 @@ export default {
       if(!safeEqual(body?.key||"",env.WEBHOOK_SETUP_SECRET)) return json({ok:false,error:"رمز الإعداد غير صحيح"},403);
       try {
         const result=await telegram(env,"setWebhook",{url:new URL("/telegram/webhook",request.url).toString(),ip_address:"104.21.17.253",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"],drop_pending_updates:false});
-        const commandMenuCleared = await clearBotCommandMenu(env);
-        commandMenuCleaned = commandMenuCleared;
-        return json({ok:true,webhook_registered:result,command_menu_cleared:commandMenuCleared,message:commandMenuCleared ? "Webhook registered and command list cleared" : "Webhook registered, but one or more command scopes could not be cleared"});
+        const startMenuConfigured = await configureStartMenu(env);
+        commandMenuCleaned = startMenuConfigured;
+        return json({ok:true,webhook_registered:result,start_menu_configured:startMenuConfigured,message:startMenuConfigured ? "Webhook registered and /start menu configured" : "Webhook registered, but the /start menu could not be fully configured"});
       } catch(error) {
         const telegramError = error?.telegram || null;
         console.error("Webhook setup failed:", JSON.stringify({
