@@ -178,8 +178,17 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
       </div>
       <p class="note">Word يحتفظ باسم الخط الذي تختاره. إذا لم يكن الخط مثبتاً على خادم PDF فسيستخدم PDF أقرب خط متاح، بينما تظهر الخطوط المثبتة فعلياً بدقة أكبر.</p>
     </section>
-        
-        
+<section class="panel">
+      <h2>تنسيق النصوص</h2>
+      <p class="note">يمكنك تحديد أي جزء من النص وكتابته أو استبداله مباشرة هنا. بعد التعديل تتحدث المعاينة والملف الناتج بالنص الجديد.</p>
+      <div class="selects" style="margin-bottom:8px">
+        <label>لون التحديد<div style="display:flex;align-items:center;gap:6px"><input id="selection_color" type="color" value="#C00000"><span><input id="apply_selection_color" type="checkbox" checked> تطبيق اللون</span></div></label>
+        <label>حجم التحديد<select id="selection_size"><option value="">كما هو</option><option>8</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option><option>24</option><option>28</option><option>32</option></select></label>
+        <label>خط التحديد<select id="selection_font"><option value="">كما هو</option><option>Arial</option><option>Calibri</option><option>Times New Roman</option><option>Georgia</option><option>Garamond</option><option>Tahoma</option><option>Verdana</option><option>DejaVu Sans</option><option>Courier New</option></select></label>
+        <label>تنسيق التحديد<div style="display:flex;gap:6px"><button class="secondary" id="apply_selection" type="button">تطبيق</button><button class="secondary" id="bold_selection" type="button">B</button><button class="secondary" id="italic_selection" type="button">I</button><button class="secondary" id="underline_selection" type="button">U</button><button class="secondary" id="strike_selection" type="button">S̶</button><button class="secondary" id="clear_selection_style" type="button">مسح التنسيق</button></div></label>
+      </div>
+      <div class="note" id="selection_hint">حدّد جزءاً من النص ثم اختر اللون أو الخط أو الحجم واضغط تطبيق.</div>
+    </section>
       </div>
     </details>
     <details class="panel" id="spacing-options"><summary>المسافات والهوامش</summary><div class="details-content">
@@ -218,16 +227,6 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
         <div class="color-control"><label for="h2_color">العناوين الفرعية</label><input id="h2_color" type="color"></div>
         <div class="color-control"><label for="body_color">النص العادي</label><input id="body_color" type="color"></div>
       </div>
-    </section><section class="panel">
-      <h2>تنسيق النصوص</h2>
-      <p class="note">يمكنك تحديد أي جزء من النص وكتابته أو استبداله مباشرة هنا. بعد التعديل تتحدث المعاينة والملف الناتج بالنص الجديد.</p>
-      <div class="selects" style="margin-bottom:8px">
-        <label>لون التحديد<div style="display:flex;align-items:center;gap:6px"><input id="selection_color" type="color" value="#C00000"><span><input id="apply_selection_color" type="checkbox" checked> تطبيق اللون</span></div></label>
-        <label>حجم التحديد<select id="selection_size"><option value="">كما هو</option><option>8</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option><option>24</option><option>28</option><option>32</option></select></label>
-        <label>خط التحديد<select id="selection_font"><option value="">كما هو</option><option>Arial</option><option>Calibri</option><option>Times New Roman</option><option>Georgia</option><option>Garamond</option><option>Tahoma</option><option>Verdana</option><option>DejaVu Sans</option><option>Courier New</option></select></label>
-        <label>تنسيق التحديد<div style="display:flex;gap:6px"><button class="secondary" id="apply_selection" type="button">تطبيق</button><button class="secondary" id="bold_selection" type="button">B</button><button class="secondary" id="italic_selection" type="button">I</button><button class="secondary" id="underline_selection" type="button">U</button><button class="secondary" id="strike_selection" type="button">S̶</button><button class="secondary" id="clear_selection_style" type="button">مسح التنسيق</button></div></label>
-      </div>
-      <div class="note" id="selection_hint">حدّد جزءاً من النص ثم اختر اللون أو الخط أو الحجم واضغط تطبيق.</div>
     </section>
         <section class="panel" id="heading-panel">
       <h2>تحديد العناوين من النص</h2>
