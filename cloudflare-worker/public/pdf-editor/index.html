@@ -36,7 +36,7 @@ select{width:100%;background:#f0f3f8;color:#172033}
 #save{background:#167447}#back{background:#e1e6ef;color:#24334d}
 
 /* Fixed preview + independently scrolling formatting workspace */
-html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:7px}header{position:relative;top:auto;flex:0 0 auto;padding:3px 2px 5px}.toolbar{margin-top:7px}.workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(310px,.92fr);gap:10px;direction:ltr}.preview-panel{grid-column:1;grid-row:1;display:flex;flex-direction:column;min-height:0;margin:0;direction:rtl}.preview-panel #preview{flex:1;min-height:0;max-height:none;overflow:auto}.options-scroll{grid-column:2;grid-row:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 8px;direction:rtl}.options-scroll .panel{margin:0 0 9px}.footer{position:relative;bottom:auto;flex:0 0 auto;padding:5px 0 0;margin:0;background:transparent}.color-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.color-control{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:6px 0}.color-control input{width:44px;height:34px;border:0;background:transparent;padding:0}.text-editor{width:100%;min-height:180px;max-height:32vh;resize:vertical;border:1px solid #d5dce7;border-radius:10px;padding:11px;background:#fbfcfe;color:#172033;font:14px/1.8 Arial,sans-serif;direction:auto;unicode-bidi:plaintext}.note{line-height:1.65}.selects{margin-top:10px}
+html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:7px}header{position:relative;top:auto;flex:0 0 auto;padding:3px 2px 5px}.toolbar{margin-top:7px}.workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(310px,.92fr);gap:10px;direction:ltr}.preview-panel{grid-column:1;grid-row:1;display:flex;flex-direction:column;min-height:0;margin:0;direction:rtl}.preview-panel #preview{flex:1;min-height:0;max-height:none;overflow:auto}.options-scroll{grid-column:2;grid-row:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 8px;direction:rtl}.options-scroll .panel{margin:0 0 9px}.footer{position:relative;bottom:auto;flex:0 0 auto;padding:5px 0 0;margin:0;background:transparent}.color-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.color-control{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:6px 0}.color-control input{width:44px;height:34px;border:0;background:transparent;padding:0}.text-editor{width:100%;min-height:180px;max-height:32vh;overflow:auto;resize:vertical;border:1px solid #d5dce7;border-radius:10px;padding:11px;background:#fbfcfe;color:#172033;font:14px/1.8 Arial,sans-serif;direction:auto;unicode-bidi:plaintext;white-space:pre-wrap;outline:none}.text-editor:focus{border-color:#6488bd;box-shadow:0 0 0 2px #6488bd22}.text-editor:empty:before{content:attr(data-placeholder);color:#8993a3;pointer-events:none}.note{line-height:1.65}.selects{margin-top:10px}
 @media(max-width:720px){body{padding:5px 7px calc(6px + env(safe-area-inset-bottom));gap:5px}h1{font-size:17px}.sub{font-size:10px}.toolbar button{padding:8px 10px;font-size:12px}.workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,43%) minmax(0,57%);gap:6px}.preview-panel{grid-column:1;grid-row:1;padding:8px}.options-scroll{grid-column:1;grid-row:2}.preview-panel #preview{padding:5px 3px}.pdf-page{max-width:100%}.text-editor{min-height:130px;max-height:24vh}.footer{padding-top:2px}.footer button{padding:9px 10px}}
 @media(min-width:721px){.preview-panel{position:sticky;top:0}.preview-panel #preview{max-height:none}}
 </style>
@@ -119,7 +119,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
         <label>تنسيق التحديد<div style="display:flex;gap:6px"><button class="secondary" id="apply_selection" type="button">تطبيق</button><button class="secondary" id="bold_selection" type="button">B</button><button class="secondary" id="italic_selection" type="button">I</button></div></label>
       </div>
       <div class="note" id="selection_hint">حدّد جزءاً من النص ثم اختر اللون أو الخط أو الحجم واضغط تطبيق.</div>
-      <textarea id="document_text" class="text-editor" spellcheck="false" placeholder="نص المستند..."></textarea>
+      <div id="document_text" class="text-editor" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="false" data-placeholder="اضغط هنا لتحرير النص، ثم حدّد أي جزء لتغيير لونه أو خطه أو حجمه..."></div>
     </section>
     <section class="panel" id="heading-panel">
       <h2>تحديد العناوين من النص</h2>
@@ -139,7 +139,9 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  let options={...defaults,heading_overrides:{},inline_styles:[]},history=[],timer=null,requestNo=0,initData="",tg=null,connecting=false,sdkPromise=null,headingLines=[],selectedRange={start:0,end:0},lastTextValue="",textEditSnapshot=false;
  const el=id=>document.getElementById(id);
  const status=value=>{el("status").textContent=value};
- function snapshot(){history.push({...options,heading_overrides:{...(options.heading_overrides||{})},_document_text:el("document_text").value});if(history.length>40)history.shift();el("undo").disabled=!history.length}
+ function getDocumentText(){return el("document_text").textContent||""}
+ function setDocumentText(value){el("document_text").textContent=String(value??"")}
+ function snapshot(){history.push({...options,heading_overrides:{...(options.heading_overrides||{})},_document_text:getDocumentText()});if(history.length>40)history.shift();el("undo").disabled=!history.length}
  function renderHeadingLines(lines){
   headingLines=Array.isArray(lines)?lines:[];const list=el("heading-list");list.replaceChildren();
   if(!headingLines.length){const note=document.createElement("div");note.className="note";note.textContent="لم تُكتشف سطور قصيرة مرشحة. يمكنك متابعة التنسيق المعتاد.";list.appendChild(note);return;}
@@ -203,7 +205,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   if(!initData){status("بيانات جلسة Telegram غير متاحة. افتح المحرر من زر البوت.");return false}
   const number=++requestNo;status("تم الاتصال. جارٍ إنشاء معاينة الملف...");
   try{
-   const preview=await api("preview",{text:el("document_text").value});
+   const preview=await api("preview",{text:getDocumentText()});
    if(number!==requestNo)return false;
    const shown=await showPdfPreview(preview,number);
    if(!shown)return false;
