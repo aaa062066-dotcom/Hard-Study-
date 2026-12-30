@@ -169,7 +169,7 @@ def parse_blocks(text: str, heading_overrides: dict[str, str] | None = None) -> 
             selected = heading_overrides.get(raw)
             if selected in {"title", "h1", "h2", "body"}:
                 blocks[-1]["kind"] = selected
-                blocks[-1]["text"] = re.sub(r"^#{1,6}\\s*", "", raw).strip() if selected != "body" else raw
+                blocks[-1]["text"] = re.sub(r"^#{1,6}\s*", "", raw).strip() if selected != "body" else raw
         first = False
         index += 1
     return blocks
