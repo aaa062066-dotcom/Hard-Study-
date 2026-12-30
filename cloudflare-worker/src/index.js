@@ -614,7 +614,7 @@ function clampEditorOptions(input) {
   const n=(key,fallback,min,max)=>Math.min(max,Math.max(min,Number.isFinite(Number(input?.[key]))?Number(input[key]):fallback));
   const margin=n("margin",2,0.5,4);
   return {
-    font_name:["Arial","Times New Roman","Calibri","Georgia","Garamond","Verdana","Tahoma","Courier New","DejaVu Sans","Liberation Serif"].includes(input?.font_name)?input.font_name:"Arial",
+    font_name:["Arial","Times New Roman","Calibri","Georgia","Garamond","Verdana","Tahoma","Courier New","DejaVu Sans","Liberation Serif","Cambria","Book Antiqua","Palatino Linotype","Century Gothic","Trebuchet MS","Comic Sans MS","Brush Script MT","Impact"].includes(input?.font_name)?input.font_name:"Arial",
     font_size:n("font_size",12,8,24),title_size:n("title_size",18,12,32),
     h1_size:n("h1_size",16,10,26),h2_size:n("h2_size",14,10,22),
     page_size:input?.page_size==="LETTER"?"LETTER":"A4",
