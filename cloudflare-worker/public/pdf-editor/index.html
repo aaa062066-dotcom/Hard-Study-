@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f5f8">
 <title>محرر تنسيق المستند | Hard Study</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 <style>
 :root{font-family:Arial,system-ui,sans-serif;color:#172033;background:#f3f5f8}
 *{box-sizing:border-box}
@@ -63,7 +63,7 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
   </div>
 </section>
 <section class="panel">
-  <div class="preview-head"><h2>📄 المعاينة المباشرة</h2><span id="status">جارٍ التحميل...</span></div>
+  <div class="preview-head"><h2>📄 المعاينة المباشرة</h2><span id="status">تهيئة محرر التنسيق...</span></div>
   <iframe id="preview" title="معاينة المستند"></iframe>
   <p class="note">تُنشأ المعاينة من محرك PDF نفسه المستخدم عند إنشاء PDF. في ملفات Word تُستخدم إعدادات التنسيق وبنية المستند نفسها، وقد يختلف توزيع الصفحات قليلاً بسبب اختلاف محرك عرض Word.</p>
 </section>
@@ -72,15 +72,30 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
   <button id="save" type="button">✅ اعتماد التنسيق</button>
 </div>
 <script>
-(() => {
- const tg=window.Telegram?.WebApp;
- tg?.ready(); tg?.expand();
- const initData=tg?.initData||"";
+(async () => {
  const keys=["font_size","title_size","h1_size","h2_size","margin","line_spacing","paragraph_spacing"];
  const defaults={font_size:12,title_size:18,h1_size:16,h2_size:14,margin:2,line_spacing:1.15,paragraph_spacing:4,font_name:"Arial",page_size:"A4",orientation:"auto"};
  let options={...defaults},history=[],timer=null,requestNo=0,blobUrl=null;
  const el=id=>document.getElementById(id);
  const status=value=>{el("status").textContent=value};
+ async function waitForTelegramWebApp(timeout=10000){
+  const started=Date.now();
+  while(Date.now()-started<timeout){
+   const app=window.Telegram?.WebApp;
+   if(app && typeof app.initData==="string" && app.initData.length>0)return app;
+   await new Promise(resolve=>setTimeout(resolve,80));
+  }
+  return null;
+ }
+ status("تحميل واجهة المحرر...");
+ const tg=await waitForTelegramWebApp();
+ if(!tg){
+  status("لم تصل جلسة Telegram. أغلق النافذة وافتح المحرر من زر البوت مجدداً.");
+  el("save").disabled=true;
+  return;
+ }
+ tg.ready();tg.expand();
+ const initData=tg.initData;
  function snapshot(){history.push({...options});if(history.length>40)history.shift();el("undo").disabled=!history.length}
  function showValues(){
   for(const key of keys){el(key).value=options[key];el(key+"_v").textContent=key==="margin"?Number(options[key]).toFixed(2)+" cm":key==="line_spacing"?Number(options[key]).toFixed(2):options[key]+" pt"}
@@ -123,10 +138,18 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
   catch(error){status(error.message);el("save").disabled=false}
  });
  (async()=>{
+  el("save").disabled=true;
   try{
-   const config=await api("config");options={...defaults,...config.options};
-   options.margin=options.margin_top??2;showValues();await render();
-  }catch(error){status(error.message);el("save").disabled=true}
+   const config=await api("config");
+   options={...defaults,...config.options};
+   options.margin=options.margin_top??2;
+   showValues();
+   await render();
+   el("save").disabled=false;
+  }catch(error){
+   status(error.message||"تعذر تحميل إعدادات الملف.");
+   el("save").disabled=true;
+  }
  })();
 })();
 </script>
