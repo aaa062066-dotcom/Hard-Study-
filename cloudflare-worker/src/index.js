@@ -622,7 +622,7 @@ function clampEditorOptions(input) {
     margin_top:n("margin_top",margin,0.5,4),margin_bottom:n("margin_bottom",margin,0.5,4),
     margin_left:n("margin_left",margin,0.5,4),margin_right:n("margin_right",margin,0.5,4),
     line_spacing:n("line_spacing",1.15,0.8,2),paragraph_spacing:n("paragraph_spacing",4,0,20),
-    border_style:["none","simple","double","dotted","dashed","decorative","shadow"].includes(input?.border_style)?input.border_style:"none",
+    border_style:["none","simple","double","triple","dotted","dashed","dash-dot","wave","double-wave","thin-thick","thick-thin","thin-thick-thin","inset","outset","decorative","shadow"].includes(input?.border_style)?input.border_style:"none",
     border_width:n("border_width",1,0.5,4),
     border_color:/^#[0-9a-f]{6}$/i.test(input?.border_color||"")?input.border_color:"#1F4E79",
     page_number_position:["none","top-left","top-center","top-right","bottom-left","bottom-center","bottom-right"].includes(input?.page_number_position)?input.page_number_position:"none",
