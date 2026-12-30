@@ -135,6 +135,37 @@ class PdfRouterUnitTests(unittest.TestCase):
         self.assertEqual([b["kind"] for b in blocks], ["h1", "h1", "bullet", "number", "table"])
         self.assertEqual(blocks[-1]["rows"], [["A", "B"], ["1", "2"]])
 
+    def test_page_borders_numbers_and_custom_colors_apply_to_both_outputs(self):
+        source = "Document title\nA paragraph with a custom layout."
+        options = dict(border_style="double", border_width=1.5, border_color="#AA2233",
+                       page_number_position="bottom-center", title_color="#AA2233")
+        word = Document(io.BytesIO(_text_to_docx(source, **options)))
+        section_xml = word.sections[0]._sectPr.xml
+        self.assertIn("pgBorders", section_xml)
+        self.assertIn("AA2233", section_xml)
+        self.assertIn("PAGE", section_xml)
+        self.assertEqual(str(word.paragraphs[0].runs[0].font.color.rgb), "AA2233")
+        pdf = _text_to_pdf(source, **options)
+        reader = PdfReader(io.BytesIO(pdf))
+        self.assertEqual(len(reader.pages), 1)
+        self.assertIn("1", reader.pages[0].extract_text())
+
+    def test_selected_text_styles_are_preserved_in_word_and_pdf(self):
+        source = "Document title\nThis paragraph contains a selected phrase for formatting."
+        start = source.index("selected phrase")
+        end = start + len("selected phrase")
+        styles = [{"start": start, "end": end, "color": "#CC1122",
+                   "font_size": 18, "bold": True, "italic": True}]
+        word = Document(io.BytesIO(_text_to_docx(source, inline_styles=styles)))
+        runs = word.paragraphs[1].runs
+        selected = next(run for run in runs if run.text == "selected phrase")
+        self.assertEqual(str(selected.font.color.rgb), "CC1122")
+        self.assertEqual(selected.font.size.pt, 18)
+        self.assertTrue(selected.bold)
+        self.assertTrue(selected.italic)
+        pdf = _text_to_pdf(source, inline_styles=styles)
+        self.assertIn("selected phrase", _extract_text(pdf).decode("utf-8"))
+
     def test_layout_options_are_clamped_and_normalized(self):
         layout = Layout.from_values(body_size=999, title_size=1, margin_top=99,
                                     line_spacing=0.2, color_mode="unexpected",
