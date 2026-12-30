@@ -287,7 +287,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   const timeout=setTimeout(()=>controller?.abort(),30000);
   let response;
   try{
-   response=await fetch("/pdf-editor/api",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,initData,options,...extra}),signal});
+   response=await fetch("/pdf-editor/api",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,initData,options:{...options,alignment:el("text_alignment")?.value||options.alignment},alignment:el("text_alignment")?.value||options.alignment,...extra}),signal});
   }catch(error){
    if(error.name==="AbortError")throw new Error("انتهت مهلة الاتصال بالخادم. أعد المحاولة.");
    throw error;
@@ -325,6 +325,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   try{
    const preview=await api("preview",{text:getDocumentText()},previewController.signal);
    if(number!==requestNo)return false;
+   if(preview?.alignment&&preview.alignment!==options.alignment)throw new Error("لم يطبّق الخادم المحاذاة المختارة على المعاينة. أعد المحاولة.");
    const shown=await showPdfPreview(preview,number);
    if(!shown)return false;
    status("تم تحديث المعاينة ✓");
