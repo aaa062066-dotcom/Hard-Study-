@@ -29,7 +29,7 @@ h2{font-size:15px;margin:0 0 10px}
 select{width:100%;background:#f0f3f8;color:#172033}
 .preview-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #status{font-size:11px;color:#64748b}
-iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;border-radius:10px;background:#e7ebf1}
+#preview{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%;max-height:72vh;overflow:auto;padding:10px 6px;border:1px solid #dce2eb;border-radius:10px;background:#e7ebf1;overscroll-behavior:contain}.pdf-page{width:100%;max-width:900px;background:#fff;box-shadow:0 2px 10px #17203322;border-radius:2px;overflow:hidden}.pdf-page canvas{display:block;width:100%;height:auto}
 .note{font-size:11px;line-height:1.6;color:#667085}
 .footer{position:sticky;bottom:0;background:#f3f5f8;padding:10px 0 calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
 #save{background:#167447}#back{background:#e1e6ef;color:#24334d}
@@ -64,7 +64,7 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
 </section>
 <section class="panel">
   <div class="preview-head"><h2>📄 المعاينة المباشرة</h2><span id="status" aria-live="polite">تهيئة محرر التنسيق...</span></div><button class="secondary" id="reconnect" type="button" hidden>إعادة الاتصال بـ Telegram</button>
-  <iframe id="preview" title="معاينة المستند"></iframe>
+  <div id="preview" role="region" aria-label="معاينة المستند"><div class="note">سيظهر محتوى الملف هنا بعد تحميل المعاينة.</div></div>
   <p class="note">تُنشأ المعاينة من محرك PDF نفسه المستخدم عند إنشاء PDF. في ملفات Word تُستخدم إعدادات التنسيق وبنية المستند نفسها، وقد يختلف توزيع الصفحات قليلاً بسبب اختلاف محرك عرض Word.</p>
 </section>
 <div class="footer">
@@ -75,7 +75,7 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
 (async () => {
  const keys=["font_size","title_size","h1_size","h2_size","margin","line_spacing","paragraph_spacing"];
  const defaults={font_size:12,title_size:18,h1_size:16,h2_size:14,margin:2,line_spacing:1.15,paragraph_spacing:4,font_name:"Arial",page_size:"A4",orientation:"auto"};
- let options={...defaults},history=[],timer=null,requestNo=0,blobUrl=null,initData="",tg=null,connecting=false,sdkPromise=null;
+ let options={...defaults},history=[],timer=null,requestNo=0,initData="",tg=null,connecting=false,sdkPromise=null,pdfjsPromise=null;
  const el=id=>document.getElementById(id);
  const status=value=>{el("status").textContent=value};
  function snapshot(){history.push({...options});if(history.length>40)history.shift();el("undo").disabled=!history.length}
@@ -102,6 +102,45 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
   if(!response.ok){let message="تعذر تنفيذ الطلب.";try{message=(await response.json()).error||message}catch{}throw new Error(message)}
   return action==="preview"?response.blob():response.json();
  }
+ async function loadPdfJs(){
+  if(!pdfjsPromise){
+   pdfjsPromise=import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs").then(lib=>{
+    lib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+    return lib;
+   });
+  }
+  return pdfjsPromise;
+ }
+ async function showPdfPreview(blob,number){
+  const lib=await loadPdfJs();
+  const data=new Uint8Array(await blob.arrayBuffer());
+  const pdf=await lib.getDocument({data}).promise;
+  if(number!==requestNo)return false;
+  const container=el("preview");
+  container.replaceChildren();
+  const availableWidth=Math.max(260,container.clientWidth-16);
+  for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+   if(number!==requestNo)return false;
+   const page=await pdf.getPage(pageNumber);
+   const base=page.getViewport({scale:1});
+   const scale=Math.min(2,availableWidth/base.width);
+   const viewport=page.getViewport({scale});
+   const wrapper=document.createElement("div");
+   wrapper.className="pdf-page";
+   wrapper.setAttribute("aria-label","صفحة "+pageNumber);
+   const canvas=document.createElement("canvas");
+   const context=canvas.getContext("2d",{alpha:false});
+   const ratio=Math.min(window.devicePixelRatio||1,2);
+   canvas.width=Math.floor(viewport.width*ratio);
+   canvas.height=Math.floor(viewport.height*ratio);
+   canvas.style.width=viewport.width+"px";
+   canvas.style.height=viewport.height+"px";
+   wrapper.appendChild(canvas);
+   container.appendChild(wrapper);
+   await page.render({canvasContext:context,viewport,transform:ratio===1?null:[ratio,0,0,ratio,0,0]}).promise;
+  }
+  return true;
+ }
  async function render(){
   if(!initData){status("بيانات جلسة Telegram غير متاحة. افتح المحرر من زر البوت.");return false}
   const number=++requestNo;status("تم الاتصال. جارٍ إنشاء معاينة الملف...");
@@ -109,8 +148,11 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
    const blob=await api("preview");
    if(number!==requestNo)return false;
    if(!blob||blob.size===0)throw new Error("وصل رد فارغ من خدمة إنشاء المعاينة.");
-   if(blobUrl)URL.revokeObjectURL(blobUrl);
-   blobUrl=URL.createObjectURL(blob);el("preview").src=blobUrl;status("تم تحديث المعاينة ✓");
+   const type=(blob.type||"").toLowerCase();
+   if(type&&!type.includes("pdf"))throw new Error("الخادم لم يُرجع ملف PDF صالحاً.");
+   const shown=await showPdfPreview(blob,number);
+   if(!shown)return false;
+   status("تم تحديث المعاينة ✓");
    return true;
   }catch(error){if(number===requestNo)status("تعذّر إنشاء المعاينة: "+error.message);return false}
  }
