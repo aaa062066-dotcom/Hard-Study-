@@ -166,6 +166,19 @@ class PdfRouterUnitTests(unittest.TestCase):
         pdf = _text_to_pdf(source, inline_styles=styles)
         self.assertIn("selected phrase", _extract_text(pdf).decode("utf-8"))
 
+    def test_selected_text_formatting_is_applied_inside_bullet_and_later_paragraph(self):
+        source = "Title\n- Bullet phrase with selected words\nAnother paragraph with a selected phrase."
+        selected = "selected words"
+        start = source.index(selected)
+        styles = [{"start": start, "end": start + len(selected), "color": "#13579B", "bold": True}]
+        word = Document(io.BytesIO(_text_to_docx(source, inline_styles=styles)))
+        bullet_runs = word.paragraphs[1].runs
+        selected_run = next(run for run in bullet_runs if run.text == selected)
+        self.assertEqual(str(selected_run.font.color.rgb), "13579B")
+        self.assertTrue(selected_run.bold)
+        pdf = _text_to_pdf(source, inline_styles=styles)
+        self.assertIn(selected, _extract_text(pdf).decode("utf-8"))
+
     def test_layout_options_are_clamped_and_normalized(self):
         layout = Layout.from_values(body_size=999, title_size=1, margin_top=99,
                                     line_spacing=0.2, color_mode="unexpected",
