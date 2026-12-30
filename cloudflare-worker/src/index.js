@@ -571,6 +571,7 @@ async function previewPendingDocument(env,chatId,userId) {
     border_style:layoutOptions.border_style||"none",border_width:layoutOptions.border_width||1,
     border_color:layoutOptions.border_color||"#1F4E79",page_number_position:layoutOptions.page_number_position||"none",
     title_color:layoutOptions.title_color||"",h1_color:layoutOptions.h1_color||"",h2_color:layoutOptions.h2_color||"",body_color:layoutOptions.body_color||"",
+    inline_styles:JSON.stringify(layoutOptions.inline_styles||[]),
     font_name:layoutOptions.font_name||"Arial",heading_overrides:JSON.stringify(layoutOptions.heading_overrides||{})};
   const {bytes}=await callPdfRouter(env,"text_to_pdf",fields,null);
   const base=String(row.source_name||"document").replace(/\.[^.]+$/,"").replace(/[^\\w\\u0600-\\u06ff -]/g,"_").slice(0,55)||"document";
@@ -629,6 +630,7 @@ function clampEditorOptions(input) {
     h1_color:/^#[0-9a-f]{6}$/i.test(input?.h1_color||"")?input.h1_color:"#1F4E79",
     h2_color:/^#[0-9a-f]{6}$/i.test(input?.h2_color||"")?input.h2_color:"#007078",
     body_color:/^#[0-9a-f]{6}$/i.test(input?.body_color||"")?input.body_color:"#23262A",
+    inline_styles:Array.isArray(input?.inline_styles)?input.inline_styles.filter(x=>x&&Number.isInteger(x.start)&&Number.isInteger(x.end)&&x.start>=0&&x.end>x.start&&x.end-x.start<=20000).slice(0,120).map(x=>({start:x.start,end:x.end,...(/^#[0-9a-f]{6}$/i.test(x.color||"")?{color:x.color}:{}),...(Number.isInteger(x.font_size)&&x.font_size>=6&&x.font_size<=48?{font_size:x.font_size}:{}),...(typeof x.font_name==="string"&&x.font_name.length<=40?{font_name:x.font_name}:{}),...(typeof x.bold==="boolean"?{bold:x.bold}:{}),...(typeof x.italic==="boolean"?{italic:x.italic}:{})})):[],
     heading_overrides:input?.heading_overrides&&typeof input.heading_overrides==="object"&&!Array.isArray(input.heading_overrides)
       ? Object.fromEntries(Object.entries(input.heading_overrides).filter(([k,v])=>typeof k==="string"&&k.length<=500&&["title","h1","h2","body"].includes(v)).slice(0,100)) : {}
   };
@@ -663,6 +665,7 @@ async function handlePdfEditorApi(request,env) {
       border_style:options.border_style,border_width:options.border_width,border_color:options.border_color,
       page_number_position:options.page_number_position,title_color:options.title_color,h1_color:options.h1_color,
       h2_color:options.h2_color,body_color:options.body_color,
+      inline_styles:JSON.stringify(options.inline_styles||[]),
       font_name:options.font_name,heading_overrides:JSON.stringify(options.heading_overrides||{})};
     const {bytes:pdfBytes}=await callPdfRouter(env,"text_to_pdf",fields,null);
     const {bytes:imageBytes}=await callPdfRouter(env,"pdf-preview-images",{},{
