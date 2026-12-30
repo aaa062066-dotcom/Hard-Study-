@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f5f8">
 <title>محرر تنسيق المستند | Hard Study</title>
-<script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{font-family:Arial,system-ui,sans-serif;color:#172033;background:#f3f5f8}
 *{box-sizing:border-box}
@@ -153,6 +153,9 @@ iframe{display:block;width:100%;height:min(66vh,680px);border:1px solid #dce2eb;
   try{await api("save");status("تم الاعتماد وتحديث المعاينة في البوت ✓");setTimeout(()=>tg?.close(),650)}
   catch(error){status(error.message);el("save").disabled=false}
  });
+ // Retry the Telegram bridge when the Mini App returns to the foreground.
+ window.addEventListener("focus",()=>{if(!initData)connect()});
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!initData)connect()});
  await connect();
 })();
 </script>>
