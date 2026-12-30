@@ -34,6 +34,11 @@ select{width:100%;background:#f0f3f8;color:#172033}
 .heading-list{display:grid;gap:8px;max-height:340px;overflow:auto}.heading-item{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:8px;align-items:center;padding:8px;border:1px solid #e4e9f0;border-radius:10px;background:#fafbfd}.heading-text{font-size:12px;line-height:1.6;direction:auto;unicode-bidi:plaintext;overflow-wrap:anywhere}.heading-item select{padding:8px;font-size:12px}.heading-hint{font-size:10px;color:#8490a0;margin-top:2px}
 .footer{position:sticky;bottom:0;background:#f3f5f8;padding:10px 0 calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
 #save{background:#167447}#back{background:#e1e6ef;color:#24334d}
+
+/* Fixed preview + independently scrolling formatting workspace */
+html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:7px}header{position:relative;top:auto;flex:0 0 auto;padding:3px 2px 5px}.toolbar{margin-top:7px}.workspace{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(310px,.92fr);gap:10px;direction:ltr}.preview-panel{grid-column:1;grid-row:1;display:flex;flex-direction:column;min-height:0;margin:0;direction:rtl}.preview-panel #preview{flex:1;min-height:0;max-height:none;overflow:auto}.options-scroll{grid-column:2;grid-row:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 8px;direction:rtl}.options-scroll .panel{margin:0 0 9px}.footer{position:relative;bottom:auto;flex:0 0 auto;padding:5px 0 0;margin:0;background:transparent}.color-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.color-control{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:6px 0}.color-control input{width:44px;height:34px;border:0;background:transparent;padding:0}.text-editor{width:100%;min-height:180px;max-height:32vh;resize:vertical;border:1px solid #d5dce7;border-radius:10px;padding:11px;background:#fbfcfe;color:#172033;font:14px/1.8 Arial,sans-serif;direction:auto;unicode-bidi:plaintext}.note{line-height:1.65}.selects{margin-top:10px}
+@media(max-width:720px){body{padding:5px 7px calc(6px + env(safe-area-inset-bottom));gap:5px}h1{font-size:17px}.sub{font-size:10px}.toolbar button{padding:8px 10px;font-size:12px}.workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,43%) minmax(0,57%);gap:6px}.preview-panel{grid-column:1;grid-row:1;padding:8px}.options-scroll{grid-column:1;grid-row:2}.preview-panel #preview{padding:5px 3px}.pdf-page{max-width:100%}.text-editor{min-height:130px;max-height:24vh}.footer{padding-top:2px}.footer button{padding:9px 10px}}
+@media(min-width:721px){.preview-panel{position:sticky;top:0}.preview-panel #preview{max-height:none}}
 </style>
 </head>
 <body>
@@ -45,34 +50,76 @@ select{width:100%;background:#f0f3f8;color:#172033}
     <button class="secondary" id="reset" type="button">إعادة ضبط</button>
   </div>
 </header>
-<section class="panel">
-  <h2>إعدادات الخط</h2>
-  <div class="control"><div class="control-head"><label for="font_size">حجم النص</label><span class="value" id="font_size_v"></span></div><input class="range" id="font_size" type="range" min="8" max="24" step="1"><div class="bounds"><span>8 pt</span><span>24 pt</span></div></div>
-  <div class="control"><div class="control-head"><label for="title_size">حجم العنوان</label><span class="value" id="title_size_v"></span></div><input class="range" id="title_size" type="range" min="12" max="32" step="1"><div class="bounds"><span>12 pt</span><span>32 pt</span></div></div>
-  <div class="control"><div class="control-head"><label for="h1_size">العناوين الرئيسية</label><span class="value" id="h1_size_v"></span></div><input class="range" id="h1_size" type="range" min="10" max="26" step="1"><div class="bounds"><span>10 pt</span><span>26 pt</span></div></div>
-  <div class="control"><div class="control-head"><label for="h2_size">العناوين الفرعية</label><span class="value" id="h2_size_v"></span></div><input class="range" id="h2_size" type="range" min="10" max="22" step="1"><div class="bounds"><span>10 pt</span><span>22 pt</span></div></div>
-</section>
-<section class="panel">
-  <h2>المسافات والصفحة</h2>
-  <div class="control"><div class="control-head"><label for="margin">الهوامش الأربعة</label><span class="value" id="margin_v"></span></div><input class="range" id="margin" type="range" min="0.5" max="4" step="0.25"><div class="bounds"><span>0.5 cm</span><span>4 cm</span></div></div>
-  <div class="control"><div class="control-head"><label for="line_spacing">تباعد الأسطر</label><span class="value" id="line_spacing_v"></span></div><input class="range" id="line_spacing" type="range" min="0.8" max="2" step="0.05"><div class="bounds"><span>0.8</span><span>2.0</span></div></div>
-  <div class="control"><div class="control-head"><label for="paragraph_spacing">المسافة بين الفقرات</label><span class="value" id="paragraph_spacing_v"></span></div><input class="range" id="paragraph_spacing" type="range" min="0" max="20" step="1"><div class="bounds"><span>0 pt</span><span>20 pt</span></div></div>
-  <div class="selects">
-    <label>نوع الخط<select id="font_name"><option>Arial</option><option>Times New Roman</option></select></label>
-    <label>حجم الورق<select id="page_size"><option value="A4">A4</option><option value="LETTER">Letter</option></select></label>
-    <label>اتجاه الصفحة<select id="orientation"><option value="auto">تلقائي</option><option value="portrait">عمودي</option><option value="landscape">أفقي</option></select></label>
+<div class="workspace">
+  <section class="panel preview-panel">
+    <div class="preview-head"><h2>📄 المعاينة المباشرة</h2><span id="status" aria-live="polite">تهيئة محرر التنسيق...</span></div>
+    <button class="secondary" id="reconnect" type="button" hidden>إعادة الاتصال بـ Telegram</button>
+    <div id="preview" role="region" aria-label="معاينة المستند"><div class="note">سيظهر محتوى الملف هنا بعد تحميل المعاينة.</div></div>
+    <p class="note">هذه معاينة PDF حقيقية من محرك الإخراج نفسه. تُطبّق الخيارات على Word وPDF.</p>
+  </section>
+  <div class="options-scroll">
+    <section class="panel">
+      <h2>الخطوط والأحجام</h2>
+      <div class="control"><div class="control-head"><label for="font_size">حجم النص</label><span class="value" id="font_size_v"></span></div><input class="range" id="font_size" type="range" min="8" max="24" step="1"><div class="bounds"><span>8 pt</span><span>24 pt</span></div></div>
+      <div class="control"><div class="control-head"><label for="title_size">حجم العنوان</label><span class="value" id="title_size_v"></span></div><input class="range" id="title_size" type="range" min="12" max="32" step="1"><div class="bounds"><span>12 pt</span><span>32 pt</span></div></div>
+      <div class="control"><div class="control-head"><label for="h1_size">العناوين الرئيسية</label><span class="value" id="h1_size_v"></span></div><input class="range" id="h1_size" type="range" min="10" max="26" step="1"><div class="bounds"><span>10 pt</span><span>26 pt</span></div></div>
+      <div class="control"><div class="control-head"><label for="h2_size">العناوين الفرعية</label><span class="value" id="h2_size_v"></span></div><input class="range" id="h2_size" type="range" min="10" max="22" step="1"><div class="bounds"><span>10 pt</span><span>22 pt</span></div></div>
+      <div class="selects">
+        <label>فئة الخط<select id="font_category"><option value="formal">رسمي</option><option value="traditional">تقليدي</option><option value="decorative">تجميلي</option><option value="arabic">عربي</option></select></label>
+        <label>نوع الخط<select id="font_name">
+          <optgroup label="رسمي"><option>Arial</option><option>Calibri</option><option>Times New Roman</option><option>Verdana</option><option>Tahoma</option></optgroup>
+          <optgroup label="تقليدي"><option>Georgia</option><option>Garamond</option><option>Courier New</option><option>Liberation Serif</option></optgroup>
+          <optgroup label="تجميلي"><option>DejaVu Sans</option></optgroup>
+          <optgroup label="عربي"><option>Tahoma</option><option>Arial</option><option>DejaVu Sans</option></optgroup>
+        </select></label>
+        <label>حجم الورق<select id="page_size"><option value="A4">A4</option><option value="LETTER">Letter</option></select></label>
+        <label>اتجاه الصفحة<select id="orientation"><option value="auto">تلقائي</option><option value="portrait">عمودي</option><option value="landscape">أفقي</option></select></label>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>إطارات الصفحات</h2>
+      <div class="selects">
+        <label>نمط الإطار<select id="border_style"><option value="none">بدون إطار</option><option value="simple">بسيط</option><option value="double">مزدوج</option><option value="dotted">منقّط</option><option value="dashed">متقطع</option><option value="decorative">مزخرف مزدوج</option><option value="shadow">بظل</option></select></label>
+        <label>سماكة الإطار<select id="border_width"><option value="0.5">رفيع جداً</option><option value="1" selected>رفيع</option><option value="1.5">متوسط</option><option value="2">سميك</option><option value="3">سميك جداً</option><option value="4">عريض</option></select></label>
+      </div>
+      <div class="color-control"><label for="border_color">لون الإطار</label><input id="border_color" type="color" value="#1F4E79"></div>
+      <p class="note">الإطار يطبّق على جميع صفحات ملف Word أو PDF.</p>
+    </section>
+    <section class="panel">
+      <h2>أرقام الصفحات</h2>
+      <label>مكان الرقم<select id="page_number_position">
+        <option value="none">بدون أرقام</option>
+        <option value="top-left">أعلى اليسار</option><option value="top-center">أعلى الوسط</option><option value="top-right">أعلى اليمين</option>
+        <option value="bottom-left">أسفل اليسار</option><option value="bottom-center">أسفل الوسط</option><option value="bottom-right">أسفل اليمين</option>
+      </select></label>
+    </section>
+    <section class="panel">
+      <h2>ألوان النصوص</h2>
+      <div class="color-grid">
+        <div class="color-control"><label for="title_color">العنوان</label><input id="title_color" type="color"></div>
+        <div class="color-control"><label for="h1_color">العناوين الرئيسية</label><input id="h1_color" type="color"></div>
+        <div class="color-control"><label for="h2_color">العناوين الفرعية</label><input id="h2_color" type="color"></div>
+        <div class="color-control"><label for="body_color">النص العادي</label><input id="body_color" type="color"></div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>المسافات والهوامش</h2>
+      <div class="control"><div class="control-head"><label for="margin">الهوامش الأربعة</label><span class="value" id="margin_v"></span></div><input class="range" id="margin" type="range" min="0.5" max="4" step="0.25"><div class="bounds"><span>0.5 cm</span><span>4 cm</span></div></div>
+      <div class="control"><div class="control-head"><label for="line_spacing">تباعد الأسطر</label><span class="value" id="line_spacing_v"></span></div><input class="range" id="line_spacing" type="range" min="0.8" max="2" step="0.05"><div class="bounds"><span>0.8</span><span>2.0</span></div></div>
+      <div class="control"><div class="control-head"><label for="paragraph_spacing">المسافة بين الفقرات</label><span class="value" id="paragraph_spacing_v"></span></div><input class="range" id="paragraph_spacing" type="range" min="0" max="20" step="1"><div class="bounds"><span>0 pt</span><span>20 pt</span></div></div>
+    </section>
+    <section class="panel">
+      <h2>تحرير نص المستند</h2>
+      <p class="note">يمكنك تحديد أي جزء من النص وكتابته أو استبداله مباشرة هنا. بعد التعديل تتحدث المعاينة والملف الناتج بالنص الجديد.</p>
+      <textarea id="document_text" class="text-editor" spellcheck="false" placeholder="نص المستند..."></textarea>
+    </section>
+    <section class="panel" id="heading-panel">
+      <h2>تحديد العناوين من النص</h2>
+      <p class="note">اختر السطر ثم حدّد نوعه. التصنيف يطبّق على ملف PDF وWord النهائيين.</p>
+      <div id="heading-list" class="heading-list"><div class="note">جارٍ تحميل سطور المستند...</div></div>
+    </section>
   </div>
-</section>
-<section class="panel" id="heading-panel">
-  <h2>تحديد العناوين من النص</h2>
-  <p class="note">اختر السطر ثم حدّد نوعه. تظهر السطور القصيرة كمرشحات أولية، ويمكنك تغيير أي سطر يدوياً. التصنيف يطبّق على ملف PDF وWord النهائيين.</p>
-  <div id="heading-list" class="heading-list"><div class="note">جارٍ تحميل سطور المستند...</div></div>
-</section>
-<section class="panel">
-  <div class="preview-head"><h2>📄 المعاينة المباشرة</h2><span id="status" aria-live="polite">تهيئة محرر التنسيق...</span></div><button class="secondary" id="reconnect" type="button" hidden>إعادة الاتصال بـ Telegram</button>
-  <div id="preview" role="region" aria-label="معاينة المستند"><div class="note">سيظهر محتوى الملف هنا بعد تحميل المعاينة.</div></div>
-  <p class="note">تُنشأ المعاينة من محرك PDF نفسه المستخدم عند إنشاء PDF. في ملفات Word تُستخدم إعدادات التنسيق وبنية المستند نفسها، وقد يختلف توزيع الصفحات قليلاً بسبب اختلاف محرك عرض Word.</p>
-</section>
+</div>
 <div class="footer">
   <button id="back" type="button">إغلاق</button>
   <button id="save" type="button">✅ اعتماد التنسيق</button>
