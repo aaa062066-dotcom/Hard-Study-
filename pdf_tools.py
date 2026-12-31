@@ -40,11 +40,11 @@ def _kb(rows):
 
 def _menu(chat, uid):
     k = _kb([
-        [("📕 تحويل PDF إلى Word", "pdf:op:pdf_docx"), ("📘 تحويل Word إلى PDF", "pdf:op:docx_pdf")],
-        [("📄 PDF إلى نص", "pdf:op:pdf_txt"), ("🧾 نص إلى PDF", "pdf:op:text_pdf")],
-        [("📝 نص إلى Word", "pdf:word:start"), ("📃 Word إلى نص", "pdf:op:docx_txt")],
-        [("🖼️ صور إلى PDF", "pdf:op:images_pdf"), ("📸 PDF إلى صور", "pdf:op:pdf_images")],
-        [("🗜️ ضغط PDF", "pdf:op:compress"), ("🔍 OCR استخراج النص", "pdf:op:ocr")],
+        [("📕 تحويل ملف PDF إلى مستند وورد", "pdf:op:pdf_docx"), ("📘 تحويل مستند وورد إلى PDF", "pdf:op:docx_pdf")],
+        [("📄 استخراج النص من PDF", "pdf:op:pdf_txt"), ("🧾 إنشاء PDF من نص", "pdf:op:text_pdf")],
+        [("📝 إنشاء مستند وورد من نص", "pdf:word:start"), ("📃 استخراج النص من وورد", "pdf:op:docx_txt")],
+        [("🖼️ إنشاء PDF من صور", "pdf:op:images_pdf"), ("📸 تحويل صفحات PDF إلى صور", "pdf:op:pdf_images")],
+        [("🗜️ ضغط ملف PDF", "pdf:op:compress"), ("🔍 استخراج النص من PDF مصوّر (OCR)", "pdf:op:ocr")],
         [("📚 دمج PDF", "pdf:batch:merge"), ("✂️ تقسيم PDF", "pdf:op:split")],
         [("🧹 حذف صفحات", "pdf:op:delete"), ("🔄 تدوير صفحات", "pdf:op:rotate")],
         [("↕️ إعادة ترتيب الصفحات", "pdf:op:reorder"), ("🖋️ علامة مائية", "pdf:op:watermark")],
@@ -52,7 +52,7 @@ def _menu(chat, uid):
         [("📌 تذييل الصفحة", "pdf:op:footer")],
         [("⬅️ الرئيسية", "pdf:home")],
     ])
-    SHOW(chat, "📄 أدوات PDF\n\nاختر عملية التحويل المطلوبة:", k, uid)
+    SHOW(chat, "📄 أدوات PDF\n\nاختر الأداة المطلوبة:", k, uid)
 
 
 def _pdf_to_word_url():
@@ -651,12 +651,12 @@ def _process_file(uid, chat, op, path):
             raise ValueError("أرسل ملف PDF.")
         out = folder / (stem + ".docx")
         _pdf_to_editable_docx(path, out)
-        _send(uid, chat, out, "📝 تم تحويل PDF إلى Word عبر محرك التحويل المجاني. راجع ترتيب الصفحات والرسومات بعد الفتح؛ قد تختلف بعض التفاصيل بحسب بنية PDF.")
+        _send(uid, chat, out, "📝 اكتمل تحويل ملف PDF إلى مستند وورد.")
     elif op == "docx_pdf":
         if ext != ".docx": raise ValueError("أرسل ملف Word بصيغة DOCX.")
         out = folder / (stem + ".pdf")
         _word_to_pdf(path, out)
-        _send(uid, chat, out, "📕 تم تحويل Word إلى PDF. تم الحفاظ على النص، وقد تختلف بعض تفاصيل التنسيق.")
+        _send(uid, chat, out, "📕 اكتمل تحويل مستند وورد إلى PDF.")
     elif op == "pdf_txt":
         if ext != ".pdf": raise ValueError("أرسل ملف PDF.")
         out = folder / (stem + ".txt")
@@ -717,7 +717,24 @@ def _process_file(uid, chat, op, path):
 def _begin_upload(chat, uid, op):
     STATES[uid] = "pdf:upload:" + op
     UPLOADS.pop(uid, None)
-    SHOW(chat, "📎 أرسل الملف المطلوب الآن.\n\nالحد الأقصى للملف الواحد 19 MB.\nلتحويل Word استخدم صيغة DOCX.", _back_kb(), uid)
+    prompts = {
+        "pdf_docx": "📎 أرسل ملف PDF لتحويله إلى مستند وورد.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "docx_pdf": "📎 أرسل مستند وورد بصيغة DOCX لتحويله إلى PDF.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "pdf_txt": "📎 أرسل ملف PDF لاستخراج النص منه.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "docx_txt": "📎 أرسل مستند وورد بصيغة DOCX لاستخراج النص منه.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "compress": "📎 أرسل ملف PDF لضغطه.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "pdf_images": "📎 أرسل ملف PDF لتحويل صفحاته إلى صور.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "ocr": "📎 أرسل ملف PDF أو صورة لاستخراج النص منها باستخدام OCR.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "split": "📎 أرسل ملف PDF الذي تريد تقسيمه.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "delete": "📎 أرسل ملف PDF الذي تريد حذف صفحات منه.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "rotate": "📎 أرسل ملف PDF الذي تريد تدوير صفحاته.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "reorder": "📎 أرسل ملف PDF الذي تريد إعادة ترتيب صفحاته.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "watermark": "📎 أرسل ملف PDF لإضافة علامة مائية إليه.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "pagenum": "📎 أرسل ملف PDF لإضافة أرقام الصفحات إليه.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "header": "📎 أرسل ملف PDF لإضافة رأس صفحة إليه.\n\nالحد الأقصى للملف الواحد 19 MB.",
+        "footer": "📎 أرسل ملف PDF لإضافة تذييل صفحة إليه.\n\nالحد الأقصى للملف الواحد 19 MB.",
+    }
+    SHOW(chat, prompts.get(op, "📎 أرسل الملف المطلوب الآن.\n\nالحد الأقصى للملف الواحد 19 MB."), _back_kb(), uid)
 
 
 def _begin_text(chat, uid, fmt):
