@@ -191,7 +191,8 @@ function pdfKeyboard() {
     [{ text: "📎 دمج ملفات بي دي إف", callback_data: "pdf:op:merge" }, { text: "✂️ تقسيم ملف بي دي إف", callback_data: "pdf:op:split" }],
     [{ text: "🖼️ إنشاء ملف بي دي إف من صور", callback_data: "pdf:op:images_to_pdf" }],
     [{ text: "✍️ إنشاء بي دي إف من نص", callback_data: "pdf:op:text_to_pdf" }, { text: "📝 إنشاء وورد من نص", callback_data: "pdf:op:text_to_word" }],
-    [{ text: "📕 تحويل بي دي إف إلى وورد", callback_data: "pdf:op:pdf_to_word" }, { text: "📘 تحويل وورد إلى بي دي إف (غير متاح حالياً)", callback_data: "pdf:op:word_to_pdf" }],
+    [{ text: "PDF → Word", callback_data: "pdf:op:pdf_to_word" }],
+    [{ text: "Word → PDF (Unavailable)", callback_data: "pdf:op:word_to_pdf" }],
     [{ text: "🔎 OCR للملفات الممسوحة", callback_data: "pdf:op:ocr" }],
     [{ text: "🏠 الرئيسية", callback_data: "nav:home" }]
   ] };
@@ -1050,7 +1051,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   const chatId=callback.message.chat.id,userId=callback.from.id,data=callback.data||"",mid=callback.message.message_id;
   await answerCallback(env,callback.id);
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
-  if(data==="pdf:menu") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات PDF\n\nاختر الأداة المطلوبة. الحد الأقصى لملف بي دي إف المراد تحويله إلى وورد هو 19 MB، وبقية الأدوات 10 MB.",pdfKeyboard()); return; }
+  if(data==="pdf:menu") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات PDF\n\nاختر الأداة المطلوبة. الحد الأقصى لتحويل PDF إلى Word هو 19 ميغابايت، وبقية الأدوات 10 ميغابايت.",pdfKeyboard()); return; }
   if(data==="pdf:cancel" || data==="pdf:word:cancel") { await setState(env.DB,userId,""); await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run(); await env.DB.prepare("DELETE FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).run(); await editMessage(env,chatId,mid,"تم إلغاء عملية بي دي إف.",pdfKeyboard()); return; }
   if(data==="pdf:preview:refresh") { try { await previewPendingDocument(env,chatId,userId); } catch(error) { await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذرت المعاينة.")); } return; }
   if(data==="pdf:preview:custom") {
