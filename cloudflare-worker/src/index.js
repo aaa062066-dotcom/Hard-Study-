@@ -204,7 +204,7 @@ const PDF_PROMPTS = {
   images_to_pdf: "🖼️ أرسل صورة بصيغة JPG أو PNG لتحويلها إلى PDF. الحد الأقصى 10 MB.",
   text_to_pdf: "✍️ أرسل النص أو ملف TXT. سأعرض لك الملف كاملاً بالتنسيق الذكي أولاً، ثم تستطيع تعديل التنسيق ومراجعة المعاينة قبل الإنشاء.",
   text_to_word: "📝 أرسل النص أو ملف TXT. سأعرض لك معاينة كاملة للملف، ويمكنك تعديل التنسيق ومراجعته قبل إنشاء Word.",
-  pdf_to_word: "📕 أرسل ملف PDF. سأستخرج النص وأعرض لك معاينة Word كاملة، ويمكنك تعديل التنسيق قبل الإنشاء.",
+  pdf_to_word: "📕 أرسل ملف PDF كمستند. سأحوّله مباشرةً إلى Word دون إعادة كتابة النص أو إعادة تنسيق محتواه.",
   word_to_pdf: "📘 أرسل ملف Word لتحويله إلى PDF. تتطلب هذه العملية محرك تحويل خارجي مجاني مضبوط.",
   ocr: "🔎 أرسل ملف PDF ممسوحاً ضوئياً لإجراء OCR. تتطلب هذه العملية محرك OCR مجاني مضبوط."
 };
@@ -359,24 +359,19 @@ async function processPdfMessage(env, message, operation) {
       isPhoto = true;
     }
     if (!file?.file_id) throw new Error("أرفق الملف المطلوب كمستند أو صورة.");
-    if (Number(file.file_size || 0) > 10 * 1024 * 1024) throw new Error("الحد الأقصى للملف 10 MB.");
+    const maxFileBytes = operation === "pdf_to_word" ? 19 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (Number(file.file_size || 0) > maxFileBytes) throw new Error(operation === "pdf_to_word" ? "الحد الأقصى لملف PDF إلى Word هو 19 MB." : "الحد الأقصى للملف 10 MB.");
     let filename = isPhoto ? "image.jpg" : String(file.file_name || "upload.bin");
     const lower = filename.toLowerCase();
     if (["compress", "extract_text", "pdf_to_word", "ocr", "split"].includes(operation) && !lower.endsWith(".pdf")) throw new Error("هذه العملية تقبل ملفات PDF فقط.");
     if (operation === "word_to_pdf" && ![".doc", ".docx", ".odt", ".rtf"].some(ext => lower.endsWith(ext))) throw new Error("أرسل ملف Word بصيغة DOC أو DOCX أو ODT أو RTF.");
     if (operation === "images_to_pdf" && !isPhoto && !String(file.mime_type || "").startsWith("image/") && ![".png", ".jpg", ".jpeg", ".webp"].some(ext => lower.endsWith(ext))) throw new Error("أرسل صورة JPG أو PNG أو WEBP.");
     const bytes = await telegramFileBytes(env, file.file_id);
-    if (operation === "pdf_to_word") {
-      await showPanel(env,chatId,userId,"⏳ أستخرج النص وأجهّز معاينة Word...");
-      const extracted = await callPdfRouter(env,"extract_text",{},{field:"file",bytes,name:filename,type:"application/pdf"});
-      const extractedText = new TextDecoder("utf-8").decode(extracted.bytes).trim();
-      if (!extractedText) throw new Error("لم أستطع استخراج نص من PDF. قد يكون ممسوحاً ضوئياً ويحتاج OCR غير المتاح حالياً.");
-      await saveWordPreview(env,chatId,userId,extractedText,filename,operation+":"+colorMode+":"+JSON.stringify(layoutOptions)); return;
-    }
     await showPanel(env, chatId, userId, "⏳ وصل الملف. بدأت المعالجة...");
     const upload = { field: operation === "images_to_pdf" ? "files" : "file", bytes, name: filename,
       type: isPhoto ? "image/jpeg" : (file.mime_type || "application/octet-stream") };
     const { response, bytes: result } = await callPdfRouter(env, operation, splitRange || {}, upload);
+    if (operation === "pdf_to_word" && (result.byteLength < 500 || new Uint8Array(result, 0, 2)[0] !== 0x50 || new Uint8Array(result, 0, 2)[1] !== 0x4b)) throw new Error("لم تُرجع خدمة التحويل ملف Word صالحاً.");
     if (operation === "extract_text") {
       const extracted = new TextDecoder("utf-8").decode(result).trim();
       if (!extracted) throw new Error("لم يُعثر على نص داخل الملف.");
@@ -1053,7 +1048,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   const chatId=callback.message.chat.id,userId=callback.from.id,data=callback.data||"",mid=callback.message.message_id;
   await answerCallback(env,callback.id);
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
-  if(data==="pdf:menu") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات PDF\n\nاختر العملية المطلوبة. الحد الأقصى للملف 10 MB. بعض التحويلات تحتاج محركاً خارجياً مجانياً غير مضبوط حالياً.",pdfKeyboard()); return; }
+  if(data==="pdf:menu") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات PDF\n\nاختر العملية المطلوبة. الحد الأقصى لتحويل PDF إلى Word هو 19 MB، وبقية الأدوات 10 MB.",pdfKeyboard()); return; }
   if(data==="pdf:cancel" || data==="pdf:word:cancel") { await setState(env.DB,userId,""); await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run(); await env.DB.prepare("DELETE FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).run(); await editMessage(env,chatId,mid,"تم إلغاء عملية PDF.",pdfKeyboard()); return; }
   if(data==="pdf:preview:refresh") { try { await previewPendingDocument(env,chatId,userId); } catch(error) { await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذرت المعاينة.")); } return; }
   if(data==="pdf:preview:custom") {
@@ -1123,7 +1118,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   if(data.startsWith("pdf:style:")) {
     const parts=data.split(":");
     const colorMode=parts[2], operation=parts[3];
-    if(!["mono","multi"].includes(colorMode)||!["text_to_pdf","text_to_word","pdf_to_word"].includes(operation)) {
+    if(!["mono","multi"].includes(colorMode)||!["text_to_pdf","text_to_word"].includes(operation)) {
       await editMessage(env,chatId,mid,"اختيار تنسيق غير صالح.",pdfKeyboard()); return;
     }
     await editMessage(env,chatId,mid,"🎨 تم اختيار الألوان. اختر طريقة ضبط بقية التنسيق:",{inline_keyboard:[
@@ -1136,7 +1131,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   if(data.startsWith("pdf:layout:auto:")) {
     const parts=data.split(":");
     const operation=parts[3], colorMode=parts[4];
-    if(!["text_to_pdf","text_to_word","pdf_to_word"].includes(operation)||!["mono","multi"].includes(colorMode)) {
+    if(!["text_to_pdf","text_to_word"].includes(operation)||!["mono","multi"].includes(colorMode)) {
       await editMessage(env,chatId,mid,"اختيار تنسيق غير صالح.",pdfKeyboard()); return;
     }
     await setState(env.DB,userId,"pdf:"+operation+":"+colorMode);
@@ -1216,7 +1211,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     if (["word_to_pdf", "ocr"].includes(operation)) {
       await editMessage(env,chatId,mid,"⏸️ هذه العملية تحتاج محركاً خارجياً مجانياً، ولا يوجد محرك مضبوط حالياً. أبقيناها متوقفة حتى لا نرسل ملفاتك إلى خدمة مدفوعة.",pdfKeyboard()); return;
     }
-    if (["text_to_pdf", "text_to_word", "pdf_to_word"].includes(operation)) {
+    if (["text_to_pdf", "text_to_word"].includes(operation)) {
       await setState(env.DB,userId,"pdf:"+operation+":multi");
       await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
         [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة PDF",callback_data:"pdf:menu"}]
