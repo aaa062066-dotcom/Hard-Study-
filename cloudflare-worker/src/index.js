@@ -965,7 +965,7 @@ async function handleMessage(env,message,requestUrl,ctx) {
       await processPdfMessage(env, message, operation);
     } else {
       await showPanel(env, chatId, userId, "أرسل النص أو الملف المطلوب لإكمال العملية، أو اضغط إلغاء.", {
-        inline_keyboard: [[{ text: "❌ إلغاء", callback_data: "pdf:cancel" }, { text: "📄 قائمة PDF📑", callback_data: "pdf:menu" }]]
+        inline_keyboard: [[{ text: "📄 قائمة PDF📑", callback_data: "pdf:menu" }]]
       });
     }
     return;
@@ -1139,7 +1139,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     }
     await setState(env.DB,userId,"pdf:"+operation+":"+colorMode);
     await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
-      [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة PDF📑",callback_data:"pdf:menu"}]
+      [{text:"📄 قائمة PDF📑",callback_data:"pdf:menu"}]
     ]});
     return;
   }
@@ -1217,7 +1217,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     if (["text_to_pdf", "text_to_word"].includes(operation)) {
       await setState(env.DB,userId,"pdf:"+operation+":multi");
       await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
-        [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة PDF📑",callback_data:"pdf:menu"}]
+        [{text:"📄 قائمة PDF📑",callback_data:"pdf:menu"}]
       ]});
       return;
     }
@@ -1231,7 +1231,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
       await setState(env.DB,userId,"pdf:"+operation);
     }
     await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
-      [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة PDF📑",callback_data:"pdf:menu"}]
+      [{text:"📄 قائمة PDF📑",callback_data:"pdf:menu"}]
     ]});
     return;
   }
