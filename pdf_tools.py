@@ -298,6 +298,50 @@ def _iloveapi_office_to_pdf(path, out):
         raise ValueError("تعذر الاتصال بخدمة iLoveAPI" + (f": {detail}" if detail else ". حاول لاحقاً.")) from exc
 
 
+
+
+def _pdf_to_editable_docx(source, output):
+    """Convert PDF directly to editable DOCX using the local open-source pdf2docx engine."""
+    try:
+        from pdf2docx import Converter
+    except ImportError as exc:
+        raise ValueError("محرك التحويل المجاني غير مثبت على الخادم (pdf2docx).") from exc
+
+    source = Path(source)
+    output = Path(output)
+    if source.stat().st_size > MAX_INPUT:
+        raise ValueError("حجم ملف PDF يتجاوز الحد المسموح.")
+    try:
+        import fitz
+        with fitz.open(str(source)) as pdf:
+            if pdf.is_encrypted:
+                raise ValueError("ملف PDF محمي بكلمة مرور. أزل الحماية ثم أعد المحاولة.")
+            page_count = len(pdf)
+            if page_count < 1:
+                raise ValueError("ملف PDF لا يحتوي على صفحات.")
+            if page_count > 100:
+                raise ValueError("الحد الأقصى للتحويل المجاني المحلي 100 صفحة.")
+        converter = Converter(str(source))
+        try:
+            converter.convert(str(output), start=0, end=None, multi_processing=False)
+        finally:
+            converter.close()
+        if not output.exists() or output.stat().st_size < 500:
+            raise ValueError("لم ينتج محرك التحويل ملف Word صالحاً.")
+        with zipfile.ZipFile(output) as archive:
+            if "word/document.xml" not in archive.namelist():
+                raise ValueError("ملف Word الناتج غير مكتمل.")
+            bad = archive.testzip()
+            if bad:
+                raise ValueError("ملف Word الناتج تالف.")
+    except ValueError:
+        output.unlink(missing_ok=True)
+        raise
+    except Exception as exc:
+        output.unlink(missing_ok=True)
+        raise ValueError("تعذر تحويل هذا PDF بالمحرك المحلي المجاني: " + str(exc)[:220]) from exc
+
+
 def _word_to_pdf(path, out):
     if Path(path).suffix.lower() != ".docx":
         raise ValueError("أرسل ملف Word بصيغة DOCX.")
@@ -567,7 +611,11 @@ def _process_file(uid, chat, op, path):
     folder = _folder(uid)
     stem = path.stem[:70]
     if op == "pdf_docx":
-        raise ValueError("تحويل PDF إلى Word غير متاح حالياً عبر iLoveAPI. استخدم موقع iLovePDF مباشرة: " + _pdf_to_word_url())
+        if ext != ".pdf":
+            raise ValueError("أرسل ملف PDF.")
+        out = folder / (stem + ".docx")
+        _pdf_to_editable_docx(path, out)
+        _send(uid, chat, out, "📝 تم تحويل PDF إلى Word مباشرةً بمحرك محلي مجاني. راجع الصفحات والرسومات بعد الفتح؛ قد تختلف بعض التفاصيل بحسب بنية PDF.")
     elif op == "docx_pdf":
         if ext != ".docx": raise ValueError("أرسل ملف Word بصيغة DOCX.")
         out = folder / (stem + ".pdf")
