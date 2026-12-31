@@ -482,8 +482,33 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   const end=offset(range.endContainer,range.endOffset);
   selectedRange={start:Math.min(start,end),end:Math.max(start,end)};
   const active=selectedRange.end>selectedRange.start;
+  // Do not replace a valid text selection with a collapsed caret when Android
+  // temporarily collapses the browser selection while a toolbar control opens.
+  if(!active&&document.activeElement!==editor&&hasTextSelection())return;
   syncTextFormatButtons();
-  el("selection_hint").textContent=active?"وضع تنسيق التحديد مفعّل: "+(selectedRange.end-selectedRange.start)+" حرفاً. تغييرات الخط والحجم واللون وB/I/U/S تخص هذا الجزء فقط، والمحاذاة تخص الفقرة أو الفقرات التي يقع فيها التحديد.":"لا يوجد نص محدد حالياً. التغييرات العامة ستُطبّق على المستند كله.";
+  el("selection_hint").textContent=active?"التحديد محفوظ: "+(selectedRange.end-selectedRange.start)+" حرفاً. سيبقى نطاق التنسيق نفسه حتى بعد اختيار الأدوات.":"لا يوجد نص محدد حالياً. التغييرات العامة ستُطبّق على المستند كله.";
+ }
+ function restoreEditorSelection(){
+  if(!hasTextSelection())return false;
+  const editor=el("document_text"),walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT);
+  let node,position=0,startPoint=null,endPoint=null;
+  while((node=walker.nextNode())){
+   const next=position+node.nodeValue.length;
+   if(!startPoint&&selectedRange.start<=next)startPoint={node,offset:Math.max(0,selectedRange.start-position)};
+   if(selectedRange.end<=next){endPoint={node,offset:Math.max(0,selectedRange.end-position)};break}
+   position=next;
+  }
+  if(!startPoint||!endPoint)return false;
+  const range=document.createRange();
+  range.setStart(startPoint.node,Math.min(startPoint.offset,startPoint.node.nodeValue.length));
+  range.setEnd(endPoint.node,Math.min(endPoint.offset,endPoint.node.nodeValue.length));
+  editor.focus({preventScroll:true});
+  const selection=window.getSelection();
+  selection.removeAllRanges();selection.addRange(range);
+  return true;
+ }
+ function restoreSelectionAfterControl(){
+  requestAnimationFrame(()=>restoreEditorSelection());
  }
  el("document_text").addEventListener("keyup",()=>rememberSelection(true));
  el("document_text").addEventListener("mouseup",()=>rememberSelection(true));
@@ -533,13 +558,20 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  }
 
  function applySelectedStyle(extra={}){if(!hasTextSelection()){status("حدّد النص أولاً داخل مربع تحرير المستند.");return false}snapshot();rewriteSelectedStyles(extra);schedule();status("تم تطبيق التغيير على النص المحدد فقط ✓");return true;}
- el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(el("apply_selection_color").checked&&color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);if(!Object.keys(style).length){status("اختر لوناً أو خطاً أو حجماً أولاً.");return}applySelectedStyle(style)});
- el("clear_selection_style").addEventListener("click",()=>{const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً.");return}snapshot();rewriteSelectedStyles({},true);schedule();status("تمت إزالة التنسيقات من الجزء المحدد فقط.")});
- document.addEventListener("pointerdown",event=>{if(event.target.closest(".text-format-panel input,.text-format-panel select,.text-format-panel button,#inline-text-controls input,#inline-text-controls select,#inline-text-controls button"))rememberSelection(true)},true);
- el("bold_selection").addEventListener("click",()=>toggleSelectedStyle("bold"));
- el("italic_selection").addEventListener("click",()=>toggleSelectedStyle("italic"));
- el("underline_selection").addEventListener("click",()=>toggleSelectedStyle("underline"));
- el("strike_selection").addEventListener("click",()=>toggleSelectedStyle("strike"));
+ el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(el("apply_selection_color").checked&&color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);if(!Object.keys(style).length){status("اختر لوناً أو خطاً أو حجماً أولاً.");return}if(applySelectedStyle(style))restoreSelectionAfterControl()});
+ el("clear_selection_style").addEventListener("click",()=>{const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً.");return}snapshot();rewriteSelectedStyles({},true);schedule();status("تمت إزالة التنسيقات من الجزء المحدد فقط.");restoreSelectionAfterControl()});
+ document.addEventListener("pointerdown",event=>{
+  const control=event.target.closest(".text-format-panel input,.text-format-panel select,.text-format-panel button,#inline-text-controls input,#inline-text-controls select,#inline-text-controls button");
+  if(control)rememberSelection(true);
+ },true);
+ // Reapply the saved range after native selects and color pickers finish changing.
+ document.addEventListener("change",event=>{
+  if(event.target.closest("#inline-text-controls,.text-format-panel"))restoreSelectionAfterControl();
+ },true);
+ el("bold_selection").addEventListener("click",()=>{toggleSelectedStyle("bold");restoreSelectionAfterControl()});
+ el("italic_selection").addEventListener("click",()=>{toggleSelectedStyle("italic");restoreSelectionAfterControl()});
+ el("underline_selection").addEventListener("click",()=>{toggleSelectedStyle("underline");restoreSelectionAfterControl()});
+ el("strike_selection").addEventListener("click",()=>{toggleSelectedStyle("strike");restoreSelectionAfterControl()});
  el("undo").addEventListener("click",()=>{if(!history.length)return;const restored=history.pop();const previousText=restored._document_text;delete restored._document_text;options=restored;if(typeof previousText==="string"){setDocumentText(previousText);lastTextValue=previousText;}renderHeadingLines(headingLines);showValues();schedule()});
  el("reset").addEventListener("click",()=>{snapshot();const currentText=getDocumentText();options={...defaults,heading_overrides:{},margin_top:2,margin_bottom:2,margin_left:2,margin_right:2};setDocumentText(currentText);renderHeadingLines(headingLines);showValues();schedule()});
  el("back").addEventListener("click",async()=>{
