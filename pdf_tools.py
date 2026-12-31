@@ -301,31 +301,70 @@ def _iloveapi_office_to_pdf(path, out):
 
 
 def _pdf_to_editable_docx(source, output):
-    """Convert PDF directly to editable DOCX using the local open-source pdf2docx engine."""
-    try:
-        from pdf2docx import Converter
-    except ImportError as exc:
-        raise ValueError("محرك التحويل المجاني غير مثبت على الخادم (pdf2docx).") from exc
+    """Convert PDF directly to editable DOCX through the free self-hosted router."""
+    import requests
 
     source = Path(source)
     output = Path(output)
     if source.stat().st_size > MAX_INPUT:
         raise ValueError("حجم ملف PDF يتجاوز الحد المسموح.")
-    try:
-        import fitz
-        with fitz.open(str(source)) as pdf:
-            if pdf.is_encrypted:
-                raise ValueError("ملف PDF محمي بكلمة مرور. أزل الحماية ثم أعد المحاولة.")
-            page_count = len(pdf)
-            if page_count < 1:
-                raise ValueError("ملف PDF لا يحتوي على صفحات.")
-            if page_count > 100:
-                raise ValueError("الحد الأقصى للتحويل المجاني المحلي 100 صفحة.")
-        converter = Converter(str(source))
+
+    router_url = os.getenv("PDF_ROUTER_URL", "").strip().rstrip("/")
+    router_token = os.getenv("PDF_ROUTER_TOKEN", "").strip()
+    if router_url:
+        if not router_token:
+            raise ValueError("خدمة التحويل المجانية مفعّلة لكن مفتاح PDF_ROUTER_TOKEN غير مضبوط.")
         try:
-            converter.convert(str(output), start=0, end=None, multi_processing=False)
-        finally:
-            converter.close()
+            with source.open("rb") as stream:
+                response = requests.post(
+                    router_url + "/v1/pdf-to-word",
+                    headers={"X-PDF-Router-Token": router_token},
+                    files={"file": (source.name, stream, "application/pdf")},
+                    timeout=(20, 300),
+                )
+            response.raise_for_status()
+            payload = response.content
+            if not payload.startswith(b"PK"):
+                raise ValueError("خدمة التحويل أعادت ملفاً ليس بصيغة Word.")
+            output.write_bytes(payload)
+        except requests.HTTPError as exc:
+            status = getattr(exc.response, "status_code", None)
+            detail = ""
+            try:
+                detail = exc.response.json().get("detail", "")
+            except Exception:
+                pass
+            raise ValueError(f"تعذر التحويل عبر الخدمة المجانية (HTTP {status})" + (f": {detail}" if detail else ".")) from exc
+        except requests.RequestException as exc:
+            raise ValueError("تعذر الاتصال بخدمة التحويل المجانية. تحقق من إعداد PDF_ROUTER_URL.") from exc
+    else:
+        try:
+            from pdf2docx import Converter
+        except ImportError as exc:
+            raise ValueError("محرك التحويل المجاني غير مثبت، ولم يتم ضبط PDF_ROUTER_URL.") from exc
+        try:
+            import fitz
+            with fitz.open(str(source)) as pdf:
+                if pdf.is_encrypted:
+                    raise ValueError("ملف PDF محمي بكلمة مرور. أزل الحماية ثم أعد المحاولة.")
+                page_count = len(pdf)
+                if page_count < 1:
+                    raise ValueError("ملف PDF لا يحتوي على صفحات.")
+                if page_count > 100:
+                    raise ValueError("الحد الأقصى للتحويل المجاني المحلي 100 صفحة.")
+            converter = Converter(str(source))
+            try:
+                converter.convert(str(output), start=0, end=None, multi_processing=False)
+            finally:
+                converter.close()
+        except ValueError:
+            output.unlink(missing_ok=True)
+            raise
+        except Exception as exc:
+            output.unlink(missing_ok=True)
+            raise ValueError("تعذر تحويل هذا PDF بالمحرك المحلي المجاني: " + str(exc)[:220]) from exc
+
+    try:
         if not output.exists() or output.stat().st_size < 500:
             raise ValueError("لم ينتج محرك التحويل ملف Word صالحاً.")
         with zipfile.ZipFile(output) as archive:
@@ -334,12 +373,9 @@ def _pdf_to_editable_docx(source, output):
             bad = archive.testzip()
             if bad:
                 raise ValueError("ملف Word الناتج تالف.")
-    except ValueError:
+    except Exception:
         output.unlink(missing_ok=True)
         raise
-    except Exception as exc:
-        output.unlink(missing_ok=True)
-        raise ValueError("تعذر تحويل هذا PDF بالمحرك المحلي المجاني: " + str(exc)[:220]) from exc
 
 
 def _word_to_pdf(path, out):
@@ -615,7 +651,7 @@ def _process_file(uid, chat, op, path):
             raise ValueError("أرسل ملف PDF.")
         out = folder / (stem + ".docx")
         _pdf_to_editable_docx(path, out)
-        _send(uid, chat, out, "📝 تم تحويل PDF إلى Word مباشرةً بمحرك محلي مجاني. راجع الصفحات والرسومات بعد الفتح؛ قد تختلف بعض التفاصيل بحسب بنية PDF.")
+        _send(uid, chat, out, "📝 تم تحويل PDF إلى Word عبر محرك التحويل المجاني. راجع ترتيب الصفحات والرسومات بعد الفتح؛ قد تختلف بعض التفاصيل بحسب بنية PDF.")
     elif op == "docx_pdf":
         if ext != ".docx": raise ValueError("أرسل ملف Word بصيغة DOCX.")
         out = folder / (stem + ".pdf")
