@@ -181,7 +181,7 @@ function homeKeyboard(env, workerOrigin) {
   const calculatorUrl = `${workerOrigin}/calculator/`;
   return { inline_keyboard: [
     [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: calculatorUrl } }],
-    [{ text: "📄 أدوات بي دي إف", callback_data: "pdf:menu" }],
+    [{ text: "📄 أدوات PDF", callback_data: "pdf:menu" }],
     [{ text: "منصة UASE التعليمية ✈️", web_app: { url: PLATFORM_URL } }]
   ] };
 }
@@ -1050,7 +1050,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   const chatId=callback.message.chat.id,userId=callback.from.id,data=callback.data||"",mid=callback.message.message_id;
   await answerCallback(env,callback.id);
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
-  if(data==="pdf:menu") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات بي دي إف\n\nاختر الأداة المطلوبة. الحد الأقصى لملف بي دي إف المراد تحويله إلى وورد هو 19 MB، وبقية الأدوات 10 MB.",pdfKeyboard()); return; }
+  if(data==="pdf:menu") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات PDF\n\nاختر الأداة المطلوبة. الحد الأقصى لملف بي دي إف المراد تحويله إلى وورد هو 19 MB، وبقية الأدوات 10 MB.",pdfKeyboard()); return; }
   if(data==="pdf:cancel" || data==="pdf:word:cancel") { await setState(env.DB,userId,""); await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run(); await env.DB.prepare("DELETE FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).run(); await editMessage(env,chatId,mid,"تم إلغاء عملية بي دي إف.",pdfKeyboard()); return; }
   if(data==="pdf:preview:refresh") { try { await previewPendingDocument(env,chatId,userId); } catch(error) { await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذرت المعاينة.")); } return; }
   if(data==="pdf:preview:custom") {
