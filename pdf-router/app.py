@@ -4,6 +4,7 @@ import asyncio
 import base64
 import io
 import json
+import logging
 import os
 import time
 from collections import defaultdict
@@ -28,7 +29,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-APP_VERSION = "pdf-smart-router-experimental-0.1.0"
+APP_VERSION = "pdf-smart-router-experimental-0.1.1"
 MAX_UPLOAD_MB = int(os.getenv("PDF_MAX_UPLOAD_MB", "40"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 MAX_BATCH_MB = int(os.getenv("PDF_MAX_BATCH_MB", "60"))
@@ -448,8 +449,18 @@ async def root():
 
 @app.get("/health")
 async def health():
+    try:
+        from pdf2docx import Converter as _Pdf2DocxConverter
+        pdf2docx_ready = True
+        pdf2docx_error = None
+    except Exception as exc:
+        pdf2docx_ready = False
+        pdf2docx_error = type(exc).__name__ + ": " + str(exc)[:180]
     return {"status": "online", "version": APP_VERSION,
-            "engines": {"local": "ready", "stirling_configured": bool(_urls("STIRLING_URLS")),
+            "engines": {"local": "ready" if pdf2docx_ready else "unavailable",
+                        "pdf2docx_ready": pdf2docx_ready, "pdf2docx_error": pdf2docx_error,
+                        "pymupdf_version": getattr(fitz, "__doc__", "")[:80],
+                        "stirling_configured": bool(_urls("STIRLING_URLS")),
                         "gotenberg_configured": bool(_urls("GOTENBERG_URLS")),
                         "pdfconversionapi_configured": bool(os.getenv("PDFCONVERSIONAPI_KEY")),
                         "pdfbear_configured": bool(os.getenv("PDFBEAR_API_KEY"))},
@@ -479,7 +490,8 @@ async def pdf_to_word(file: UploadFile = File(...), x_pdf_router_token: str | No
         except HTTPException:
             raise
         except Exception as exc:
-            raise HTTPException(502, "تعذر تحويل PDF إلى Word بالمحرك المحلي المجاني: " + str(exc)[:220]) from exc
+            logging.exception("PDF-to-DOCX conversion failed")
+            raise HTTPException(502, "تعذر تحويل PDF إلى Word بالمحرك المحلي المجاني: " + type(exc).__name__ + ": " + str(exc)[:220]) from exc
     name = Path(file.filename or "document.pdf").stem[:100] + ".docx"
     return _pdf_response(result, name, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
