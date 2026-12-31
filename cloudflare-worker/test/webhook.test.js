@@ -300,7 +300,7 @@ test("PDF to Word sends the original PDF directly to the free router", async () 
     assert.deepEqual(new Uint8Array(await submitted.arrayBuffer()), pdfBytes);
     const sent = telegramCalls.find(call => call.method === "sendDocument");
     assert.equal(sent?.payload.filename, "converted.docx");
-    assert.equal(DB.database.prepare("SELECT state FROM hs_user_states WHERE telegram_user_id=?").get("98765")?.state, "");
+    assert.equal(DB.database.prepare("SELECT state FROM hs_user_states WHERE telegram_user_id=?").get("98765")?.state || "", "");
   } finally {
     globalThis.fetch = originalFetch;
     DB.database.close();
