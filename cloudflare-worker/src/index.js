@@ -639,7 +639,7 @@ async function handlePdfEditorApi(request,env) {
   const userId=await validatePdfEditorInitData(body?.initData,env.TELEGRAM_BOT_TOKEN);
   if(!userId) return json({ok:false,error:"تعذر التحقق من جلسة Telegram. افتح المحرر من البوت مرة أخرى."},401);
   const row=await env.DB.prepare("SELECT text_value,source_name,operation,chat_id FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
-  if(!row) return json({ok:false,error:"انتهت جلسة الملف. أعد إرسال النص أو PDF."},404);
+  if(!row) return json({ok:false,error:"انتهت جلسة الملف. أعد إرسال النص أو ملف بي دي إف."},404);
   const {sourceOperation,colorMode,layoutOptions:stored}=pendingDocumentFields(row);
   const options=clampEditorOptions({...stored,...(body.options||{}),...(typeof body.alignment==="string"?{alignment:body.alignment}:{})});
   if(body.action==="config") {
@@ -1079,7 +1079,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
       await showPanel(env,chatId,userId,"⚠️ لم أتمكن من إعادة إرسال ملف المعاينة.\n\n"+reason,{
         inline_keyboard:[
           [{text:"🔄 إعادة إرسال المعاينة",callback_data:"pdf:smart:back"}],
-          [{text:"⬅️ قائمة أدوات PDF",callback_data:"pdf:menu"}]
+          [{text:"⬅️ قائمة أدوات بي دي إف",callback_data:"pdf:menu"}]
         ]
       });
     }
@@ -1100,7 +1100,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   if(data==="pdf:merge:finish") {
     const row = await env.DB.prepare("SELECT files_json FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).first();
     const files = JSON.parse(row?.files_json || "[]");
-    if (files.length < 2) { await editMessage(env,chatId,mid,"أضف ملفي PDF على الأقل قبل الدمج.",{inline_keyboard:[[ {text:"❌ إلغاء",callback_data:"pdf:cancel"} ]]}); return; }
+    if (files.length < 2) { await editMessage(env,chatId,mid,"أضف ملفي بي دي إف على الأقل قبل الدمج.",{inline_keyboard:[[ {text:"❌ إلغاء",callback_data:"pdf:cancel"} ]]}); return; }
     try {
       await editMessage(env,chatId,mid,"⏳ جارٍ تنزيل الملفات ودمجها...");
       const uploads = [];
