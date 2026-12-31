@@ -480,11 +480,12 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   };
   const start=offset(range.startContainer,range.startOffset);
   const end=offset(range.endContainer,range.endOffset);
-  selectedRange={start:Math.min(start,end),end:Math.max(start,end)};
-  const active=selectedRange.end>selectedRange.start;
+  const nextRange={start:Math.min(start,end),end:Math.max(start,end)};
   // Do not replace a valid text selection with a collapsed caret when Android
   // temporarily collapses the browser selection while a toolbar control opens.
-  if(!active&&document.activeElement!==editor&&hasTextSelection())return;
+  if(nextRange.end===nextRange.start&&document.activeElement!==editor&&hasTextSelection())return;
+  selectedRange=nextRange;
+  const active=selectedRange.end>selectedRange.start;
   syncTextFormatButtons();
   el("selection_hint").textContent=active?"التحديد محفوظ: "+(selectedRange.end-selectedRange.start)+" حرفاً. سيبقى نطاق التنسيق نفسه حتى بعد اختيار الأدوات.":"لا يوجد نص محدد حالياً. التغييرات العامة ستُطبّق على المستند كله.";
  }
