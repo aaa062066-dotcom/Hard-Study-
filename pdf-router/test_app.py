@@ -57,8 +57,8 @@ class PdfRouterUnitTests(unittest.TestCase):
     def test_inline_bold_and_italic_are_rendered_in_pdf_and_docx(self):
         source = "Heading\nRegular bold italic"
         styles = [
-            {"start": 8, "end": 12, "bold": True},
-            {"start": 13, "end": 19, "italic": True},
+            {"start": 15, "end": 19, "bold": True},
+            {"start": 20, "end": 26, "italic": True},
         ]
         pdf_bytes = _text_to_pdf(source, inline_styles=styles)
         with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf:
