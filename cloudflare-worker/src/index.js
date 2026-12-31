@@ -213,7 +213,7 @@ const DEFAULT_PDF_ROUTER_URL = "https://hard-study-pdf-router-production.up.rail
 async function callPdfRouter(env, operation, fields, upload) {
   let base = String(env.PDF_ROUTER_URL || DEFAULT_PDF_ROUTER_URL);
   while (base.endsWith("/")) base = base.slice(0, -1);
-  if (!base || !env.PDF_ROUTER_TOKEN) throw new Error("خدمة PDF غير مربوطة بالكامل. تحقق من إعدادات Preview.");
+  if (!base || !env.PDF_ROUTER_TOKEN) throw new Error("خدمة التحويل غير مرتبطة بالكامل. تحقق من إعدادات النسخة التجريبية.");
   const form = new FormData();
   for (const [key, value] of Object.entries(fields || {})) form.append(key, String(value));
   if (Array.isArray(upload)) {
@@ -258,7 +258,7 @@ async function callPdfRouter(env, operation, fields, upload) {
           lastResponse = health;
           if (attempt < 3) { await new Promise(resolve => setTimeout(resolve, delays[attempt])); continue; }
         } else {
-          throw new Error("تعذر تهيئة خدمة PDF (HTTP " + health.status + ").");
+          throw new Error("تعذر تهيئة خدمة التحويل (HTTP " + health.status + ").");
         }
       }
       if (!routerReady) continue;
@@ -278,8 +278,8 @@ async function callPdfRouter(env, operation, fields, upload) {
         const body = await response.json();
         detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
       } catch { detail = await response.text().catch(() => ""); }
-      if (response.status === 503) throw new Error("تعذرت المعالجة مؤقتاً لأن خدمة PDF تستيقظ أو أن محرك هذه العملية غير متاح. حاول مرة أخرى بعد لحظات.");
-      if (response.status === 401 || response.status === 403) throw new Error("فشل التحقق من اتصال خدمة PDF. تحقق من Secret الخاص بالنسخة التجريبية.");
+      if (response.status === 503) throw new Error("تعذرت المعالجة مؤقتاً لأن خدمة التحويل لم تصبح جاهزة بعد أو أن محرك هذه العملية غير متاح. حاول مرة أخرى بعد لحظات.");
+      if (response.status === 401 || response.status === 403) throw new Error("تعذر التحقق من اتصال خدمة التحويل. تحقق من المفتاح السري للنسخة التجريبية.");
       throw new Error((detail || ("تعذرت المعالجة (HTTP " + response.status + ").")).slice(0, 350));
     } catch (error) {
       if (error instanceof Error && /فشل التحقق|تعذرت المعالجة|محرك هذه العملية/.test(error.message)) throw error;
@@ -290,8 +290,8 @@ async function callPdfRouter(env, operation, fields, upload) {
       }
     }
   }
-  if (lastResponse) throw new Error("خدمة PDF لم تستجب بعد محاولات إعادة الاتصال (HTTP " + lastResponse.status + "). انتظر قليلاً ثم أعد المحاولة.");
-  throw new Error("تعذر الاتصال بخدمة PDF بعد عدة محاولات: " + String(lastNetworkError?.message || "اتصال غير متاح").slice(0, 180));
+  if (lastResponse) throw new Error("خدمة التحويل لم تستجب بعد محاولات إعادة الاتصال (HTTP " + lastResponse.status + "). انتظر قليلاً ثم أعد المحاولة.");
+  throw new Error("تعذر الاتصال بخدمة التحويل بعد عدة محاولات: " + String(lastNetworkError?.message || "اتصال غير متاح").slice(0, 180));
 }
 async function sendTelegramDocument(env, chatId, bytes, filename, mimeType) {
   const form = new FormData();
