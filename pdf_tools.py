@@ -380,7 +380,7 @@ def _pdf_to_editable_docx(source, output):
 
 def _word_to_pdf(path, out):
     if Path(path).suffix.lower() != ".docx":
-        raise ValueError("أرسل ملف Word بصيغة DOCX.")
+        raise ValueError("أرسل مستند وورد بصيغة DOCX.")
     _iloveapi_office_to_pdf(path, out)
 
 
@@ -786,7 +786,7 @@ def handle_callback(q):
         elif data == "pdf:word:start":
             prefs = {"font": "Arial", "size": 14, "headings": True}
             UPLOADS[uid] = {"prefs": prefs}
-            SHOW(chat, "🔤 اختر نوع الخط لملف Word:", _kb([
+            SHOW(chat, "🔤 اختر نوع الخط لمستند وورد:", _kb([
                 [("Arial", "pdf:font:Arial"), ("Times New Roman", "pdf:font:Times New Roman")],
                 [("Calibri", "pdf:font:Calibri"), ("Traditional Arabic", "pdf:font:Traditional Arabic")],
             ]), uid)
@@ -806,7 +806,7 @@ def handle_callback(q):
             prefs["headings"] = data.endswith("yes")
             STATES[uid] = "pdf:text:docx"
             UPLOADS.setdefault(uid, {"prefs": prefs})["text_parts"] = []
-            SHOW(chat, "✍️ أرسل النص على رسالة واحدة أو عدة رسائل.\n\nبعد الانتهاء اضغط «إنشاء ملف Word».", _kb([
+            SHOW(chat, "✍️ أرسل النص على رسالة واحدة أو عدة رسائل.\n\nبعد الانتهاء اضغط «إنشاء مستند وورد».", _kb([
                 [("✅ إنشاء ملف Word", "pdf:text:finish")],
                 [("⬅️ رجوع", "pdf:menu")],
             ]), uid)
@@ -936,7 +936,7 @@ def handle_text(m):
         return True
     parts.append(txt)
     fmt = state.split(":")[-1]
-    label = "Word" if fmt == "docx" else "PDF"
+    label = "مستند وورد" if fmt == "docx" else "PDF"
     SHOW(chat, f"✅ استلمت الجزء رقم {len(parts)} ({sum(len(x) for x in parts)} حرفاً).\nأرسل جزءاً آخر أو اضغط إنشاء {label}.", _kb([
         [(f"✅ إنشاء {label}", "pdf:text:finish")],
         [("⬅️ رجوع", "pdf:menu")],
