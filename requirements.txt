@@ -8,3 +8,4 @@ arabic-reshaper>=3.0,<4
 python-bidi>=0.4,<1
 pytesseract>=0.3.13,<1
 pdf2docx==0.5.8
+requests>=2.32,<3
