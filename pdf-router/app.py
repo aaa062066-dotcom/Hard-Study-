@@ -258,6 +258,34 @@ async def _post_provider(url: str, path: str, filename: str, data: bytes,
         return result
 
 
+
+
+def _pdf_to_editable_docx(data: bytes) -> bytes:
+    """Free, self-hosted PDF-to-DOCX conversion. No third-party API or paid quota."""
+    from pdf2docx import Converter
+    _verify_pdf(data)
+    with fitz.open(stream=data, filetype="pdf") as source:
+        if source.is_encrypted:
+            raise HTTPException(400, "ملف PDF محمي بكلمة مرور.")
+        if len(source) > 100:
+            raise HTTPException(413, "الحد الأقصى للتحويل المجاني المحلي 100 صفحة.")
+    with tempfile.TemporaryDirectory(prefix="hs-pdf2docx-") as temp_dir:
+        input_path = Path(temp_dir) / "source.pdf"
+        output_path = Path(temp_dir) / "converted.docx"
+        input_path.write_bytes(data)
+        converter = Converter(str(input_path))
+        try:
+            converter.convert(str(output_path), start=0, end=None, multi_processing=False)
+        finally:
+            converter.close()
+        if not output_path.is_file() or output_path.stat().st_size < 500:
+            raise RuntimeError("محرك التحويل لم ينتج ملف Word صالحاً.")
+        result = output_path.read_bytes()
+    if not result.startswith(b"PK"):
+        raise RuntimeError("صيغة ملف Word الناتج غير صحيحة.")
+    return result
+
+
 async def _gotenberg_convert(url: str, filename: str, data: bytes) -> bytes:
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT, follow_redirects=True) as client:
         response = await client.post(
@@ -432,11 +460,29 @@ async def health():
 async def capabilities():
     return {
         "local": ["merge", "split", "compress", "images_to_pdf", "text_to_pdf", "text_to_word", "extract_text"],
-        "remote": ["word_to_pdf", "pdf_to_word", "ocr", "remote_compress"],
+        "local": ["merge", "split", "compress", "images_to_pdf", "text_to_pdf", "text_to_word", "extract_text", "pdf_to_word"],
+        "remote": ["word_to_pdf", "ocr", "remote_compress"],
         "configured": {"stirling": len(_urls("STIRLING_URLS")), "gotenberg": len(_urls("GOTENBERG_URLS")),
                        "pdfconversionapi": bool(os.getenv("PDFCONVERSIONAPI_KEY")), "pdfbear": bool(os.getenv("PDFBEAR_API_KEY"))},
         "note": "Remote operations are enabled only when an optional provider URL or free-tier API key is configured."
     }
+
+
+
+
+@app.post("/v1/pdf-to-word")
+async def pdf_to_word(file: UploadFile = File(...), x_pdf_router_token: str | None = Header(default=None)):
+    _auth(x_pdf_router_token)
+    data = await _read_upload(file)
+    async with JOB_SEMAPHORE:
+        try:
+            result = await asyncio.to_thread(_pdf_to_editable_docx, data)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(502, "تعذر تحويل PDF إلى Word بالمحرك المحلي المجاني: " + str(exc)[:220]) from exc
+    name = Path(file.filename or "document.pdf").stem[:100] + ".docx"
+    return _pdf_response(result, name, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
 
 @app.post("/v1/merge")
