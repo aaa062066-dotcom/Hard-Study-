@@ -728,8 +728,6 @@ def handle_callback(q):
                 STATES[uid] = "pdf:upload:images_pdf"
                 UPLOADS[uid] = []
                 SHOW(chat, "🖼️ أرسل الصور واحدة تلو الأخرى.\n\nسأجمعها كلها في ملف PDF واحد وبالترتيب الذي ترسلها به.", _kb([[("✅ إنهاء الصور وإنشاء PDF", "pdf:images:finish")],[("⬅️ رجوع", "pdf:menu")]]), uid)
-            elif op == "pdf_docx":
-                SHOW(chat, "⚠️ تحويل PDF إلى Word غير متاح حالياً عبر واجهة iLoveAPI الرسمية.\n\nيمكنك إجراء التحويل مباشرة من موقع iLovePDF:\n" + _pdf_to_word_url(), _back_kb(), uid)
             else:
                 _begin_upload(chat, uid, op)
         elif data == "pdf:word:start":
