@@ -462,8 +462,33 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   el(gridId).addEventListener("click",event=>{const button=event.target.closest("button[data-value]");if(!button)return;snapshot();options[key]=key==="border_width"?Number(button.dataset.value):button.dataset.value;el(key).value=options[key];syncChoiceGrids();schedule(0)});
  }
  el("font_category").addEventListener("change",()=>{const group=el("font_category").value;const labels={formal:"رسمي",traditional:"تقليدي",decorative:"تجميلي",arabic:"عربي"};for(const optgroup of el("font_name").querySelectorAll("optgroup"))optgroup.hidden=optgroup.label!==labels[group];const first=el("font_name").querySelector("optgroup:not([hidden]) option");if(first){snapshot();el("font_name").value=first.value;if(hasTextSelection())applySelectedStyle({font_name:first.value});else{options.font_name=first.value;schedule()}}});
- function rememberSelection(){const editor=el("document_text"),selection=window.getSelection();if(!selection||!selection.rangeCount||!editor.contains(selection.anchorNode)||!editor.contains(selection.focusNode))return;const offset=(node,position)=>{const range=document.createRange();range.selectNodeContents(editor);range.setEnd(node,position);return range.toString().length};const a=offset(selection.anchorNode,selection.anchorOffset),b=offset(selection.focusNode,selection.focusOffset);selectedRange={start:Math.min(a,b),end:Math.max(a,b)};const active=selectedRange.end>selectedRange.start;syncTextFormatButtons();el("selection_hint").textContent=active?"وضع تنسيق التحديد مفعّل: "+(selectedRange.end-selectedRange.start)+" حرفاً. تغييرات الخط والحجم واللون وB/I/U/S تخص هذا الجزء فقط، والمحاذاة تخص الفقرة أو الفقرات التي يقع فيها التحديد.":"لا يوجد نص محدد حالياً. التغييرات العامة ستُطبّق على المستند كله."}
- el("document_text").addEventListener("keyup",rememberSelection);el("document_text").addEventListener("mouseup",rememberSelection);document.addEventListener("selectionchange",rememberSelection);
+ function rememberSelection(force=false){
+  const editor=el("document_text"),selection=window.getSelection();
+  // Android/Chromium may collapse the visible browser selection when a formatting
+  // control receives focus. Keep the last editor range instead of replacing it.
+  if(!force&&document.activeElement!==editor)return;
+  if(!selection||!selection.rangeCount)return;
+  const range=selection.getRangeAt(0);
+  if(!editor.contains(range.startContainer)||!editor.contains(range.endContainer))return;
+  // Use the normalized DOM range (start/end), not anchor/focus. In RTL text
+  // anchor and focus are commonly reversed, which can otherwise corrupt offsets.
+  const offset=(node,position)=>{
+   const before=document.createRange();
+   before.selectNodeContents(editor);
+   before.setEnd(node,position);
+   return before.toString().length;
+  };
+  const start=offset(range.startContainer,range.startOffset);
+  const end=offset(range.endContainer,range.endOffset);
+  selectedRange={start:Math.min(start,end),end:Math.max(start,end)};
+  const active=selectedRange.end>selectedRange.start;
+  syncTextFormatButtons();
+  el("selection_hint").textContent=active?"وضع تنسيق التحديد مفعّل: "+(selectedRange.end-selectedRange.start)+" حرفاً. تغييرات الخط والحجم واللون وB/I/U/S تخص هذا الجزء فقط، والمحاذاة تخص الفقرة أو الفقرات التي يقع فيها التحديد.":"لا يوجد نص محدد حالياً. التغييرات العامة ستُطبّق على المستند كله.";
+ }
+ el("document_text").addEventListener("keyup",()=>rememberSelection(true));
+ el("document_text").addEventListener("mouseup",()=>rememberSelection(true));
+ el("document_text").addEventListener("touchend",()=>rememberSelection(true),{passive:true});
+ document.addEventListener("selectionchange",()=>rememberSelection(false));
  el("document_text").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();document.execCommand("insertText",false,"\n")}});
  el("document_text").addEventListener("paste",event=>{event.preventDefault();const text=event.clipboardData?.getData("text/plain")||"";document.execCommand("insertText",false,text)});
  el("document_text").addEventListener("beforeinput",()=>{if(!textEditSnapshot){snapshot();textEditSnapshot=true}});
@@ -510,7 +535,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  function applySelectedStyle(extra={}){if(!hasTextSelection()){status("حدّد النص أولاً داخل مربع تحرير المستند.");return false}snapshot();rewriteSelectedStyles(extra);schedule();status("تم تطبيق التغيير على النص المحدد فقط ✓");return true;}
  el("apply_selection").addEventListener("click",()=>{const style={};const color=el("selection_color").value,font=el("selection_font").value,size=el("selection_size").value;if(el("apply_selection_color").checked&&color)style.color=color;if(font)style.font_name=font;if(size)style.font_size=Number(size);if(!Object.keys(style).length){status("اختر لوناً أو خطاً أو حجماً أولاً.");return}applySelectedStyle(style)});
  el("clear_selection_style").addEventListener("click",()=>{const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً.");return}snapshot();rewriteSelectedStyles({},true);schedule();status("تمت إزالة التنسيقات من الجزء المحدد فقط.")});
- document.addEventListener("pointerdown",event=>{if(event.target.closest(".text-format-panel input,.text-format-panel select,.text-format-panel button,#inline-text-controls input,#inline-text-controls select,#inline-text-controls button"))rememberSelection()},true);
+ document.addEventListener("pointerdown",event=>{if(event.target.closest(".text-format-panel input,.text-format-panel select,.text-format-panel button,#inline-text-controls input,#inline-text-controls select,#inline-text-controls button"))rememberSelection(true)},true);
  el("bold_selection").addEventListener("click",()=>toggleSelectedStyle("bold"));
  el("italic_selection").addEventListener("click",()=>toggleSelectedStyle("italic"));
  el("underline_selection").addEventListener("click",()=>toggleSelectedStyle("underline"));
