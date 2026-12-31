@@ -462,7 +462,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   el(gridId).addEventListener("click",event=>{const button=event.target.closest("button[data-value]");if(!button)return;snapshot();options[key]=key==="border_width"?Number(button.dataset.value):button.dataset.value;el(key).value=options[key];syncChoiceGrids();schedule(0)});
  }
  el("font_category").addEventListener("change",()=>{const group=el("font_category").value;const labels={formal:"رسمي",traditional:"تقليدي",decorative:"تجميلي",arabic:"عربي"};for(const optgroup of el("font_name").querySelectorAll("optgroup"))optgroup.hidden=optgroup.label!==labels[group];const first=el("font_name").querySelector("optgroup:not([hidden]) option");if(first){snapshot();el("font_name").value=first.value;if(hasTextSelection())applySelectedStyle({font_name:first.value});else{options.font_name=first.value;schedule()}}});
- function rememberSelection(force=false){
+ function rememberSelection(force=false,preserveExisting=false){
   const editor=el("document_text"),selection=window.getSelection();
   // Android/Chromium may collapse the visible browser selection when a formatting
   // control receives focus. Keep the last editor range instead of replacing it.
@@ -483,7 +483,7 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
   const nextRange={start:Math.min(start,end),end:Math.max(start,end)};
   // Do not replace a valid text selection with a collapsed caret when Android
   // temporarily collapses the browser selection while a toolbar control opens.
-  if(nextRange.end===nextRange.start&&document.activeElement!==editor&&hasTextSelection())return;
+  if(nextRange.end===nextRange.start&&hasTextSelection()&&(preserveExisting||document.activeElement!==editor))return;
   selectedRange=nextRange;
   const active=selectedRange.end>selectedRange.start;
   syncTextFormatButtons();
@@ -563,7 +563,9 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  el("clear_selection_style").addEventListener("click",()=>{const {start,end}=selectedRange;if(end<=start){status("حدّد النص أولاً.");return}snapshot();rewriteSelectedStyles({},true);schedule();status("تمت إزالة التنسيقات من الجزء المحدد فقط.");restoreSelectionAfterControl()});
  document.addEventListener("pointerdown",event=>{
   const control=event.target.closest(".text-format-panel input,.text-format-panel select,.text-format-panel button,#inline-text-controls input,#inline-text-controls select,#inline-text-controls button");
-  if(control)rememberSelection(true);
+  // A toolbar press must never replace a saved non-empty selection with
+  // the transient collapsed range Android may expose during pointerdown.
+  if(control)rememberSelection(true,true);
  },true);
  // Reapply the saved range after native selects and color pickers finish changing.
  document.addEventListener("change",event=>{
