@@ -241,7 +241,9 @@ async function callPdfRouter(env, operation, fields, upload) {
   };
   // Railway may put this free service to sleep. Wake it through its cheap
   // health endpoint before sending a potentially large multipart request.
-  const retryable = new Set([502, 503, 504]);
+  // A 502 from the router's PDF converter is an application error, not a cold-start signal.
+  // Do not repeat the expensive conversion; surface its diagnostic detail immediately.
+  const retryable = new Set([503, 504]);
   const delays = [1500, 3500, 7000];
   let lastResponse = null;
   let lastNetworkError = null;
