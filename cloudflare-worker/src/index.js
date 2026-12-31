@@ -187,27 +187,27 @@ function homeKeyboard(env, workerOrigin) {
 }
 function pdfKeyboard() {
   return { inline_keyboard: [
-    [{ text: "🗜️ ضغط ملف بي دي إف", callback_data: "pdf:op:compress" }, { text: "📃 استخراج النص من ملف", callback_data: "pdf:op:extract_text" }],
-    [{ text: "📎 دمج ملفات بي دي إف", callback_data: "pdf:op:merge" }, { text: "✂️ تقسيم ملف بي دي إف", callback_data: "pdf:op:split" }],
-    [{ text: "🖼️ إنشاء ملف بي دي إف من صور", callback_data: "pdf:op:images_to_pdf" }],
-    [{ text: "✍️ إنشاء بي دي إف من نص", callback_data: "pdf:op:text_to_pdf" }, { text: "📝 إنشاء وورد من نص", callback_data: "pdf:op:text_to_word" }],
-    [{ text: "PDF → Word", callback_data: "pdf:op:pdf_to_word" }],
-    [{ text: "Word → PDF (Unavailable)", callback_data: "pdf:op:word_to_pdf" }],
+    [{ text: "🗜️ ضغط ملف 📑 PDF", callback_data: "pdf:op:compress" }, { text: "📑 إستخراج نص من PDF", callback_data: "pdf:op:extract_text" }],
+    [{ text: "📎 دمج ملفات 📑 PDF", callback_data: "pdf:op:merge" }, { text: "✂️ تقسيم ملف 📑 PDF", callback_data: "pdf:op:split" }],
+    [{ text: "🖼️ إنشاء ملف 📑 PDF من صور", callback_data: "pdf:op:images_to_pdf" }],
+    [{ text: "📑 من نص إلى PDF", callback_data: "pdf:op:text_to_pdf" }, { text: "📝 إنشاء Word من نص", callback_data: "pdf:op:text_to_word" }],
+    [{ text: "📑 من PDF إلى Word", callback_data: "pdf:op:pdf_to_word" }],
+    [{ text: "📑 من Word إلى PDF", callback_data: "pdf:op:word_to_pdf" }],
     [{ text: "🔎 OCR للملفات الممسوحة", callback_data: "pdf:op:ocr" }],
     [{ text: "🏠 الرئيسية", callback_data: "nav:home" }]
   ] };
 }
 const PDF_PROMPTS = {
-  compress: "🗜️ أرسل ملف بي دي إف الذي تريد ضغطه. الحد الأقصى 10 MB.",
-  merge: "📎 أرسل ملفي بي دي إف أو أكثر واحداً تلو الآخر، ثم اضغط دمج الملفات.",
+  compress: "🗜️ أرسل ملف 📑 PDF الذي تريد ضغطه. الحد الأقصى 10 MB.",
+  merge: "📎 أرسل ملفي 📑 PDF أو أكثر واحداً تلو الآخر، ثم اضغط دمج الملفات.",
   split: "✂️ أرسل نطاق الصفحات أولاً، مثل 1-5 أو 3-3.",
-  extract_text: "📃 أرسل ملف بي دي إف لاستخراج النص منه. الحد الأقصى 10 MB.",
-  images_to_pdf: "🖼️ أرسل صورة بصيغة JPG أو PNG لإنشاء ملف بي دي إف منها. الحد الأقصى 10 MB.",
-  text_to_pdf: "✍️ أرسل النص أو ملف TXT. سأعرض لك معاينة كاملة لملف بي دي إف أولاً، ثم تستطيع تعديل التنسيق ومراجعتها قبل الإنشاء.",
+  extract_text: "📃 أرسل ملف 📑 PDF لاستخراج النص منه. الحد الأقصى 10 MB.",
+  images_to_pdf: "🖼️ أرسل صورة بصيغة JPG أو PNG لإنشاء ملف 📑 PDF منها. الحد الأقصى 10 MB.",
+  text_to_pdf: "✍️ أرسل النص أو ملف TXT. سأعرض لك معاينة كاملة لملف 📑 PDF أولاً، ثم تستطيع تعديل التنسيق ومراجعتها قبل الإنشاء.",
   text_to_word: "📝 أرسل النص أو ملف TXT. سأعرض لك معاينة كاملة للملف، ويمكنك تعديل التنسيق ومراجعته قبل إنشاء مستند وورد.",
-  pdf_to_word: "📕 أرسل ملف بي دي إف كمستند. سأحوّله إلى مستند وورد مع الحفاظ على تنسيق الصفحات قدر الإمكان.",
-  word_to_pdf: "📘 تحويل مستند وورد إلى بي دي إف متوقف حالياً، لعدم توفر محرك تحويل مجاني لهذه العملية.",
-  ocr: "🔎 أرسل ملف بي دي إف ممسوحاً ضوئياً لإجراء OCR. تتطلب هذه العملية محرك OCR مجاني مضبوط."
+  pdf_to_word: "📕 أرسل ملف 📑 PDF كمستند. سأحوّله إلى مستند وورد مع الحفاظ على تنسيق الصفحات قدر الإمكان.",
+  word_to_pdf: "📘 تحويل مستند وورد إلى 📑 PDF متوقف حالياً، لعدم توفر محرك تحويل مجاني لهذه العملية.",
+  ocr: "🔎 أرسل ملف 📑 PDF ممسوحاً ضوئياً لإجراء OCR. تتطلب هذه العملية محرك OCR مجاني مضبوط."
 };
 const DEFAULT_PDF_ROUTER_URL = "https://hard-study-pdf-router-production.up.railway.app";
 
@@ -330,7 +330,7 @@ async function processPdfMessage(env, message, operation) {
   try {
     if (operation === "merge") {
       const file = message.document;
-      if (!file?.file_id || !String(file.file_name || "").toLowerCase().endsWith(".pdf")) throw new Error("أرسل ملف بي دي إف كمستند.");
+      if (!file?.file_id || !String(file.file_name || "").toLowerCase().endsWith(".pdf")) throw new Error("أرسل ملف 📑 PDF كمستند.");
       if (Number(file.file_size || 0) > 10 * 1024 * 1024) throw new Error("الحد الأقصى لكل ملف 10 MB.");
       const row = await env.DB.prepare("SELECT files_json FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).first();
       const files = JSON.parse(row?.files_json || "[]");
@@ -363,10 +363,10 @@ async function processPdfMessage(env, message, operation) {
     }
     if (!file?.file_id) throw new Error("أرفق الملف المطلوب كمستند أو صورة.");
     const maxFileBytes = operation === "pdf_to_word" ? 19 * 1024 * 1024 : 10 * 1024 * 1024;
-    if (Number(file.file_size || 0) > maxFileBytes) throw new Error(operation === "pdf_to_word" ? "الحد الأقصى لملف بي دي إف المراد تحويله إلى وورد هو 19 MB." : "الحد الأقصى للملف 10 MB.");
+    if (Number(file.file_size || 0) > maxFileBytes) throw new Error(operation === "pdf_to_word" ? "الحد الأقصى لملف 📑 PDF المراد تحويله إلى وورد هو 19 MB." : "الحد الأقصى للملف 10 MB.");
     let filename = isPhoto ? "image.jpg" : String(file.file_name || "upload.bin");
     const lower = filename.toLowerCase();
-    if (["compress", "extract_text", "pdf_to_word", "ocr", "split"].includes(operation) && !lower.endsWith(".pdf")) throw new Error("هذه العملية تقبل ملفات بي دي إف فقط.");
+    if (["compress", "extract_text", "pdf_to_word", "ocr", "split"].includes(operation) && !lower.endsWith(".pdf")) throw new Error("هذه العملية تقبل ملفات 📑 PDF فقط.");
     if (operation === "word_to_pdf" && ![".doc", ".docx", ".odt", ".rtf"].some(ext => lower.endsWith(ext))) throw new Error("أرسل مستند وورد بصيغة DOC أو DOCX أو ODT أو RTF.");
     if (operation === "images_to_pdf" && !isPhoto && !String(file.mime_type || "").startsWith("image/") && ![".png", ".jpg", ".jpeg", ".webp"].some(ext => lower.endsWith(ext))) throw new Error("أرسل صورة JPG أو PNG أو WEBP.");
     const bytes = await telegramFileBytes(env, file.file_id);
@@ -557,9 +557,9 @@ function pendingDocumentFields(row) {
 }
 async function previewPendingDocument(env,chatId,userId) {
   const row=await env.DB.prepare("SELECT text_value,source_name,operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
-  if(!row) throw new Error("انتهت جلسة المعاينة. أعد إرسال النص أو ملف بي دي إف.");
+  if(!row) throw new Error("انتهت جلسة المعاينة. أعد إرسال النص أو ملف 📑 PDF.");
   const {sourceOperation,colorMode,layoutOptions}=pendingDocumentFields(row);
-  const kind=sourceOperation==="text_to_pdf"?"بي دي إف":"وورد";
+  const kind=sourceOperation==="text_to_pdf"?"📑 PDF":"وورد";
   await showPanel(env,chatId,userId,"⏳ جارٍ تحضير المستند وإعداد المعاينة...");
   const fields={text:row.text_value,font_size:layoutOptions.font_size||12,color_mode:colorMode,
     title_size:layoutOptions.title_size||18,h1_size:layoutOptions.h1_size||16,h2_size:layoutOptions.h2_size||14,
@@ -576,9 +576,9 @@ async function previewPendingDocument(env,chatId,userId) {
   const base=String(row.source_name||"document").replace(/\.[^.]+$/,"").replace(/[^\\w\\u0600-\\u06ff -]/g,"_").slice(0,55)||"document";
   const modeLabel=colorMode==="mono"?"لون موحّد":"ألوان متعددة";
   const layoutLabel=(layoutOptions.font_name||"Arial")+" · "+(layoutOptions.font_size||12)+" pt · "+(layoutOptions.page_size||"A4");
-  await showPanel(env,chatId,userId,"✅ اكتملت المعاينة، جارٍ إرسال ملف بي دي إف...");
+  await showPanel(env,chatId,userId,"✅ اكتملت المعاينة، جارٍ إرسال ملف 📑 PDF...");
   await sendTelegramDocument(env,chatId,bytes,"معاينة_"+base+".pdf","application/pdf");
-  await showPanel(env,chatId,userId,"📄 معاينة كاملة للملف: "+kind+"\n\nافتح ملف بي دي إف المرفق لمراجعة جميع الصفحات.\n\nنمط التنسيق: "+modeLabel+"\nالإعدادات: "+layoutLabel,{inline_keyboard:[
+  await showPanel(env,chatId,userId,"📄 معاينة كاملة للملف: "+kind+"\n\nافتح ملف 📑 PDF المرفق لمراجعة جميع الصفحات.\n\nنمط التنسيق: "+modeLabel+"\nالإعدادات: "+layoutLabel,{inline_keyboard:[
     [{text:"🧠 التنسيق الذكي",callback_data:"pdf:smart:menu"}],
     [{text:"📝 صفحة التحرير المباشر",web_app:{url:"https://hard-study-restore-main-menu-hard-study-bot.aaa062066.workers.dev/pdf-editor/"}}],
     [{text:"✅ اعتماد وإنشاء "+kind,callback_data:"pdf:word:approve"}],
@@ -640,7 +640,7 @@ async function handlePdfEditorApi(request,env) {
   const userId=await validatePdfEditorInitData(body?.initData,env.TELEGRAM_BOT_TOKEN);
   if(!userId) return json({ok:false,error:"تعذر التحقق من جلسة Telegram. افتح المحرر من البوت مرة أخرى."},401);
   const row=await env.DB.prepare("SELECT text_value,source_name,operation,chat_id FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
-  if(!row) return json({ok:false,error:"انتهت جلسة الملف. أعد إرسال النص أو ملف بي دي إف."},404);
+  if(!row) return json({ok:false,error:"انتهت جلسة الملف. أعد إرسال النص أو ملف 📑 PDF."},404);
   const {sourceOperation,colorMode,layoutOptions:stored}=pendingDocumentFields(row);
   const options=clampEditorOptions({...stored,...(body.options||{}),...(typeof body.alignment==="string"?{alignment:body.alignment}:{})});
   if(body.action==="config") {
@@ -672,7 +672,7 @@ async function handlePdfEditorApi(request,env) {
     });
     let previewImages;
     try { previewImages=JSON.parse(new TextDecoder().decode(imageBytes)); }
-    catch { throw new Error("تعذر قراءة صور معاينة بي دي إف."); }
+    catch { throw new Error("تعذر قراءة صور معاينة 📑 PDF."); }
     if(!Array.isArray(previewImages?.pages)||!previewImages.pages.length) throw new Error("لم يتم إنشاء صفحات المعاينة.");
     return new Response(JSON.stringify({...previewImages,alignment:options.alignment}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
   }
@@ -693,7 +693,7 @@ async function saveWordPreview(env, chatId, userId, textValue, sourceName, opera
 }
 async function createPendingWord(env,chatId,userId,requestedName=null) {
   const row=await env.DB.prepare("SELECT text_value,source_name,operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
-  if(!row) throw new Error("انتهت جلسة المعاينة. أعد إرسال النص أو ملف بي دي إف.");
+  if(!row) throw new Error("انتهت جلسة المعاينة. أعد إرسال النص أو ملف 📑 PDF.");
   const parts=String(row.operation||"text_to_word:multi").split(":");
   const sourceOperation=parts[0], colorMode=parts[1]==="mono"?"mono":"multi";
   let layoutOptions={};
@@ -702,7 +702,7 @@ async function createPendingWord(env,chatId,userId,requestedName=null) {
   const extension=isPdf?"pdf":"docx";
   const fallback=String(row.source_name || "document").replace(/\.[^.]+$/,"").trim() || "document";
   const filename=safePdfFilename(requestedName || fallback,fallback,extension);
-  await showPanel(env,chatId,userId,"⏳ جارٍ إنشاء ملف "+(isPdf?"بي دي إف":"وورد")+" بالتنسيق المعتمد...");
+  await showPanel(env,chatId,userId,"⏳ جارٍ إنشاء ملف "+(isPdf?"📑 PDF":"وورد")+" بالتنسيق المعتمد...");
   const fields={text:row.text_value,font_size:layoutOptions.font_size||12,color_mode:colorMode,
     title_size:layoutOptions.title_size||18,h1_size:layoutOptions.h1_size||16,h2_size:layoutOptions.h2_size||14,
     page_size:layoutOptions.page_size||"A4",orientation:layoutOptions.orientation||"auto",
@@ -950,7 +950,7 @@ async function handleMessage(env,message,requestUrl,ctx) {
       await showPanel(env, chatId, userId, "أرسل نطاقاً صحيحاً مثل 1-5 أو 3-3.");
     } else {
       await setState(env.DB, userId, "pdf:split:" + Number(range[0]) + ":" + Number(range[1]));
-      await showPanel(env, chatId, userId, "أرسل الآن ملف بي دي إف لتقسيم الصفحات " + range[0] + " إلى " + range[1] + ".", { inline_keyboard: [[{ text: "❌ إلغاء", callback_data: "pdf:cancel" }]] });
+      await showPanel(env, chatId, userId, "أرسل الآن ملف 📑 PDF لتقسيم الصفحات " + range[0] + " إلى " + range[1] + ".", { inline_keyboard: [[{ text: "❌ إلغاء", callback_data: "pdf:cancel" }]] });
     }
     return;
   }
@@ -965,7 +965,7 @@ async function handleMessage(env,message,requestUrl,ctx) {
       await processPdfMessage(env, message, operation);
     } else {
       await showPanel(env, chatId, userId, "أرسل النص أو الملف المطلوب لإكمال العملية، أو اضغط إلغاء.", {
-        inline_keyboard: [[{ text: "❌ إلغاء", callback_data: "pdf:cancel" }, { text: "📄 قائمة بي دي إف", callback_data: "pdf:menu" }]]
+        inline_keyboard: [[{ text: "❌ إلغاء", callback_data: "pdf:cancel" }, { text: "📄 قائمة 📑 PDF", callback_data: "pdf:menu" }]]
       });
     }
     return;
@@ -1052,18 +1052,18 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   await answerCallback(env,callback.id);
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
   if(data==="pdf:menu") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"📄 أدوات PDF\n\nاختر الأداة المطلوبة. الحد الأقصى لتحويل PDF إلى Word هو 19 ميغابايت، وبقية الأدوات 10 ميغابايت.",pdfKeyboard()); return; }
-  if(data==="pdf:cancel" || data==="pdf:word:cancel") { await setState(env.DB,userId,""); await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run(); await env.DB.prepare("DELETE FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).run(); await editMessage(env,chatId,mid,"تم إلغاء عملية بي دي إف.",pdfKeyboard()); return; }
+  if(data==="pdf:cancel" || data==="pdf:word:cancel") { await setState(env.DB,userId,""); await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run(); await env.DB.prepare("DELETE FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).run(); await editMessage(env,chatId,mid,"تم إلغاء عملية 📑 PDF.",pdfKeyboard()); return; }
   if(data==="pdf:preview:refresh") { try { await previewPendingDocument(env,chatId,userId); } catch(error) { await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذرت المعاينة.")); } return; }
   if(data==="pdf:preview:custom") {
     const row=await env.DB.prepare("SELECT operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
-    if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو ملف بي دي إف.",pdfKeyboard()); return; }
+    if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو ملف 📑 PDF.",pdfKeyboard()); return; }
     const {sourceOperation,colorMode,layoutOptions}=pendingDocumentFields(row);
     await setState(env.DB,userId,"pdf:custom:"+sourceOperation+":"+colorMode+":font:"+encodeURIComponent(JSON.stringify(layoutOptions)));
     await showCustomLayoutQuestion(env,chatId,userId,mid,"font"); return;
   }
   if(data==="pdf:smart:menu") {
     const row=await env.DB.prepare("SELECT operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
-    if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو ملف بي دي إف.",pdfKeyboard()); return; }
+    if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو ملف 📑 PDF.",pdfKeyboard()); return; }
     await editMessage(env,chatId,mid,"🧠 التنسيق الذكي\n\nاختر النمط المناسب للمستند:",{inline_keyboard:[
       [{text:"⚫ نص رسمي موحّد اللون",callback_data:"pdf:preview:color:mono"}],
       [{text:"🌈 ألوان وزخارف وخطوط إضافية",callback_data:"pdf:preview:color:multi"}],
@@ -1080,7 +1080,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
       await showPanel(env,chatId,userId,"⚠️ لم أتمكن من إعادة إرسال ملف المعاينة.\n\n"+reason,{
         inline_keyboard:[
           [{text:"🔄 إعادة إرسال المعاينة",callback_data:"pdf:smart:back"}],
-          [{text:"⬅️ قائمة أدوات بي دي إف",callback_data:"pdf:menu"}]
+          [{text:"⬅️ قائمة أدوات 📑 PDF",callback_data:"pdf:menu"}]
         ]
       });
     }
@@ -1090,18 +1090,18 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     const selected=data.slice("pdf:preview:color:".length);
     if(!["mono","multi"].includes(selected)) return;
     const row=await env.DB.prepare("SELECT operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
-    if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو ملف بي دي إف.",pdfKeyboard()); return; }
+    if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو ملف 📑 PDF.",pdfKeyboard()); return; }
     const {sourceOperation,layoutOptions}=pendingDocumentFields(row);
     await env.DB.prepare("UPDATE hs_pdf_pending_word SET operation=?,updated_at=CURRENT_TIMESTAMP WHERE telegram_user_id=?").bind(sourceOperation+":"+selected+":"+JSON.stringify(layoutOptions),String(userId)).run();
     try { await previewPendingDocument(env,chatId,userId); } catch(error) { await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذرت المعاينة.")); }
     return;
   }
-  if(data==="pdf:word:approve") { const row=await env.DB.prepare("SELECT source_name,operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first(); if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو ملف بي دي إف.",pdfKeyboard()); return; } const {sourceOperation}=pendingDocumentFields(row); const kind=sourceOperation==="text_to_pdf"?"بي دي إف":"وورد"; await setState(env.DB,userId,"pdf:word_name"); await editMessage(env,chatId,mid,"✅ تمت مراجعة الملف كاملاً.\n\nأرسل اسم ملف "+kind+" الآن، أو اختر استخدام الاسم الأصلي.",{inline_keyboard:[[{text:"استخدم الاسم الأصلي",callback_data:"pdf:word:original"}],[{text:"🎛️ الرجوع لتعديل التنسيق",callback_data:"pdf:preview:custom"}],[{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]]}); return; }
+  if(data==="pdf:word:approve") { const row=await env.DB.prepare("SELECT source_name,operation FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first(); if(!row) { await editMessage(env,chatId,mid,"انتهت جلسة المعاينة. أعد إرسال النص أو ملف 📑 PDF.",pdfKeyboard()); return; } const {sourceOperation}=pendingDocumentFields(row); const kind=sourceOperation==="text_to_pdf"?"📑 PDF":"وورد"; await setState(env.DB,userId,"pdf:word_name"); await editMessage(env,chatId,mid,"✅ تمت مراجعة الملف كاملاً.\n\nأرسل اسم ملف "+kind+" الآن، أو اختر استخدام الاسم الأصلي.",{inline_keyboard:[[{text:"استخدم الاسم الأصلي",callback_data:"pdf:word:original"}],[{text:"🎛️ الرجوع لتعديل التنسيق",callback_data:"pdf:preview:custom"}],[{text:"❌ إلغاء",callback_data:"pdf:word:cancel"}]]}); return; }
   if(data==="pdf:word:original") { try { await createPendingWord(env,chatId,userId); } catch(error) { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"⚠️ "+(error?.message || "تعذر إنشاء مستند وورد."),pdfKeyboard()); } return; }
   if(data==="pdf:merge:finish") {
     const row = await env.DB.prepare("SELECT files_json FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).first();
     const files = JSON.parse(row?.files_json || "[]");
-    if (files.length < 2) { await editMessage(env,chatId,mid,"أضف ملفي بي دي إف على الأقل قبل الدمج.",{inline_keyboard:[[ {text:"❌ إلغاء",callback_data:"pdf:cancel"} ]]}); return; }
+    if (files.length < 2) { await editMessage(env,chatId,mid,"أضف ملفي 📑 PDF على الأقل قبل الدمج.",{inline_keyboard:[[ {text:"❌ إلغاء",callback_data:"pdf:cancel"} ]]}); return; }
     try {
       await editMessage(env,chatId,mid,"⏳ جارٍ تنزيل الملفات ودمجها...");
       const uploads = [];
@@ -1112,7 +1112,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
       await sendTelegramDocument(env,chatId,bytes,match?.[1] || "merged.pdf","application/pdf");
       await env.DB.prepare("DELETE FROM hs_pdf_merge_sessions WHERE telegram_user_id=?").bind(String(userId)).run();
       await setState(env.DB,userId,"");
-      await editMessage(env,chatId,mid,"✅ تم دمج " + files.length + " ملفات بي دي إف بنجاح.",pdfKeyboard());
+      await editMessage(env,chatId,mid,"✅ تم دمج " + files.length + " ملفات 📑 PDF بنجاح.",pdfKeyboard());
     } catch(error) {
       await editMessage(env,chatId,mid,"⚠️ " + (error?.message || "تعذر دمج الملفات."),pdfKeyboard());
     }
@@ -1139,7 +1139,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     }
     await setState(env.DB,userId,"pdf:"+operation+":"+colorMode);
     await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
-      [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة بي دي إف",callback_data:"pdf:menu"}]
+      [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة 📑 PDF",callback_data:"pdf:menu"}]
     ]});
     return;
   }
@@ -1217,7 +1217,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     if (["text_to_pdf", "text_to_word"].includes(operation)) {
       await setState(env.DB,userId,"pdf:"+operation+":multi");
       await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
-        [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة بي دي إف",callback_data:"pdf:menu"}]
+        [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة 📑 PDF",callback_data:"pdf:menu"}]
       ]});
       return;
     }
@@ -1231,7 +1231,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
       await setState(env.DB,userId,"pdf:"+operation);
     }
     await editMessage(env,chatId,mid,PDF_PROMPTS[operation],{inline_keyboard:[
-      [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة بي دي إف",callback_data:"pdf:menu"}]
+      [{text:"❌ إلغاء",callback_data:"pdf:cancel"},{text:"📄 قائمة 📑 PDF",callback_data:"pdf:menu"}]
     ]});
     return;
   }
