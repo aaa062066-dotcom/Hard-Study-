@@ -1143,7 +1143,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   if(data.startsWith("pdf:layout:custom:")) {
     const parts=data.split(":");
     const operation=parts[3], colorMode=parts[4];
-    if(!["text_to_pdf","text_to_word","pdf_to_word"].includes(operation)||!["mono","multi"].includes(colorMode)) {
+    if(!["text_to_pdf","text_to_word"].includes(operation)||!["mono","multi"].includes(colorMode)) {
       await editMessage(env,chatId,mid,"اختيار تنسيق غير صالح.",pdfKeyboard()); return;
     }
     await setState(env.DB,userId,"pdf:custom:"+operation+":"+colorMode+":font:%7B%7D");
