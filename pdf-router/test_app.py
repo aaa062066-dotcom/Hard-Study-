@@ -2,6 +2,7 @@ import io
 import unittest
 from unittest.mock import AsyncMock, patch
 import os
+import fitz
 
 from docx import Document
 from PIL import Image
@@ -52,6 +53,31 @@ class PdfRouterUnitTests(unittest.TestCase):
         result = _text_to_pdf("Hard Study PDF Router")
         self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
         self.assertIn("Hard Study", _extract_text(result).decode("utf-8"))
+    
+    def test_inline_bold_and_italic_are_rendered_in_pdf_and_docx(self):
+        source = "Heading\nRegular bold italic"
+        styles = [
+            {"start": 8, "end": 12, "bold": True},
+            {"start": 13, "end": 19, "italic": True},
+        ]
+        pdf_bytes = _text_to_pdf(source, inline_styles=styles)
+        with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf:
+            spans = [
+                span
+                for block in pdf[0].get_text("dict")["blocks"] if "lines" in block
+                for line in block["lines"] for span in line["spans"]
+            ]
+            bold_span = next(span for span in spans if "bold" in span["text"])
+            italic_span = next(span for span in spans if "italic" in span["text"])
+            self.assertTrue(bold_span["flags"] & 16, "PDF bold face was not selected")
+            self.assertTrue(italic_span["flags"] & 2, "PDF italic face was not selected")
+
+        docx = Document(io.BytesIO(_text_to_docx(source, inline_styles=styles)))
+        runs = [run for paragraph in docx.paragraphs for run in paragraph.runs]
+        bold_run = next(run for run in runs if "bold" in run.text)
+        italic_run = next(run for run in runs if "italic" in run.text)
+        self.assertTrue(bold_run.bold)
+        self.assertTrue(italic_run.italic)
 
     def test_server_pdf_preview_images_preserve_each_page(self):
         source = _text_to_pdf("معاينة عربية مرتبة\nالنص العربي يجب أن يظهر متصلاً وبالاتجاه الصحيح")
