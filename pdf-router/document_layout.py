@@ -55,10 +55,35 @@ def _register_first_font(name: str, candidates: tuple[str, ...]) -> bool:
 
 FONT_READY = _register_first_font("HardStudyDejaVu", ("DejaVuSans.ttf",))
 FONT_BOLD_READY = _register_first_font("HardStudyDejaVuBold", ("DejaVuSans-Bold.ttf",))
+FONT_ITALIC_READY = _register_first_font("HardStudyDejaVuItalic", ("DejaVuSans-Oblique.ttf",))
+FONT_BOLD_ITALIC_READY = _register_first_font("HardStudyDejaVuBoldItalic", ("DejaVuSans-BoldOblique.ttf",))
 ARIAL_READY = _register_first_font("HardStudyArial", ("LiberationSans-Regular.ttf",))
 ARIAL_BOLD_READY = _register_first_font("HardStudyArialBold", ("LiberationSans-Bold.ttf",))
+ARIAL_ITALIC_READY = _register_first_font("HardStudyArialItalic", ("LiberationSans-Italic.ttf",))
+ARIAL_BOLD_ITALIC_READY = _register_first_font("HardStudyArialBoldItalic", ("LiberationSans-BoldItalic.ttf",))
 TIMES_READY = _register_first_font("HardStudyTimes", ("LiberationSerif-Regular.ttf",))
 TIMES_BOLD_READY = _register_first_font("HardStudyTimesBold", ("LiberationSerif-Bold.ttf",))
+TIMES_ITALIC_READY = _register_first_font("HardStudyTimesItalic", ("LiberationSerif-Italic.ttf",))
+TIMES_BOLD_ITALIC_READY = _register_first_font("HardStudyTimesBoldItalic", ("LiberationSerif-BoldItalic.ttf",))
+
+# ReportLab's <b>/<i> tags only work with an explicitly registered font family.
+# Without these mappings the tags are accepted but rendered in the regular face.
+from reportlab.pdfbase.pdfmetrics import registerFontFamily
+registerFontFamily("HardStudyDejaVu",
+    normal="HardStudyDejaVu" if FONT_READY else "Helvetica",
+    bold="HardStudyDejaVuBold" if FONT_BOLD_READY else ("HardStudyDejaVu" if FONT_READY else "Helvetica"),
+    italic="HardStudyDejaVuItalic" if FONT_ITALIC_READY else ("HardStudyDejaVu" if FONT_READY else "Helvetica"),
+    boldItalic="HardStudyDejaVuBoldItalic" if FONT_BOLD_ITALIC_READY else ("HardStudyDejaVuBold" if FONT_BOLD_READY else "Helvetica-Bold"))
+registerFontFamily("HardStudyArial",
+    normal="HardStudyArial" if ARIAL_READY else "Helvetica",
+    bold="HardStudyArialBold" if ARIAL_BOLD_READY else "Helvetica-Bold",
+    italic="HardStudyArialItalic" if ARIAL_ITALIC_READY else "Helvetica-Oblique",
+    boldItalic="HardStudyArialBoldItalic" if ARIAL_BOLD_ITALIC_READY else "Helvetica-BoldOblique")
+registerFontFamily("HardStudyTimes",
+    normal="HardStudyTimes" if TIMES_READY else "Times-Roman",
+    bold="HardStudyTimesBold" if TIMES_BOLD_READY else "Times-Bold",
+    italic="HardStudyTimesItalic" if TIMES_ITALIC_READY else "Times-Italic",
+    boldItalic="HardStudyTimesBoldItalic" if TIMES_BOLD_ITALIC_READY else "Times-BoldItalic")
 
 PALETTES = {
     "mono": {"title": "#000000", "h1": "#000000", "h2": "#000000", "body": "#000000", "table": "#000000"},
