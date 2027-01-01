@@ -1,6 +1,5 @@
 const TELEGRAM_API = "https://api.telegram.org";
 const CALCULATOR_URL = "https://hard-study-bot.aaa062066.workers.dev/calculator/";
-const PLATFORM_URL = "https://aaa062066-dotcom-production.up.railway.app";
 const BAGHDAD_OFFSET_MINUTES = 180;
 let commandMenuCleaned = false;
 const replyKeyboardRemoved = new Set();
@@ -174,7 +173,7 @@ function homeKeyboard(env, workerOrigin) {
   const calculatorUrl = `${workerOrigin}/calculator/`;
   return { inline_keyboard: [
     [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: calculatorUrl } }],
-    [{ text: "منصة UASE التعليمية ✈️", web_app: { url: PLATFORM_URL } }]
+    [{ text: "منصة معالجة الملفات", web_app: { url: `${workerOrigin}/liftpdf/` } }]
   ] };
 }
 
@@ -718,6 +717,8 @@ export default {
     }
     if(request.method==="GET"&&url.pathname==="/calculator") return Response.redirect(new URL("/calculator/",request.url),301);
     if(request.method==="GET"&&url.pathname.startsWith("/calculator/")) return env.ASSETS.fetch(request);
+    if(request.method==="GET"&&url.pathname==="/liftpdf") return Response.redirect(new URL("/liftpdf/",request.url),301);
+    if(request.method==="GET"&&url.pathname.startsWith("/liftpdf/")) return env.ASSETS.fetch(request);
     if(request.method==="GET"&&url.pathname==="/health/db") {
       try {
         await ensureTables(env.DB);
