@@ -697,6 +697,7 @@ async function handlePdfToolsSession(request,env) {
   if(!text.trim()) return json({ok:false,error:"أدخل النص أولاً."},400);
   if(text.length>200000) return json({ok:false,error:"النص يتجاوز الحد المسموح وهو 200 ألف حرف."},413);
   try {
+    await ensureTables(env.DB);
     await env.DB.prepare(`INSERT INTO hs_pdf_pending_word(telegram_user_id,chat_id,text_value,source_name,operation,updated_at)
       VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)
       ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,text_value=excluded.text_value,
