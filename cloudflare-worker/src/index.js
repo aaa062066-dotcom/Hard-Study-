@@ -187,7 +187,7 @@ function homeKeyboard(env, workerOrigin) {
 }
 function pdfKeyboard() {
   return { inline_keyboard: [
-    [{ text: "🌐 فتح أدوات PDF من الموقع", web_app: { url: "https://hard-study-restore-main-menu-hard-study-bot.aaa062066.workers.dev/pdf-tools/" } }],
+    [{ text: "🌐 فتح أدوات PDF من الموقع", web_app: { url: "https://hard-study-bot.aaa062066.workers.dev/pdf-tools/" } }],
     [{ text: "🗜️ ضغط ملف PDF📑", callback_data: "pdf:op:compress" }, { text: "إستخراج نص من PDF📑", callback_data: "pdf:op:extract_text" }],
     [{ text: "📎 دمج ملفات PDF📑", callback_data: "pdf:op:merge" }, { text: "✂️ تقسيم ملف PDF📑", callback_data: "pdf:op:split" }],
     [{ text: "🖼️ إنشاء ملف PDF📑 من صور", callback_data: "pdf:op:images_to_pdf" }],
@@ -682,6 +682,30 @@ async function handlePdfToolsApi(request,env) {
   } catch(error) {
     console.error("PDF tools portal request failed:",error?.message||"Unknown error");
     return json({ok:false,error:error?.message||"تعذرت معالجة الملف."},502);
+  }
+}
+async function handlePdfToolsSession(request,env) {
+  let body;
+  try { body=await request.json(); }
+  catch { return json({ok:false,error:"طلب غير صالح."},400); }
+  const userId=await validatePdfEditorInitData(body?.initData,env.TELEGRAM_BOT_TOKEN);
+  if(!userId) return json({ok:false,error:"تعذر التحقق من جلسة Telegram. افتح أدوات PDF من البوت مرة أخرى."},401);
+  const operation=String(body?.operation||"");
+  if(!["text_to_pdf","text_to_word"].includes(operation))
+    return json({ok:false,error:"المحرر المباشر متاح حالياً لعمليات إنشاء المستندات من النص."},400);
+  const text=String(body?.text||"");
+  if(!text.trim()) return json({ok:false,error:"أدخل النص أولاً."},400);
+  if(text.length>200000) return json({ok:false,error:"النص يتجاوز الحد المسموح وهو 200 ألف حرف."},413);
+  try {
+    await env.DB.prepare(`INSERT INTO hs_pdf_pending_word(telegram_user_id,chat_id,text_value,source_name,operation,updated_at)
+      VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)
+      ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,text_value=excluded.text_value,
+      source_name=excluded.source_name,operation=excluded.operation,updated_at=CURRENT_TIMESTAMP`)
+      .bind(String(userId),String(userId),text,"document",operation+":multi").run();
+    return json({ok:true,redirect:"/pdf-editor/"});
+  } catch(error) {
+    console.error("PDF editor session creation failed:",error?.message||"Unknown error");
+    return json({ok:false,error:"تعذر تجهيز جلسة محرر التنسيق. أعد المحاولة."},500);
   }
 }
 async function handlePdfEditorApi(request,env) {
@@ -1411,6 +1435,7 @@ export default {
     if(request.method==="GET"&&url.pathname==="/pdf-tools") return Response.redirect(new URL("/pdf-tools/",request.url),302);
     if(request.method==="GET"&&url.pathname==="/pdf-tools/") { const asset=await env.ASSETS.fetch(new Request(new URL("/pdf-tools/index.html",request.url))); const headers=new Headers(asset.headers); headers.set("cache-control","no-store"); headers.set("content-type","text/html; charset=utf-8"); return new Response(asset.body,{status:asset.status,headers}); }
     if(request.method==="POST"&&url.pathname==="/pdf-tools/api") return await handlePdfToolsApi(request,env);
+    if(request.method==="POST"&&url.pathname==="/pdf-tools/session") return await handlePdfToolsSession(request,env);
     if(request.method==="GET"&&url.pathname==="/pdf-editor") return Response.redirect(new URL("/pdf-editor/",request.url),302);
     if(request.method==="GET"&&url.pathname==="/pdf-editor/") { const asset=await env.ASSETS.fetch(new Request(new URL("/pdf-editor/index.html",request.url))); const headers=new Headers(asset.headers); headers.set("cache-control","no-store"); headers.set("content-type","text/html; charset=utf-8"); return new Response(asset.body,{status:asset.status,headers}); }
     if(request.method==="POST"&&url.pathname==="/pdf-editor/api") {
