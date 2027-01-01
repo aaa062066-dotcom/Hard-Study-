@@ -94,6 +94,16 @@ async function run(){
  const button=$("run");button.disabled=true;setStatus("جارٍ تجهيز الملفات...");
  try{
   initData=getInitData();if(!initData)throw new Error("افتح أدوات PDF من زر البوت داخل Telegram حتى نتحقق من جلستك.");
+  if(["text_to_pdf","text_to_word"].includes(operation)){
+   const text=$("sourceText").value;
+   if(!text.trim())throw new Error("اكتب النص أولاً.");
+   setStatus("جارٍ تجهيز محرر التنسيق المباشر...");
+   const session=await fetch("/pdf-tools/session",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({initData,operation,text,sourceName:"document"})});
+   let sessionData={};try{sessionData=await session.json()}catch{}
+   if(!session.ok||!sessionData.ok)throw new Error(sessionData.error||"تعذر فتح محرر التنسيق.");
+   location.assign("/pdf-editor/");
+   return;
+  }
   const form=new FormData();form.append("initData",initData);form.append("operation",operation);
   if(["text_to_pdf","text_to_word"].includes(operation)){const text=$("sourceText").value;if(!text.trim())throw new Error("اكتب النص أولاً.");form.append("text",text)}
   else {
