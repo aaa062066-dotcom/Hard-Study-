@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f3f5f8"><title>أدوات PDF | Hard Study</title>
+<style>
+:root{font-family:Arial,system-ui,sans-serif;color:#172033;background:#f3f5f8}*{box-sizing:border-box}
+body{margin:0;padding:16px 13px calc(24px + env(safe-area-inset-bottom));max-width:760px;margin-inline:auto}
+header{padding:8px 2px 16px}h1{font-size:22px;margin:0 0 6px}.sub,.hint{color:#687386;font-size:12px;line-height:1.7}
+.panel{background:#fff;border:1px solid #e0e5ed;border-radius:16px;padding:14px;margin:10px 0;box-shadow:0 3px 12px #1b2c4610}
+h2{font-size:15px;margin:0 0 12px}.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.tool{border:1px solid #dce3ed;background:#f8faff;color:#24334d;border-radius:12px;padding:13px 10px;text-align:right;min-height:66px;font-weight:700}
+.tool small{display:block;font-size:10px;color:#738096;font-weight:400;margin-top:5px}
+.tool.active{border:2px solid #2457a6;background:#edf3ff;color:#153a78}
+button{font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+input,select,textarea{font:inherit;border:1px solid #d6deea;border-radius:10px;padding:10px;background:#fbfcfe;color:#172033;width:100%}
+input[type=file]{padding:9px;background:#f8faff}label{display:block;font-size:12px;font-weight:700;margin:10px 0 6px}
+.primary{width:100%;background:#1e376c;color:#fff;border:0;border-radius:11px;padding:13px;font-weight:700;margin-top:12px}
+.secondary{background:#e7edf6;color:#25344d;border:0;border-radius:9px;padding:9px 12px;font-weight:700}
+.hidden{display:none!important}.range-card{border:1px solid #e0e7f0;border-radius:12px;padding:11px;margin:10px 0;background:#fbfcff}
+.range-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.range-num{font-weight:800;color:#2457a6}
+.range-fields{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;margin-top:10px}
+.range-fields label{margin:0;font-size:11px}.range-fields input,.range-fields select{margin-top:5px;padding:8px}
+.track{height:13px;border-radius:20px;background:#e8edf5;position:relative;margin:13px 2px 3px;overflow:hidden}
+.track span{position:absolute;top:0;bottom:0;right:0;width:20%;background:linear-gradient(90deg,#77a6e8,#2457a6);border-radius:20px}
+.status{font-size:12px;line-height:1.7;color:#526176;white-space:pre-wrap;margin-top:10px}
+#workspace{margin-top:12px}#selectedName{font-size:12px;color:#526176;margin-top:8px;overflow-wrap:anywhere}
+@media(max-width:390px){.range-fields{grid-template-columns:1fr 1fr}.range-fields label:last-child{grid-column:1/-1}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+<header><h1>📄 أدوات PDF وWord</h1><div class="sub">اختر الأداة، ثم أضف ملفاتك واضبط خيارات المعالجة من مساحة عمل واحدة.</div></header>
+<section class="panel"><h2>1. اختر الأداة</h2><div class="tools" id="tools">
+<button class="tool" data-op="compress">🗜️ ضغط PDF<small>تقليل حجم الملف</small></button>
+<button class="tool" data-op="extract_text">📃 استخراج النص<small>استخراج النص من PDF</small></button>
+<button class="tool" data-op="merge">📎 دمج PDF<small>جمع عدة ملفات</small></button>
+<button class="tool" data-op="split">✂️ تقسيم PDF<small>نطاقات مستقلة بصيغ مختلفة</small></button>
+<button class="tool" data-op="images_to_pdf">🖼️ صور إلى PDF<small>دمج الصور في مستند</small></button>
+<button class="tool" data-op="pdf_to_word">📝 PDF إلى Word<small>تحويل إلى DOCX</small></button>
+<button class="tool" data-op="word_to_pdf">📘 Word إلى PDF<small>تحويل المستند</small></button>
+<button class="tool" data-op="text_to_pdf">✍️ نص إلى PDF<small>إنشاء PDF من النص</small></button>
+<button class="tool" data-op="text_to_word">📝 نص إلى Word<small>إنشاء DOCX من النص</small></button>
+<button class="tool" data-op="ocr">🔎 OCR<small>التعرّف على النص في المسح</small></button>
+</div></section>
+<section class="panel hidden" id="workspace"><h2>2. مساحة العمل المباشرة</h2>
+<div id="fileArea"><label id="fileLabel" for="files">اختر الملف</label><input id="files" type="file"><div id="selectedName"></div><div class="hint" id="fileHint"></div></div>
+<div id="textArea" class="hidden"><label for="sourceText">النص المراد تحويله</label><textarea id="sourceText" rows="8" placeholder="اكتب النص هنا..."></textarea></div>
+<div id="rangesArea" class="hidden"><div class="range-top"><strong>نطاقات الصفحات</strong><span class="hint" id="pageCount">اختر ملف PDF أولاً</span></div><div id="ranges"></div><button class="secondary" id="addRange" type="button">＋ إضافة نطاق</button><p class="hint">كل نطاق ينتج ملفاً مستقلاً. اختر PDF أو Word لكل نطاق، وستُجمع النتائج في ملف ZIP واحد مع الحفاظ على ترتيبها.</p></div>
+<button class="primary" id="run" type="button" disabled>تنفيذ العملية</button><div class="status" id="status" aria-live="polite"></div>
+</section>
+<script>
+(()=> {
+const $=id=>document.getElementById(id);
+let operation="",pageTotal=0,ranges=[{start_page:1,end_page:1,file_type:"pdf"}],initData="";
+const labels={compress:"اختر ملف PDF",extract_text:"اختر ملف PDF",merge:"اختر ملفي PDF أو أكثر",split:"اختر ملف PDF المراد تقسيمه",images_to_pdf:"اختر صورة أو أكثر",pdf_to_word:"اختر ملف PDF",word_to_pdf:"اختر ملف Word",ocr:"اختر ملف PDF"};
+function getInitData(){return window.Telegram?.WebApp?.initData||new URLSearchParams(location.hash.slice(1)).get("tgWebAppData")||new URLSearchParams(location.search).get("tgWebAppData")||""}
+function setStatus(t){$("status").textContent=t}
+function renderRanges(){
+ $("ranges").innerHTML="";
+ ranges.forEach((r,i)=>{
+  const card=document.createElement("div");card.className="range-card";
+  card.innerHTML='<div class="range-top"><span class="range-num">النطاق '+(i+1)+'</span>'+(i?'<button class="secondary" data-remove="'+i+'" type="button">حذف</button>':'<span class="hint">افتراضي</span>')+'</div>'+
+   '<div class="range-fields"><label>من صفحة<input type="number" min="1" max="'+(pageTotal||9999)+'" data-index="'+i+'" data-key="start_page" value="'+r.start_page+'"></label>'+
+   '<label>إلى صفحة<input type="number" min="1" max="'+(pageTotal||9999)+'" data-index="'+i+'" data-key="end_page" value="'+r.end_page+'"></label>'+
+   '<label>نوع الملف<select data-index="'+i+'" data-key="file_type"><option value="pdf" '+(r.file_type==="pdf"?"selected":"")+'>PDF</option><option value="docx" '+(r.file_type==="docx"?"selected":"")+'>Word (DOCX)</option></select></label></div>'+
+   '<div class="track"><span style="right:'+((Math.max(0,r.start_page-1)/(pageTotal||100))*100)+'%;width:'+((Math.max(1,r.end_page-r.start_page+1)/(pageTotal||100))*100)+'%"></span></div>';
+  $("ranges").appendChild(card);
+ });
+}
+function acceptFor(op){if(op==="merge")return".pdf,application/pdf";if(op==="images_to_pdf")return"image/*";if(op==="word_to_pdf")return".doc,.docx,.odt,.rtf";return".pdf,application/pdf"}
+function choose(op){
+ operation=op;document.querySelectorAll(".tool").forEach(b=>b.classList.toggle("active",b.dataset.op===op));
+ $("workspace").classList.remove("hidden");$("rangesArea").classList.toggle("hidden",op!=="split");
+ $("textArea").classList.toggle("hidden",!["text_to_pdf","text_to_word"].includes(op));
+ $("fileArea").classList.toggle("hidden",["text_to_pdf","text_to_word"].includes(op));
+ $("files").value="";$("selectedName").textContent="";$("sourceText").value="";pageTotal=0;
+ $("fileLabel").textContent=labels[op]||"اختر الملف";
+ $("fileHint").textContent=op==="split"?"يمكنك إضافة حتى 20 نطاقاً، ولكل نطاق صيغة مستقلة.": "يمكن اختيار أكثر من ملف عند الدمج أو إنشاء PDF من الصور.";
+ $("files").multiple=["merge","images_to_pdf"].includes(op);$("files").accept=acceptFor(op);
+ $("run").disabled=false;setStatus("");
+ if(op==="split"){ranges=[{start_page:1,end_page:1,file_type:"pdf"}];renderRanges()}
+ $("workspace").scrollIntoView({behavior:"smooth",block:"start"});
+}
+document.querySelectorAll(".tool").forEach(b=>b.addEventListener("click",()=>choose(b.dataset.op)));
+$("addRange").addEventListener("click",()=>{if(ranges.length>=20){setStatus("الحد الأقصى 20 نطاقاً.");return}const next=ranges.length?ranges[ranges.length-1].end_page+1:1;ranges.push({start_page:next,end_page:next,file_type:"pdf"});renderRanges()});
+$("ranges").addEventListener("click",e=>{const b=e.target.closest("[data-remove]");if(b){ranges.splice(Number(b.dataset.remove),1);renderRanges()}});
+$("ranges").addEventListener("change",e=>{const el=e.target.closest("[data-index]");if(!el)return;const i=Number(el.dataset.index),key=el.dataset.key;ranges[i][key]=key==="file_type"?el.value:Number(el.value);if(key!=="file_type")renderRanges()});
+$("files").addEventListener("change",async()=>{
+ const files=[...$("files").files];$("selectedName").textContent=files.map(f=>f.name+" · "+(f.size/1048576).toFixed(2)+" MB").join("\n");
+ if(operation==="split"&&files[0]&&window.pdfjsLib){try{const bytes=await files[0].arrayBuffer();const doc=await pdfjsLib.getDocument({data:bytes}).promise;pageTotal=doc.numPages;$("pageCount").textContent=pageTotal+" صفحة";ranges=ranges.map((r,i)=>({start_page:Math.min(r.start_page,pageTotal),end_page:Math.min(Math.max(r.end_page,r.start_page),pageTotal),file_type:r.file_type}));renderRanges()}catch{setStatus("تعذر قراءة عدد الصفحات تلقائياً. يمكنك إدخال النطاقات، وسيتم التحقق منها عند التنفيذ.")}}
+});
+async function run(){
+ const button=$("run");button.disabled=true;setStatus("جارٍ تجهيز الملفات...");
+ try{
+  initData=getInitData();if(!initData)throw new Error("افتح أدوات PDF من زر البوت داخل Telegram حتى نتحقق من جلستك.");
+  const form=new FormData();form.append("initData",initData);form.append("operation",operation);
+  if(["text_to_pdf","text_to_word"].includes(operation)){const text=$("sourceText").value;if(!text.trim())throw new Error("اكتب النص أولاً.");form.append("text",text)}
+  else {
+   const files=[...$("files").files];if(!files.length)throw new Error("اختر الملف أولاً.");
+   if(["merge","images_to_pdf"].includes(operation))files.forEach(f=>form.append("files",f));else form.append("file",files[0]);
+  }
+  if(operation==="split"){
+   if(!ranges.length)throw new Error("أضف نطاقاً واحداً على الأقل.");
+   for(let i=0;i<ranges.length;i++){const r=ranges[i];if(!Number.isInteger(r.start_page)||!Number.isInteger(r.end_page)||r.start_page<1||r.end_page<r.start_page)throw new Error("تحقق من أرقام النطاق "+(i+1));}
+   form.append("ranges_json",JSON.stringify(ranges));
+  }
+  setStatus("جارٍ تنفيذ العملية. قد يستغرق ذلك بعض الوقت...");
+  const response=await fetch("/pdf-tools/api",{method:"POST",body:form});
+  if(!response.ok){let msg="تعذرت المعالجة.";try{const data=await response.json();msg=data.error||data.detail||msg}catch{}throw new Error(msg)}
+  const blob=await response.blob();if(!blob.size)throw new Error("الخادم أعاد ملفاً فارغاً.");
+  const disposition=response.headers.get("content-disposition")||"",match=disposition.match(/filename="?([^";]+)"?/i);
+  const name=match?.[1]||({split:"split-ranges.zip",merge:"merged.pdf",images_to_pdf:"images.pdf",pdf_to_word:"converted.docx",word_to_pdf:"converted.pdf",text_to_pdf:"document.pdf",text_to_word:"document.docx",compress:"compressed.pdf",extract_text:"extracted.txt",ocr:"searchable.pdf"}[operation]||"result.bin");
+  if(operation==="extract_text"){const text=await blob.text();const out=document.createElement("textarea");out.value=text;out.rows=12;out.style.width="100%";out.style.marginTop="12px";$("status").replaceChildren(document.createTextNode("تم استخراج النص. يمكنك نسخه من الحقل التالي."),out);return}
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  setStatus("اكتملت العملية. بدأ تنزيل "+name+" ✓");
+ }catch(error){setStatus(error.message||"حدث خطأ غير متوقع.");}
+ finally{button.disabled=false}
+}
+$("run").addEventListener("click",run);
+try{const tg=window.Telegram?.WebApp;tg?.ready?.();tg?.expand?.()}catch{}
+initData=getInitData();if(!initData)setStatus("تنبيه: افتح هذه الصفحة من زر أدوات PDF داخل محادثة البوت.");
+})();
+</script>
+</body></html>
