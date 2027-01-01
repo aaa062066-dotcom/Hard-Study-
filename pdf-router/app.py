@@ -23,7 +23,7 @@ from document_layout import Layout, render_docx, render_pdf
 import fitz
 import httpx
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 from reportlab.lib.pagesizes import A4
@@ -474,7 +474,8 @@ async def _run_remote(operation: str, filename: str, data: bytes) -> bytes:
 
 @app.get("/")
 async def root():
-    return {"service": "Hard Study PDF Smart Router", "status": "online", "version": APP_VERSION}
+    page = Path(__file__).parent / "web" / "index.html"
+    return FileResponse(page, media_type="text/html; charset=utf-8")
 
 
 @app.get("/health")
