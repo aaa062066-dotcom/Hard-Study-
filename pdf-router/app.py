@@ -8,6 +8,7 @@ import logging
 import os
 import time
 import tempfile
+import zipfile
 from collections import defaultdict
 from typing import Callable
 from pathlib import Path
@@ -144,6 +145,34 @@ def _split(data: bytes, start_page: int, end_page: int) -> bytes:
         writer.add_page(reader.pages[index])
     output = io.BytesIO()
     writer.write(output)
+    return output.getvalue()
+
+
+def _split_ranges_archive(data: bytes, ranges: list[dict]) -> bytes:
+    """Create one independently named PDF or DOCX file for each requested page range."""
+    _verify_pdf(data)
+    reader = PdfReader(io.BytesIO(data), strict=False)
+    total_pages = len(reader.pages)
+    if not ranges or len(ranges) > 20:
+        raise HTTPException(400, "أضف نطاقاً واحداً على الأقل، والحد الأقصى 20 نطاقاً.")
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for index, item in enumerate(ranges, start=1):
+            try:
+                start = int(item.get("start_page"))
+                end = int(item.get("end_page"))
+            except (TypeError, ValueError, AttributeError) as exc:
+                raise HTTPException(400, f"بيانات النطاق رقم {index} غير صحيحة.") from exc
+            file_type = str(item.get("file_type", "pdf")).lower()
+            if file_type not in {"pdf", "docx"}:
+                raise HTTPException(400, f"نوع الملف للنطاق رقم {index} غير مدعوم.")
+            if start < 1 or end < start or end > total_pages:
+                raise HTTPException(400, f"النطاق رقم {index} يجب أن يكون بين 1 و{total_pages}.")
+            segment = _split(data, start, end)
+            extension = "pdf" if file_type == "pdf" else "docx"
+            if file_type == "docx":
+                segment = _pdf_to_editable_docx(segment)
+            archive.writestr(f"range_{index:02d}_pages_{start}-{end}.{extension}", segment)
     return output.getvalue()
 
 
@@ -516,6 +545,24 @@ async def split(file: UploadFile = File(...), start_page: int = Form(1), end_pag
     async with JOB_SEMAPHORE:
         result = _split(data, start_page, end_page)
     return _pdf_response(result, "split.pdf")
+
+
+@app.post("/v1/split-ranges")
+async def split_ranges(file: UploadFile = File(...), ranges_json: str = Form(...),
+                       x_pdf_router_token: str | None = Header(default=None)):
+    _auth(x_pdf_router_token)
+    try:
+        ranges = json.loads(ranges_json)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, "تعذر قراءة قائمة نطاقات الصفحات.") from exc
+    if not isinstance(ranges, list):
+        raise HTTPException(400, "يجب إرسال النطاقات كقائمة.")
+    data = await _read_upload(file)
+    async with JOB_SEMAPHORE:
+        result = await asyncio.to_thread(_split_ranges_archive, data, ranges)
+    stem = Path(file.filename or "document.pdf").stem[:80] or "document"
+    return Response(content=result, media_type="application/zip",
+                     headers={"Content-Disposition": f'attachment; filename="{stem}_ranges.zip"'})
 
 
 @app.post("/v1/compress")

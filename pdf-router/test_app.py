@@ -37,6 +37,31 @@ class PdfRouterUnitTests(unittest.TestCase):
         split = _split(merged, 2, 2)
         self.assertEqual(len(PdfReader(io.BytesIO(split)).pages), 1)
 
+    def test_split_ranges_archive_keeps_order_and_per_range_file_types(self):
+        source = _merge([sample_pdf("one"), sample_pdf("two"), sample_pdf("three")])
+        archive_bytes = pdf_app._split_ranges_archive(source, [
+            {"start_page": 1, "end_page": 2, "file_type": "pdf"},
+            {"start_page": 3, "end_page": 3, "file_type": "docx"},
+        ])
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+            self.assertEqual(archive.namelist(), [
+                "range_01_pages_1-2.pdf",
+                "range_02_pages_3-3.docx",
+            ])
+            pdf = PdfReader(io.BytesIO(archive.read(archive.namelist()[0])))
+            self.assertEqual(len(pdf.pages), 2)
+            docx_bytes = archive.read(archive.namelist()[1])
+            self.assertTrue(docx_bytes.startswith(b"PK"))
+            self.assertGreater(len(Document(io.BytesIO(docx_bytes)).paragraphs), 0)
+
+    def test_split_ranges_archive_rejects_out_of_bounds_ranges(self):
+        source = sample_pdf("one")
+        with self.assertRaises(Exception):
+            pdf_app._split_ranges_archive(source, [
+                {"start_page": 1, "end_page": 2, "file_type": "pdf"}
+            ])
+
     def test_compress_returns_valid_pdf(self):
         result = _compress(sample_pdf())
         self.assertEqual(len(PdfReader(io.BytesIO(result)).pages), 1)
