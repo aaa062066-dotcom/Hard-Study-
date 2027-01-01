@@ -187,6 +187,7 @@ function homeKeyboard(env, workerOrigin) {
 }
 function pdfKeyboard() {
   return { inline_keyboard: [
+    [{ text: "🌐 فتح أدوات PDF من الموقع", web_app: { url: "https://hard-study-restore-main-menu-hard-study-bot.aaa062066.workers.dev/pdf-tools/" } }],
     [{ text: "🗜️ ضغط ملف PDF📑", callback_data: "pdf:op:compress" }, { text: "إستخراج نص من PDF📑", callback_data: "pdf:op:extract_text" }],
     [{ text: "📎 دمج ملفات PDF📑", callback_data: "pdf:op:merge" }, { text: "✂️ تقسيم ملف PDF📑", callback_data: "pdf:op:split" }],
     [{ text: "🖼️ إنشاء ملف PDF📑 من صور", callback_data: "pdf:op:images_to_pdf" }],
@@ -227,7 +228,8 @@ async function callPdfRouter(env, operation, fields, upload) {
     extract_text: "extract-text",
     pdf_to_word: "pdf-to-word",
     word_to_pdf: "word-to-pdf",
-    remote_compress: "remote-compress"
+    remote_compress: "remote-compress",
+    split_ranges: "split-ranges"
   })[operation] || operation;
   const endpoint = base + "/v1/" + routerOperation;
   const makeForm = () => {
@@ -633,6 +635,54 @@ function clampEditorOptions(input) {
     heading_overrides:input?.heading_overrides&&typeof input.heading_overrides==="object"&&!Array.isArray(input.heading_overrides)
       ? Object.fromEntries(Object.entries(input.heading_overrides).filter(([k,v])=>typeof k==="string"&&k.length<=500&&["title","h1","h2","body"].includes(v)).slice(0,100)) : {}
   };
+}
+async function handlePdfToolsApi(request,env) {
+  let form;
+  try { form=await request.formData(); }
+  catch { return json({ok:false,error:"تعذر قراءة الملفات المرفوعة."},400); }
+  const userId=await validatePdfEditorInitData(String(form.get("initData")||""),env.TELEGRAM_BOT_TOKEN);
+  if(!userId) return json({ok:false,error:"تعذر التحقق من جلسة Telegram. افتح أدوات PDF من البوت مرة أخرى."},401);
+  const operation=String(form.get("operation")||"");
+  const allowed=new Set(["compress","extract_text","merge","split","images_to_pdf","pdf_to_word","word_to_pdf","text_to_pdf","text_to_word","ocr"]);
+  if(!allowed.has(operation)) return json({ok:false,error:"الأداة المطلوبة غير متاحة."},400);
+  try {
+    const fields={};
+    let upload=null;
+    if(operation==="text_to_pdf"||operation==="text_to_word") {
+      const text=String(form.get("text")||"");
+      if(!text.trim()) return json({ok:false,error:"أدخل النص أولاً."},400);
+      if(text.length>200000) return json({ok:false,error:"النص يتجاوز الحد المسموح."},413);
+      fields.text=text;
+      fields.font_name="Arial"; fields.font_size="12";
+    } else if(operation==="merge"||operation==="images_to_pdf") {
+      const files=form.getAll("files").filter(file=>file&&typeof file.arrayBuffer==="function");
+      if(files.length<(operation==="merge"?2:1)) return json({ok:false,error:operation==="merge"?"اختر ملفي PDF على الأقل.":"اختر صورة واحدة على الأقل."},400);
+      upload=[];
+      for(const file of files) upload.push({field:"files",bytes:await file.arrayBuffer(),name:file.name||"upload.bin",type:file.type||"application/octet-stream"});
+    } else {
+      const file=form.get("file");
+      if(!file||typeof file.arrayBuffer!=="function") return json({ok:false,error:"اختر الملف المطلوب."},400);
+      upload={field:"file",bytes:await file.arrayBuffer(),name:file.name||"upload.bin",type:file.type||"application/octet-stream"};
+    }
+    if(operation==="split") {
+      const ranges=String(form.get("ranges_json")||"");
+      let parsed;
+      try { parsed=JSON.parse(ranges); } catch { return json({ok:false,error:"قائمة نطاقات الصفحات غير صالحة."},400); }
+      if(!Array.isArray(parsed)||parsed.length<1||parsed.length>20) return json({ok:false,error:"يجب إضافة نطاق واحد على الأقل، وبحد أقصى 20 نطاقاً."},400);
+      fields.ranges_json=JSON.stringify(parsed);
+    }
+    const {response,bytes}=await callPdfRouter(env,operation==="split"?"split_ranges":operation,fields,upload);
+    const headers=new Headers();
+    headers.set("content-type",response.headers.get("content-type")||"application/octet-stream");
+    const disposition=response.headers.get("content-disposition");
+    if(disposition) headers.set("content-disposition",disposition);
+    headers.set("cache-control","no-store");
+    headers.set("x-content-type-options","nosniff");
+    return new Response(bytes,{status:200,headers});
+  } catch(error) {
+    console.error("PDF tools portal request failed:",error?.message||"Unknown error");
+    return json({ok:false,error:error?.message||"تعذرت معالجة الملف."},502);
+  }
 }
 async function handlePdfEditorApi(request,env) {
   let body;
@@ -1358,6 +1408,9 @@ export default {
         },502);
       }
     }
+    if(request.method==="GET"&&url.pathname==="/pdf-tools") return Response.redirect(new URL("/pdf-tools/",request.url),302);
+    if(request.method==="GET"&&url.pathname==="/pdf-tools/") { const asset=await env.ASSETS.fetch(new Request(new URL("/pdf-tools/index.html",request.url))); const headers=new Headers(asset.headers); headers.set("cache-control","no-store"); headers.set("content-type","text/html; charset=utf-8"); return new Response(asset.body,{status:asset.status,headers}); }
+    if(request.method==="POST"&&url.pathname==="/pdf-tools/api") return await handlePdfToolsApi(request,env);
     if(request.method==="GET"&&url.pathname==="/pdf-editor") return Response.redirect(new URL("/pdf-editor/",request.url),302);
     if(request.method==="GET"&&url.pathname==="/pdf-editor/") { const asset=await env.ASSETS.fetch(new Request(new URL("/pdf-editor/index.html",request.url))); const headers=new Headers(asset.headers); headers.set("cache-control","no-store"); headers.set("content-type","text/html; charset=utf-8"); return new Response(asset.body,{status:asset.status,headers}); }
     if(request.method==="POST"&&url.pathname==="/pdf-editor/api") {
