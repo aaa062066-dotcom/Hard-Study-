@@ -128,7 +128,7 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.equal(DB.database.prepare("SELECT COUNT(*) AS n FROM hs_user_panels").get().n, 1);
     const homeCall = telegramCalls.find(call => call.method === "sendMessage" && String(call.payload.text || "").includes("هلا بيك"));
     assert.ok(homeCall?.payload.reply_markup?.inline_keyboard?.flat().some(button =>
-      button.text === "منصة معالجة الملفات" && button.web_app?.url === "https://hard-study-restore-main-menu-hard-study-bot.aaa062066.workers.dev/pdf-editor/"
+      button.text === "منصة معالجة الملفات" && button.web_app?.url?.endsWith("/pdf-editor/") && !button.callback_data
     ), "home keyboard must expose the file processing platform entry");
 
     const previousPanelId = Number(DB.database.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?").get("12345").message_id);
