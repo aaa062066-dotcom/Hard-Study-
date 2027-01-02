@@ -76,6 +76,7 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     TELEGRAM_WEBHOOK_SECRET: "unit-test-webhook-secret"
   };
   const sendUpdate = async (update) => {
+    const backgroundTasks = [];
     const response = await worker.fetch(new Request("https://worker.test/telegram/webhook", {
       method: "POST",
       headers: {
@@ -83,9 +84,11 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
         "X-Telegram-Bot-Api-Secret-Token": env.TELEGRAM_WEBHOOK_SECRET
       },
       body: JSON.stringify(update)
-    }), env);
+    }), env, { waitUntil(task) { backgroundTasks.push(task); } });
     assert.equal(response.status, 200);
-    return response.json();
+    const result = await response.json();
+    await Promise.all(backgroundTasks);
+    return result;
   };
   const message = (update_id, text) => ({
     update_id,
@@ -142,11 +145,20 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.deepEqual(menuSetup[0].payload, { menu_button: { type: "commands" } });
     const homePanel = telegramCalls.find(call => call.method === "sendMessage" && call.payload.reply_markup?.inline_keyboard);
     assert.ok(homePanel.payload.reply_markup.inline_keyboard.flat().some(button =>
-      button.text === "✈️ فتح منصة UASE" && button.url === "https://t.me/UASE_bot?startapp&mode=compact"
-    ), "the original UASE educational platform button must be restored");
+      button.text === "منصة UASE التعليمية" && button.web_app?.url === "https://aaa062066-dotcom-production.up.railway.app/"
+    ), "the UASE educational platform must open as a Web App from the original bot welcome message");
     assert.ok(!homePanel.payload.reply_markup.inline_keyboard.flat().some(button =>
       button.text === "منصة معالجة الملفات" || button.web_app?.url?.includes("/liftpdf/")
     ), "LiftPDF must remain off the original bot menu");
+
+    const previousPanelId = Number(DB.database.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?").get("12345").message_id);
+    const beforeSecondStart = telegramCalls.length;
+    assert.deepEqual(await sendUpdate(message(99, "/start")), { ok: true });
+    const secondStartCalls = telegramCalls.slice(beforeSecondStart);
+    const homeSendIndex = secondStartCalls.findIndex(call => call.method === "sendMessage" && call.payload.reply_markup?.inline_keyboard);
+    const oldPanelDeleteIndex = secondStartCalls.findIndex(call => call.method === "deleteMessage" && Number(call.payload.message_id) === previousPanelId);
+    assert.ok(homeSendIndex >= 0 && oldPanelDeleteIndex > homeSendIndex,
+      "a refreshed /start panel must be sent before the previous panel is deleted");
 
     assert.deepEqual(await sendUpdate(callback(4, "task:toggle:1")), { ok: true });
     assert.equal(DB.database.prepare("SELECT is_done FROM hs_tasks WHERE id=1").get().is_done, 1);
