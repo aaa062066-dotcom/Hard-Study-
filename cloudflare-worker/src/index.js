@@ -385,9 +385,9 @@ async function taskScreen(env,chatId,userId,options={},messageId=null) {
   const keyboard=[
     [{text:"➕ إضافة مهمة",callback_data:"task:add"},{text:"🔄 تحديث",callback_data:"task:filter:"+category}],
     [{text:"📊 الإحصائيات",callback_data:"task:stats"},{text:"🔎 البحث",callback_data:"task:search"}],
-    [{text:"🏷️ التصنيفات",callback_data:"task:categories"},{text:"⬅️ الرئيسية",callback_data:"nav:home"}]
+    [{text:"🏷️ التصنيفات",callback_data:"task:categories"},{text:"✖️ مسح البحث والتصنيف",callback_data:"task:filter:all"}],
+    [{text:"⬅️ الرئيسية",callback_data:"nav:home"}]
   ];
-  if(search||category!=="all") keyboard.push([{text:"✖️ مسح البحث والتصنيف",callback_data:"task:filter:all"}]);
   const markup={inline_keyboard:keyboard};
   try {
     if(messageId) return await editRichMessage(env,chatId,messageId,richMessage,markup);
@@ -664,7 +664,7 @@ async function handleMessage(env,message,requestUrl,ctx) {
       break;
     case "cancel":
       await setState(env.DB,userId,""); await showPanel(env,chatId,userId,activeState.startsWith("uaseupload:")?"تم إلغاء جلسة رفع الملفات. الملفات التي تم حفظها قبل الإلغاء تبقى في المنصة.":"تم إلغاء العملية.",{inline_keyboard:homeButton()}); break;
-    case "tasks": await taskScreen(env,chatId,userId,{category:"open"}); break;
+    case "tasks": await taskScreen(env,chatId,userId,{category:"all"}); break;
     case "completed": await taskScreen(env,chatId,userId,{category:"done"}); break;
     case "search":
       if(parsed.argument) await taskScreen(env,chatId,userId,{category:"all",search:parsed.argument});
@@ -731,7 +731,8 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     return;
   }
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
-  if(data==="nav:tasks"||data==="task:filter:open") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"open"},mid); return; }
+  if(data==="nav:tasks") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"all"},mid); return; }
+  if(data==="task:filter:open") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"all"},mid); return; }
   if(data==="task:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); return; }
   if(data==="task:add") { await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال: مراجعة نظرية السيطرة / 2027-01-07 / 4",mid); return; }
   if(data==="task:search") { await promptState(env,chatId,userId,"awaiting_task_search","🔎 أرسل كلمة البحث أو جزءاً من اسم المهمة.",mid); return; }
@@ -750,7 +751,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
     if(action==="toggle") {
       await env.DB.prepare("UPDATE hs_tasks SET is_done=1-is_done WHERE id=? AND telegram_user_id=?").bind(id,String(userId)).run();
       await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
-      await taskScreen(env,chatId,userId,{category:"open"},mid); return;
+      await taskScreen(env,chatId,userId,{category:"all"},mid); return;
     }
     if(action==="delete") {
       await env.DB.prepare("DELETE FROM hs_task_reminder_queue WHERE task_id=? AND telegram_user_id=?").bind(id,String(userId)).run();
