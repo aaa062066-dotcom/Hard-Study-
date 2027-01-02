@@ -108,18 +108,7 @@ async function movePanelToBottom(env, chatId, userId) {
 }
 async function ensureBotCommandMenu(env) {
   const commands = [
-    { command: "start", description: "بدء البوت وفتح القائمة الرئيسية" },
-    { command: "help", description: "عرض المساعدة والأوامر" },
-    { command: "tasks", description: "عرض المهام غير المكتملة" },
-    { command: "completed", description: "عرض المهام المكتملة" },
-    { command: "add", description: "إضافة مهمة جديدة" },
-    { command: "done", description: "إكمال مهمة" },
-    { command: "restore", description: "استعادة مهمة مكتملة" },
-    { command: "delete", description: "حذف مهمة" },
-    { command: "search", description: "البحث في المهام" },
-    { command: "stats", description: "إحصائيات المهام" },
-    { command: "ping", description: "فحص اتصال البوت" },
-    { command: "cancel", description: "إلغاء العملية الحالية" }
+    { command: "start", description: "قائمة المهام" }
   ];
   await telegram(env, "setMyCommands", { commands });
   await telegram(env, "setChatMenuButton", { menu_button: { type: "commands" } });
