@@ -288,7 +288,73 @@ body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-f
 body.choosing-tool{overflow-y:auto!important;overflow-x:hidden!important;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
 .platform-tools{padding-bottom:max(24px,env(safe-area-inset-bottom))}
 @media(max-width:420px){.platform-tool{min-height:108px!important}.platform-tool .pdf-sticker{width:25px!important;height:31px!important}}
-body.choosing-tool{height:auto!important;min-height:100dvh;overflow-x:hidden!important;overflow-y:auto!important;display:block!important;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;scroll-behavior:smooth;padding-bottom:calc(28px + env(safe-area-inset-bottom))!important}body.choosing-tool .platform-screen{min-height:100dvh;height:auto;overflow:visible}body.choosing-tool .platform-tools{padding-bottom:24px}.platform-tool{cursor:pointer;touch-action:manipulation}.platform-tool:focus-visible{outline:3px solid #2457a6;outline-offset:3px}.platform-tool:hover{box-shadow:0 12px 30px #1b2c4620!important;border-color:#9bb5db!important}.pdf-word{display:inline-flex;align-items:center;gap:4px;direction:ltr;vertical-align:middle;white-space:nowrap}.pdf-sticker{width:21px;height:26px;object-fit:contain;vertical-align:middle;flex:0 0 auto}.platform-brand .pdf-sticker{width:34px;height:42px}#output-type-wrap{margin:0 0 12px;padding:10px;border:1px solid #dce3ed;border-radius:10px;background:#f8faff}#output-type-wrap label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;font-weight:700}#output_file_type{max-width:150px;padding:9px 12px}@media(max-width:720px){body.choosing-tool{padding:6px 8px calc(24px + env(safe-area-inset-bottom))!important}.pdf-sticker{width:18px;height:22px}.platform-brand .pdf-sticker{width:29px;height:36px}}</style>
+body.choosing-tool{height:auto!important;min-height:100dvh;overflow-x:hidden!important;overflow-y:auto!important;display:block!important;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;scroll-behavior:smooth;padding-bottom:calc(28px + env(safe-area-inset-bottom))!important}body.choosing-tool .platform-screen{min-height:100dvh;height:auto;overflow:visible}body.choosing-tool .platform-tools{padding-bottom:24px}.platform-tool{cursor:pointer;touch-action:manipulation}.platform-tool:focus-visible{outline:3px solid #2457a6;outline-offset:3px}.platform-tool:hover{box-shadow:0 12px 30px #1b2c4620!important;border-color:#9bb5db!important}.pdf-word{display:inline-flex;align-items:center;gap:4px;direction:ltr;vertical-align:middle;white-space:nowrap}.pdf-sticker{width:21px;height:26px;object-fit:contain;vertical-align:middle;flex:0 0 auto}.platform-brand .pdf-sticker{width:34px;height:42px}#output-type-wrap{margin:0 0 12px;padding:10px;border:1px solid #dce3ed;border-radius:10px;background:#f8faff}#output-type-wrap label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;font-weight:700}#output_file_type{max-width:150px;padding:9px 12px}@media(max-width:720px){body.choosing-tool{padding:6px 8px calc(24px + env(safe-area-inset-bottom))!important}.pdf-sticker{width:18px;height:22px}.platform-brand .pdf-sticker{width:29px;height:36px}}
+/* Final Lift PDF polish: reliable catalogue scrolling and tiny PDF marks below the word */
+html:has(body.choosing-tool){
+ height:auto!important;
+ min-height:100%;
+ overflow-x:hidden!important;
+ overflow-y:auto!important;
+ scroll-behavior:smooth;
+}
+body.choosing-tool{
+ height:auto!important;
+ min-height:100dvh!important;
+ overflow-x:hidden!important;
+ overflow-y:auto!important;
+ display:block!important;
+ -webkit-overflow-scrolling:touch;
+ overscroll-behavior-y:contain;
+ touch-action:pan-y;
+}
+body.choosing-tool #platform-screen{
+ height:auto!important;
+ min-height:100dvh!important;
+ overflow:visible!important;
+}
+body.choosing-tool .platform-tools{
+ padding-bottom:calc(34px + env(safe-area-inset-bottom))!important;
+}
+.pdf-word{
+ display:inline-flex!important;
+ flex-direction:column!important;
+ align-items:center!important;
+ justify-content:center!important;
+ vertical-align:middle!important;
+ gap:0!important;
+ line-height:1!important;
+ white-space:nowrap;
+}
+.pdf-word>span{order:0!important;line-height:1!important}
+.pdf-word>.pdf-sticker{
+ order:1!important;
+ display:block!important;
+ width:7px!important;
+ height:9px!important;
+ max-width:7px!important;
+ max-height:9px!important;
+ margin:1px auto 0!important;
+ object-fit:contain!important;
+ filter:none!important;
+}
+.platform-brand .pdf-word>.pdf-sticker,
+.platform-tool .pdf-word>.pdf-sticker{
+ width:7px!important;height:9px!important;
+}
+.platform-tool[data-operation="text_to_file"]{
+ border:2px solid #8eaddb!important;
+ background:linear-gradient(145deg,#fff 0%,#f0f6ff 100%)!important;
+}
+.platform-tool[data-operation="text_to_file"]>small{
+ color:#2457a6!important;
+ font-weight:650!important;
+}
+@media(prefers-reduced-motion:reduce){
+ html:has(body.choosing-tool){scroll-behavior:auto}
+ .platform-tool{transition:none!important}
+}
+
+</style>
 </head>
 <body class="choosing-tool">
 <main id="platform-screen" class="platform-screen" dir="rtl">
@@ -611,6 +677,7 @@ body.choosing-tool{height:auto!important;min-height:100dvh;overflow-x:hidden!imp
   buttons.forEach(button=>button.disabled=true);
   const chosen=buttons.find(button=>button.dataset.operation===operation);
   const textFileTool=operation==="text_to_file";
+  // The text-to-file tile always opens the existing live text formatter, defaulting to PDF.
   if(textFileTool)operation="text_to_pdf";
   selectedOperation=operation;
   selectedOperationLabel=chosen?.querySelector("strong")?.innerText?.trim()||"محرر Lift PDF";
