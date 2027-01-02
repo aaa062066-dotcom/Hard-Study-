@@ -615,10 +615,17 @@ async function handleMessage(env,message,requestUrl,ctx) {
     await showHomePanelFast(env,chatId,userId,message.from,workerOrigin,ctx);
     return;
   }
-  await removeLegacyReplyKeyboard(env,chatId);
-  await movePanelToBottom(env,chatId,userId);
-  await rememberUser(env.DB,message.from);
-  const activeState=await getState(env.DB,userId);
+  // Run independent Telegram/DB preparation concurrently to reduce webhook latency.
+  const [, activeState] = await Promise.all([
+    (async () => {
+      await Promise.all([
+        removeLegacyReplyKeyboard(env,chatId),
+        movePanelToBottom(env,chatId,userId)
+      ]);
+      return rememberUser(env.DB,message.from);
+    })(),
+    getState(env.DB,userId)
+  ]);
   const uploadState=activeState.match(/^uaseupload:([^:]+):(\d+)$/);
   if(!parsed && uploadState) {
     const token=uploadState[1];
