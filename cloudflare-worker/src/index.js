@@ -116,6 +116,10 @@ async function configureStartMenu(env) {
     await telegram(env, "setMyCommands", { commands });
     await telegram(env, "setMyCommands", {
       commands,
+      scope: { type: "all_private_chats" }
+    });
+    await telegram(env, "setMyCommands", {
+      commands,
       scope: { type: "all_private_chats" },
       language_code: "ar"
     });
