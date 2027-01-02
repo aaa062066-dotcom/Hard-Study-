@@ -1,7 +1,6 @@
 const TELEGRAM_API = "https://api.telegram.org";
 const CALCULATOR_URL = "https://hard-study-bot.aaa062066.workers.dev/calculator/";
 const BAGHDAD_OFFSET_MINUTES = 180;
-let commandMenuCleaned = false;
 const replyKeyboardRemoved = new Set();
 
 function json(data, status = 200) {
@@ -107,27 +106,23 @@ async function movePanelToBottom(env, chatId, userId) {
     return false;
   }
 }
-async function clearBotCommandMenu(env, chatId = null) {
-  const scopes = chatId == null
-    ? [{}, { scope: { type: "all_private_chats" } }]
-    : [{ scope: { type: "chat", chat_id: chatId } }];
-  let allSucceeded = true;
-  for (const base of scopes) {
-    for (const language_code of [null, "ar", "en"]) {
-      try {
-        await telegram(env, "deleteMyCommands", language_code ? { ...base, language_code } : base);
-      } catch (error) {
-        allSucceeded = false;
-        console.error("Could not clear bot commands:", JSON.stringify({
-          message: error?.message || "Unknown error",
-          description: error?.telegram?.description || null
-        }));
-      }
-    }
-  }
-  // Telegram always displays a menu control in bot chats. Do not reset it to
-  // MenuButtonDefault here, because the default behavior opens the command list.
-  return allSucceeded;
+async function ensureBotCommandMenu(env) {
+  const commands = [
+    { command: "start", description: "بدء البوت وفتح القائمة الرئيسية" },
+    { command: "help", description: "عرض المساعدة والأوامر" },
+    { command: "tasks", description: "عرض المهام غير المكتملة" },
+    { command: "completed", description: "عرض المهام المكتملة" },
+    { command: "add", description: "إضافة مهمة جديدة" },
+    { command: "done", description: "إكمال مهمة" },
+    { command: "restore", description: "استعادة مهمة مكتملة" },
+    { command: "delete", description: "حذف مهمة" },
+    { command: "search", description: "البحث في المهام" },
+    { command: "stats", description: "إحصائيات المهام" },
+    { command: "ping", description: "فحص اتصال البوت" },
+    { command: "cancel", description: "إلغاء العملية الحالية" }
+  ];
+  await telegram(env, "setMyCommands", { commands });
+  await telegram(env, "setChatMenuButton", { menu_button: { type: "commands" } });
 }
 async function removeLegacyReplyKeyboard(env, chatId) {
   const key = String(chatId);
@@ -173,6 +168,7 @@ function homeKeyboard(env, workerOrigin) {
   const calculatorUrl = `${workerOrigin}/calculator/`;
   return { inline_keyboard: [
     [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: calculatorUrl } }],
+    [{ text: "✈️ فتح منصة UASE", url: "https://t.me/Aliak_bot?startapp&mode=compact" }],
     [{ text: "منصة معالجة الملفات", web_app: { url: `${workerOrigin}/liftpdf/` } }]
   ] };
 }
@@ -529,10 +525,6 @@ async function handleMessage(env,message,requestUrl,ctx) {
   const chatId=message.chat.id,userId=message.from.id,text=message.text||"";
   await removeLegacyReplyKeyboard(env,chatId);
   await movePanelToBottom(env,chatId,userId);
-  if (!commandMenuCleaned) {
-    commandMenuCleaned = await clearBotCommandMenu(env);
-  }
-  await clearBotCommandMenu(env,chatId);
   await rememberUser(env.DB,message.from);
   const parsed=commandOf(text);
   const currentState=await getState(env.DB,userId);
@@ -547,6 +539,7 @@ async function handleMessage(env,message,requestUrl,ctx) {
   }
   switch(parsed.command) {
     case "start": case "menu":
+      await ensureBotCommandMenu(env);
       await setState(env.DB,userId,"");
       await showPanel(env,chatId,userId,homeText(),homeKeyboard(env,workerOrigin)); break;
     case "help":
@@ -743,9 +736,8 @@ export default {
       if(!safeEqual(body?.key||"",env.WEBHOOK_SETUP_SECRET)) return json({ok:false,error:"رمز الإعداد غير صحيح"},403);
       try {
         const result=await telegram(env,"setWebhook",{url:new URL("/telegram/webhook",request.url).toString(),ip_address:"104.21.17.253",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"],drop_pending_updates:false});
-        const commandMenuCleared = await clearBotCommandMenu(env);
-        commandMenuCleaned = commandMenuCleared;
-        return json({ok:true,webhook_registered:result,command_menu_cleared:commandMenuCleared,message:commandMenuCleared ? "Webhook registered and command list cleared" : "Webhook registered, but one or more command scopes could not be cleared"});
+        await ensureBotCommandMenu(env);
+        return json({ok:true,webhook_registered:result,command_menu:"restored",menu_button:"commands",message:"Webhook registered; the Start command and Telegram command menu are configured"});
       } catch(error) {
         const telegramError = error?.telegram || null;
         console.error("Webhook setup failed:", JSON.stringify({

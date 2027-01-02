@@ -133,8 +133,20 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.deepEqual(table.cells[0].map(cell => cell.text), ["المهمة", "التاريخ", "الأهمية", "الإجراءات"]);
     assert.ok(table.cells[1][3].text.some(item => item.type === "button" && item.button.callback_data === "task:toggle:1"));
     assert.ok(taskCalls.some(call => call.method === "deleteMessage"), "previous panel should be removed before a new user-facing panel");
-    assert.ok(taskCalls.some(call => call.method === "deleteMyCommands"), "bot command scopes should be cleared");
-    assert.ok(!taskCalls.some(call => call.method === "setChatMenuButton"), "do not restore Telegram's default command menu button");
+    assert.ok(!telegramCalls.some(call => call.method === "deleteMyCommands"), "bot commands must never be deleted");
+    const commandSetup = telegramCalls.filter(call => call.method === "setMyCommands");
+    const menuSetup = telegramCalls.filter(call => call.method === "setChatMenuButton");
+    assert.equal(commandSetup.length, 1, "the /start command list should be configured on start");
+    assert.ok(commandSetup[0].payload.commands.some(command => command.command === "start"), "/start must remain available");
+    assert.equal(menuSetup.length, 1, "Telegram menu button should be fixed to commands");
+    assert.deepEqual(menuSetup[0].payload, { menu_button: { type: "commands" } });
+    const homePanel = telegramCalls.find(call => call.method === "sendMessage" && call.payload.reply_markup?.inline_keyboard);
+    assert.ok(homePanel.payload.reply_markup.inline_keyboard.flat().some(button =>
+      button.text === "✈️ فتح منصة UASE" && button.url === "https://t.me/Aliak_bot?startapp&mode=compact"
+    ), "the original UASE educational platform button must be restored");
+    assert.ok(homePanel.payload.reply_markup.inline_keyboard.flat().some(button =>
+      button.text === "منصة معالجة الملفات" && button.web_app?.url?.endsWith("/liftpdf/")
+    ), "LiftPDF must be added without replacing UASE");
 
     assert.deepEqual(await sendUpdate(callback(4, "task:toggle:1")), { ok: true });
     assert.equal(DB.database.prepare("SELECT is_done FROM hs_tasks WHERE id=1").get().is_done, 1);
