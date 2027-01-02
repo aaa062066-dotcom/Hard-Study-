@@ -537,17 +537,46 @@ body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-f
  let selectedOperation="",selectedOperationLabel="",options={...defaults,heading_overrides:{},inline_styles:[]},history=[],timer=null,requestNo=0,previewController=null,initData="",tg=null,connecting=false,sdkPromise=null,headingLines=[],selectedRange={start:0,end:0},lastTextValue="",textEditSnapshot=false,rangeTouchGuard=null;
 
  function morphSwitch(callback){
-  if(typeof document.startViewTransition==="function"){
-   document.startViewTransition(callback);
-  }else{
+  let applied=false;
+  const apply=()=>{
+   if(applied)return;
+   applied=true;
    callback();
+  };
+  const animateFallback=()=>{
    document.body.classList.remove("morph-fallback");
    void document.body.offsetWidth;
    document.body.classList.add("morph-fallback");
    setTimeout(()=>document.body.classList.remove("morph-fallback"),520);
+  };
+  if(typeof document.startViewTransition==="function"){
+   try{
+    const transition=document.startViewTransition(apply);
+    transition?.finished?.catch(()=>{
+     if(!applied){apply();animateFallback();}
+    });
+    // Telegram Android WebView can expose View Transitions without completing
+    // the update callback reliably. Never leave the catalogue covering the editor.
+    setTimeout(()=>{
+     if(!applied){apply();animateFallback();}
+    },220);
+    return;
+   }catch(error){
+    // Fall through to the CSS Morph transition on WebViews with partial support.
+   }
   }
+  apply();
+  animateFallback();
  }
  const el=id=>document.getElementById(id);
+ // Capture tool selection before initialization can delay it, including taps on nested labels/icons.
+ document.addEventListener("click",event=>{
+  const button=event.target?.closest?.(".platform-tool[data-operation]");
+  if(!button)return;
+  event.preventDefault();
+  event.stopPropagation();
+  void openEditor(button.dataset.operation);
+ },true);
  const status=value=>{el("status").textContent=value};
  function getDocumentText(){return el("document_text").textContent||""}
  function setDocumentText(value){el("document_text").textContent=String(value??"")}
@@ -965,14 +994,7 @@ body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-f
   const nextOperation=el("output_file_type").value,currentText=getDocumentText();selectedOperation=nextOperation;status("جارٍ تغيير نوع الملف...");
   try{await api("start",{operation:nextOperation});const config=await api("config");options={...defaults,...config.options,heading_overrides:{...(config.options?.heading_overrides||{})},inline_styles:Array.isArray(config.options?.inline_styles)?config.options.inline_styles:[]};options.margin=options.margin_top??options.margin??2;for(const key of ["title_color","h1_color","h2_color","body_color"])if(!options[key])options[key]="#000000";setDocumentText(currentText||config.text||"");renderHeadingLines(config.headingLines||[]);showValues();await render();document.querySelector(".header-title").textContent=nextOperation==="text_to_pdf"?"من نص إلى <span class="pdf-word"><span>PDF</span></span>":"من نص إلى Word";}catch(error){status(error.message||"تعذر تغيير نوع الملف.");}
  });
- document.querySelectorAll(".platform-tool").forEach(button=>{
-  button.addEventListener("click",event=>{
-   event.preventDefault();
-   // Open the live editor in-place immediately. Avoid a URL reload because
-   // Telegram WebView can drop or delay WebApp context during same-page navigation.
-   openEditor(button.dataset.operation);
-  });
- });
+ // Tool clicks are handled by the early capture-phase delegated listener above.
  const requestedTool=new URLSearchParams(location.search).get("tool");
  if(requestedTool==="text_to_file"){
   openEditor("text_to_file");
