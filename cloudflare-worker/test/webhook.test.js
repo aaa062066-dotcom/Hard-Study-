@@ -144,9 +144,9 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.ok(homePanel.payload.reply_markup.inline_keyboard.flat().some(button =>
       button.text === "✈️ فتح منصة UASE" && button.url === "https://t.me/Aliak_bot?startapp&mode=compact"
     ), "the original UASE educational platform button must be restored");
-    assert.ok(homePanel.payload.reply_markup.inline_keyboard.flat().some(button =>
-      button.text === "منصة معالجة الملفات" && button.web_app?.url?.endsWith("/liftpdf/")
-    ), "LiftPDF must be added without replacing UASE");
+    assert.ok(!homePanel.payload.reply_markup.inline_keyboard.flat().some(button =>
+      button.text === "منصة معالجة الملفات" || button.web_app?.url?.includes("/liftpdf/")
+    ), "LiftPDF must remain off the original bot menu");
 
     assert.deepEqual(await sendUpdate(callback(4, "task:toggle:1")), { ok: true });
     assert.equal(DB.database.prepare("SELECT is_done FROM hs_tasks WHERE id=1").get().is_done, 1);
