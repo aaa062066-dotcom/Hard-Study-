@@ -400,6 +400,13 @@ body.choosing-tool .platform-tool{
  html{scroll-behavior:auto!important}
 }
 
+
+/* Fast entry and compact Morph transition */
+::view-transition-old(liftpdf-screen),::view-transition-old(liftpdf-workspace),::view-transition-old(liftpdf-header){animation-duration:140ms!important}
+::view-transition-new(liftpdf-screen),::view-transition-new(liftpdf-workspace),::view-transition-new(liftpdf-header){animation-duration:180ms!important}
+body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-fallback .compact-header{animation-duration:180ms!important}
+.platform-tool{transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease!important}
+
 </style>
 </head>
 <body class="choosing-tool">
@@ -423,7 +430,7 @@ body.choosing-tool .platform-tool{
     <button class="platform-tool" type="button" data-operation="edit_pdf"><span class="tool-icon">🖊️</span><strong>تعديل ملف <span class="pdf-word"><span>PDF</span></span></strong><small>علامة مائية، كتابة، تأشير، Highlighter، تدوير الصفحات وإعادة ترتيبها</small></button>
     <button class="platform-tool" type="button" data-operation="translate_pdf"><span class="tool-icon">🌐</span><strong>ترجمة ملف <span class="pdf-word"><span>PDF</span></span></strong><small>ترجمة محتوى ملف PDF</small></button>
   </div>
-  <p id="platform-status" class="platform-status" aria-live="polite">جارٍ الاتصال بتيليجرام...</p>
+  <p id="platform-status" class="platform-status" aria-live="polite">اختر الأداة للبدء مباشرة.</p>
   <button id="platform-reconnect" class="secondary platform-reconnect" type="button" hidden>إعادة الاتصال</button>
 </main>
 <header class="compact-header">
@@ -696,7 +703,7 @@ body.choosing-tool .platform-tool{
   if(connecting)return;
   connecting=true;
   el("platform-reconnect").hidden=true;
-  el("platform-status").textContent="جارٍ قراءة جلسة Telegram...";
+  // Connect in the background without blocking tool selection.
   try{
    initData=readTelegramInitData();
    if(!initData){
@@ -711,19 +718,19 @@ body.choosing-tool .platform-tool{
    }
    tg=tg||window.Telegram?.WebApp||null;
    try{tg?.ready?.();tg?.expand?.()}catch{}
-   el("platform-status").textContent="متصل بتيليجرام. اختر الأداة للبدء.";
+   el("platform-status").textContent="اختر الأداة للبدء مباشرة.";
   }catch(error){
    el("platform-status").textContent="تعذّر الاتصال: "+(error.message||"خطأ غير معروف");
    el("platform-reconnect").hidden=false;
   }finally{connecting=false}
  }
  async function openEditor(operation){
-  if(!initData){await connect();if(!initData)return}
+  const textFileTool=operation==="text_to_file";
+  if(!initData){await connect();if(!initData&&textFileTool)return}
   const buttons=[...document.querySelectorAll(".platform-tool")];
   buttons.forEach(button=>button.disabled=true);
   const chosen=buttons.find(button=>button.dataset.operation===operation);
-  const textFileTool=operation==="text_to_file";
-  // The text-to-file tile always opens the existing live text formatter, defaulting to PDF.
+  // The text-to-file tile uses the live text formatter, defaulting to PDF.
   if(textFileTool)operation="text_to_pdf";
   selectedOperation=operation;
   selectedOperationLabel=chosen?.querySelector("strong")?.innerText?.trim()||"محرر Lift PDF";
@@ -974,7 +981,7 @@ body.choosing-tool .platform-tool{
  // Retry the Telegram bridge when the Mini App returns to the foreground.
  window.addEventListener("focus",()=>{if(!initData)connect()});
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&!initData)connect()});
- await connect();
+ void connect();
 })();
 </script>
 </body>
