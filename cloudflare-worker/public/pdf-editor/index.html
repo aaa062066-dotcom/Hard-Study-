@@ -725,54 +725,54 @@ body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-f
   }finally{connecting=false}
  }
  async function openEditor(operation){
-  const textFileTool=operation==="text_to_file";
-  if(!initData){await connect();if(!initData&&textFileTool)return}
   const buttons=[...document.querySelectorAll(".platform-tool")];
-  buttons.forEach(button=>button.disabled=true);
   const chosen=buttons.find(button=>button.dataset.operation===operation);
-  // The text-to-file tile uses the live text formatter, defaulting to PDF.
+  const textFileTool=operation==="text_to_file";
   if(textFileTool)operation="text_to_pdf";
   selectedOperation=operation;
   selectedOperationLabel=chosen?.querySelector("strong")?.innerText?.trim()||"محرر Lift PDF";
-  el("platform-status").textContent="جارٍ فتح محرر التنسيق...";
+  buttons.forEach(button=>button.disabled=true);
+  el("platform-status").textContent="تم فتح الأداة.";
   try{
+   // Switch screens immediately. Telegram authentication must never block navigation.
    morphSwitch(()=>document.body.classList.remove("choosing-tool"));
    window.scrollTo({top:0,behavior:"auto"});
    document.documentElement.scrollTop=0;document.body.scrollTop=0;
    document.querySelector(".header-title").textContent=selectedOperationLabel;
    el("output-type-wrap").hidden=!textFileTool;
    el("output_file_type").value=operation;
+   options={...defaults,heading_overrides:{},inline_styles:[]};
+   setDocumentText("");
+   renderHeadingLines([]);
+   showValues();
    if(["text_to_pdf","text_to_word"].includes(operation)){
-    await api("start",{operation});
-    const config=await api("config");
-    options={...defaults,...config.options,heading_overrides:{...(config.options?.heading_overrides||{})},inline_styles:Array.isArray(config.options?.inline_styles)?config.options.inline_styles:[]};
-    options.margin=options.margin_top??options.margin??2;
-    for(const key of ["title_color","h1_color","h2_color","body_color"])if(!options[key])options[key]="#000000";
-    setDocumentText(typeof config.text==="string"?config.text:"");
-    renderHeadingLines(config.headingLines||[]);
     el("save").disabled=false;
     el("save").hidden=false;
-    status(operation==="text_to_pdf"?"محرر PDF جاهز. اكتب النص وعدّل التنسيق.":"محرر Word جاهز. اكتب النص وعدّل التنسيق.");
-   }else{
-    options={...defaults,heading_overrides:{},inline_styles:[]};
-    setDocumentText("");
-    renderHeadingLines([]);
+    status("محرر النص المباشر جاهز. اكتب النص وعدّل التنسيق.");
+    if(initData){
+     try{
+      await api("start",{operation});
+      const config=await api("config");
+      options={...defaults,...config.options,heading_overrides:{...(config.options?.heading_overrides||{})},inline_styles:Array.isArray(config.options?.inline_styles)?config.options.inline_styles:[]};
+      options.margin=options.margin_top??options.margin??2;
+      for(const key of ["title_color","h1_color","h2_color","body_color"])if(!options[key])options[key]="#000000";
+      setDocumentText(typeof config.text==="string"?config.text:"");
+      renderHeadingLines(config.headingLines||[]);
+     }catch(error){status("المحرر جاهز. تعذر تحميل الإعدادات المحفوظة: "+error.message);}
+    }
     showValues();
+    await render();
+   }else{
     el("save").disabled=true;
     el("save").hidden=true;
-    status("محرر الأداة جاهز للتهيئة. ربط تنفيذ هذه العملية ومعالجة ملفاتها لم يكتمل بعد.");
-   }
-   showValues();
-   if(!["text_to_pdf","text_to_word"].includes(operation)){
-    el("preview").innerHTML='<div class="note">ستظهر هنا معاينة الملف بعد ربط محرك هذه الأداة. يمكنك كتابة ملاحظات أو نص تجريبي في مساحة التحرير حالياً.</div>';
-   }else{
-    await render();
+    status("تم فتح محرر الأداة. اختر الملف أو أضف المحتوى للبدء.");
+    el("preview").innerHTML='<div class="note">محرر هذه الأداة جاهز. ستظهر معاينة الملف هنا عند إضافة الملف وربط محرك المعالجة.</div>';
    }
   }catch(error){
-   document.body.classList.add("choosing-tool");
-   el("platform-status").textContent="تعذّر فتح المحرر: "+(error.message||"أعد المحاولة.");
+   status("تعذّر تهيئة المحرر: "+(error.message||"أعد المحاولة."));
   }finally{buttons.forEach(button=>button.disabled=false)}
  }
+
  ["font_size","title_size","h1_size","h2_size"].forEach(key=>el(key+"_number").addEventListener("change",()=>{const value=Math.max(1,Math.min(72,Math.round(Number(el(key+"_number").value)||1)));snapshot();options[key]=value;el(key).value=value;el(key+"_number").value=value;el(key+"_v").textContent=value+" pt";schedule()}));
  window.addEventListener("pointerup",event=>{if(rangeTouchGuard&&rangeTouchGuard.pointerId===event.pointerId)rangeTouchGuard=null},true);
  window.addEventListener("pointercancel",event=>{if(rangeTouchGuard&&rangeTouchGuard.pointerId===event.pointerId)rangeTouchGuard=null},true);
