@@ -968,13 +968,8 @@ body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-f
  document.querySelectorAll(".platform-tool").forEach(button=>{
   button.addEventListener("click",event=>{
    event.preventDefault();
-   if(button.dataset.operation==="text_to_file"){
-    // Open the dedicated live-formatting editor URL, preserving Telegram WebApp data.
-    const target=new URL("/pdf-editor/",location.origin);
-    target.searchParams.set("tool","text_to_file");
-    location.assign(target.pathname+target.search+location.hash);
-    return;
-   }
+   // Open the live editor in-place immediately. Avoid a URL reload because
+   // Telegram WebView can drop or delay WebApp context during same-page navigation.
    openEditor(button.dataset.operation);
   });
  });
