@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f3f5f8">
-<title>محرر تنسيق المستند | Hard Study</title>
+<title>Lift PDF | منصة معالجة الملفات</title>
 
 <style>
 :root{font-family:Arial,system-ui,sans-serif;color:#172033;background:#f3f5f8}
@@ -164,28 +164,143 @@ body:not(.choosing-tool) .platform-screen{display:none!important}
 @keyframes liftpdf-morph-in{from{opacity:0;transform:scale(1.045);filter:blur(5px)}to{opacity:1;transform:scale(1);filter:blur(0)}}
 body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-fallback .compact-header{animation:liftpdf-morph-in .45s cubic-bezier(.2,.75,.25,1) both}
 @media(max-width:390px){.platform-tool{min-height:98px}.platform-tool>small{font-size:10px}}
+
+/* Lift PDF tools landing page: fixed two-column rows and centered identity */
+.platform-screen{
+ max-width:980px!important;
+ width:100%;
+ min-height:calc(100dvh - 16px);
+ margin:0 auto!important;
+ padding:clamp(24px,6vh,58px) clamp(10px,3vw,26px) 34px!important;
+ display:flex;
+ flex-direction:column;
+ justify-content:flex-start;
+ align-items:center;
+ text-align:center!important;
+}
+.platform-brand{
+ width:100%;
+ text-align:center!important;
+ font-size:clamp(48px,10vw,76px)!important;
+ line-height:1.08;
+ font-weight:950!important;
+ letter-spacing:1.5px!important;
+ margin:12px 0 18px!important;
+ color:#2457a6;
+}
+.platform-screen h1{
+ width:100%;
+ text-align:center!important;
+ font-size:clamp(25px,5vw,34px)!important;
+ line-height:1.35;
+ margin:0 0 10px!important;
+}
+.platform-description{
+ max-width:760px;
+ margin:0 auto 28px!important;
+ text-align:center;
+ font-size:clamp(13px,2.2vw,16px)!important;
+ line-height:1.9!important;
+ color:#66758b;
+}
+.platform-tools{
+ width:100%;
+ max-width:900px;
+ display:grid!important;
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ gap:14px!important;
+ direction:rtl;
+}
+.platform-tool{
+ min-width:0!important;
+ min-height:116px!important;
+ padding:18px!important;
+ display:grid!important;
+ grid-template-columns:52px minmax(0,1fr)!important;
+ grid-template-rows:auto auto;
+ align-content:center;
+ align-items:center;
+ justify-content:stretch!important;
+ column-gap:14px!important;
+ row-gap:4px!important;
+ text-align:right!important;
+ border:1px solid #d8e1ee!important;
+ border-radius:18px!important;
+ background:linear-gradient(145deg,#fff 0%,#f8faff 100%)!important;
+ box-shadow:0 7px 22px #1b2c4610!important;
+ font-size:15px!important;
+ line-height:1.55!important;
+ transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease!important;
+}
+.platform-tool:hover{
+ transform:translateY(-2px);
+ border-color:#9bb5dc!important;
+ box-shadow:0 12px 26px #1b2c4618!important;
+}
+.platform-tool .tool-icon{
+ grid-column:1;
+ grid-row:1 / span 2;
+ width:52px!important;
+ height:52px!important;
+ flex:none!important;
+ border-radius:15px!important;
+ font-size:27px!important;
+}
+.platform-tool>strong,.platform-tool>small{
+ grid-column:2;
+ min-width:0;
+ text-align:right!important;
+ overflow-wrap:anywhere;
+}
+.platform-tool>strong{font-size:clamp(13px,2vw,16px)!important;font-weight:800!important}
+.platform-tool>small{font-size:12px!important;line-height:1.65!important;color:#718096!important}
+.platform-status,.platform-reconnect,.platform-note{width:100%;max-width:900px}
+.platform-note{margin:22px auto 0!important}
+@media(max-width:520px){
+ .platform-screen{padding:25px 8px 26px!important}
+ .platform-brand{font-size:clamp(43px,13vw,60px)!important;margin:8px 0 14px!important}
+ .platform-screen h1{font-size:23px!important}
+ .platform-description{font-size:12px!important;margin-bottom:20px!important}
+ .platform-tools{gap:9px!important}
+ .platform-tool{
+  min-height:106px!important;
+  padding:11px 9px!important;
+  grid-template-columns:38px minmax(0,1fr)!important;
+  column-gap:8px!important;
+  border-radius:14px!important;
+ }
+ .platform-tool .tool-icon{width:38px!important;height:38px!important;font-size:21px!important;border-radius:11px!important}
+ .platform-tool>strong{font-size:12px!important}
+ .platform-tool>small{font-size:10px!important;line-height:1.5!important}
+}
+@media(max-width:350px){
+ .platform-tool{grid-template-columns:32px minmax(0,1fr)!important;padding:9px 7px!important;min-height:100px!important;column-gap:6px!important}
+ .platform-tool .tool-icon{width:32px!important;height:32px!important;font-size:18px!important}
+ .platform-tool>strong{font-size:11px!important}
+ .platform-tool>small{font-size:9px!important}
+}
 </style>
 </head>
 <body class="choosing-tool">
 <main id="platform-screen" class="platform-screen" dir="rtl">
   <div class="platform-brand">Lift PDF</div>
   <h1>منصة معالجة الملفات</h1>
-  <p class="platform-description">كل أدوات ملفاتك في مكان واحد، حوّل وعدّل وحسّن ملفاتك بسهولة واحترافية.</p>
+  <p class="platform-description">جميع أدوات الملفات في مكان واحد: حوّل، عدّل، حسّن ملفاتك في منصة واحدة</p>
   <div class="platform-tools">
-    <button class="platform-tool" type="button" data-operation="pdf_to_word"><span class="tool-icon">📕</span><strong>من PDF إلى Word</strong></button>
-    <button class="platform-tool" type="button" data-operation="word_to_pdf"><span class="tool-icon">📘</span><strong>من Word إلى PDF</strong></button>
-    <button class="platform-tool" type="button" data-operation="pdf_to_images"><span class="tool-icon">🖼️</span><strong>من PDF إلى صور</strong></button>
-    <button class="platform-tool" type="button" data-operation="images_to_pdf"><span class="tool-icon">🌄</span><strong>من صور إلى PDF</strong></button>
-    <button class="platform-tool" type="button" data-operation="text_to_file"><span class="tool-icon">✍️</span><strong>من نص إلى ملف (PDF أو Word)</strong></button>
-    <button class="platform-tool" type="button" data-operation="file_to_text"><span class="tool-icon">🔎</span><strong>من ملف إلى نص (استخراج النص)</strong></button>
-    <button class="platform-tool" type="button" data-operation="excel_to_pdf"><span class="tool-icon">📊</span><strong>من Excel إلى PDF</strong></button>
-    <button class="platform-tool" type="button" data-operation="pdf_to_excel"><span class="tool-icon">📈</span><strong>من PDF إلى Excel</strong></button>
-    <button class="platform-tool" type="button" data-operation="split_pdf"><span class="tool-icon">✂️</span><strong>تقسيم الملف</strong></button>
+    <button class="platform-tool" type="button" data-operation="pdf_to_word"><span class="tool-icon">📕</span><strong>من PDF الى Word</strong></button>
+    <button class="platform-tool" type="button" data-operation="word_to_pdf"><span class="tool-icon">📘</span><strong>من Word الى PDF</strong></button>
+    <button class="platform-tool" type="button" data-operation="pdf_to_images"><span class="tool-icon">🖼️</span><strong>من PDF الى صور</strong></button>
+    <button class="platform-tool" type="button" data-operation="images_to_pdf"><span class="tool-icon">🌄</span><strong>من صور الى PDF</strong></button>
+    <button class="platform-tool" type="button" data-operation="text_to_file"><span class="tool-icon">✍️</span><strong>من نص الى ملف</strong><small>اختر PDF أو Word داخل المحرر</small></button>
+    <button class="platform-tool" type="button" data-operation="file_to_text"><span class="tool-icon">🔎</span><strong>من ملف إلى نص</strong><small>استخراج النص من PDF أو Word</small></button>
+    <button class="platform-tool" type="button" data-operation="excel_to_pdf"><span class="tool-icon">📊</span><strong>من Excel الى PDF</strong></button>
+    <button class="platform-tool" type="button" data-operation="pdf_to_excel"><span class="tool-icon">📈</span><strong>من PDF الى Excel</strong></button>
+    <button class="platform-tool" type="button" data-operation="split_pdf"><span class="tool-icon">✂️</span><strong>تقسيم الملف ✂️</strong></button>
     <button class="platform-tool" type="button" data-operation="merge_files"><span class="tool-icon">📎</span><strong>دمج الملفات</strong></button>
     <button class="platform-tool" type="button" data-operation="compress_files"><span class="tool-icon">🗜️</span><strong>ضغط الملفات</strong></button>
     <button class="platform-tool" type="button" data-operation="scanner"><span class="tool-icon">📷</span><strong>عمل الملفات بشكل Scanner</strong><small>تبييض الصفحات وتحسين الجودة</small></button>
-    <button class="platform-tool" type="button" data-operation="edit_pdf"><span class="tool-icon">🖊️</span><strong>تعديل ملف PDF</strong><small>علامة مائية، كتابة، تأشير، Highlighter وتدوير وترتيب الصفحات</small></button>
-    <button class="platform-tool" type="button" data-operation="translate_pdf"><span class="tool-icon">🌐</span><strong>ترجمة ملف PDF</strong><small>استخراج محتوى الملف وترجمته</small></button>
+    <button class="platform-tool" type="button" data-operation="edit_pdf"><span class="tool-icon">🖊️</span><strong>تعديل ملف PDF</strong><small>علامة مائية، كتابة، تأشير، Highlighter، تدوير الصفحات وإعادة ترتيبها</small></button>
+    <button class="platform-tool" type="button" data-operation="translate_pdf"><span class="tool-icon">🌐</span><strong>ترجمة ملف PDF</strong><small>ترجمة محتوى ملف PDF</small></button>
   </div>
   <p id="platform-status" class="platform-status" aria-live="polite">جارٍ الاتصال بتيليجرام...</p>
   <button id="platform-reconnect" class="secondary platform-reconnect" type="button" hidden>إعادة الاتصال</button>
