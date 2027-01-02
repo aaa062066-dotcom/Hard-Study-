@@ -156,9 +156,10 @@ body:not(.choosing-tool) .platform-screen{display:none!important}
 .platform-tool>strong{display:block;text-align:right;min-width:0}
 .platform-tool>small{display:block;font-size:11px;font-weight:450;color:#738096;text-align:right;line-height:1.5}
 .platform-screen{view-transition-name:liftpdf-screen}
-.workspace,.compact-header{view-transition-name:liftpdf-screen}
-::view-transition-old(liftpdf-screen){animation:liftpdf-morph-out .34s cubic-bezier(.2,.75,.25,1) both}
-::view-transition-new(liftpdf-screen){animation:liftpdf-morph-in .48s cubic-bezier(.2,.75,.25,1) both}
+.workspace{view-transition-name:liftpdf-workspace}
+.compact-header{view-transition-name:liftpdf-header}
+::view-transition-old(liftpdf-screen),::view-transition-old(liftpdf-workspace),::view-transition-old(liftpdf-header){animation:liftpdf-morph-out .34s cubic-bezier(.2,.75,.25,1) both}
+::view-transition-new(liftpdf-screen),::view-transition-new(liftpdf-workspace),::view-transition-new(liftpdf-header){animation:liftpdf-morph-in .48s cubic-bezier(.2,.75,.25,1) both}
 @keyframes liftpdf-morph-out{to{opacity:0;transform:scale(.94);filter:blur(5px)}}
 @keyframes liftpdf-morph-in{from{opacity:0;transform:scale(1.045);filter:blur(5px)}to{opacity:1;transform:scale(1);filter:blur(0)}}
 body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-fallback .compact-header{animation:liftpdf-morph-in .45s cubic-bezier(.2,.75,.25,1) both}
