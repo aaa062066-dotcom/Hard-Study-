@@ -732,7 +732,7 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   }
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
   if(data==="nav:tasks") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"all"},mid); return; }
-  if(data==="task:filter:open") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"open"},mid); return; }
+  if(data==="task:filter:open") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"all"},mid); return; }
   if(data==="task:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); return; }
   if(data==="task:add") { await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال: مراجعة نظرية السيطرة / 2027-01-07 / 4",mid); return; }
   if(data==="task:search") { await promptState(env,chatId,userId,"awaiting_task_search","🔎 أرسل كلمة البحث أو جزءاً من اسم المهمة.",mid); return; }
