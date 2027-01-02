@@ -675,8 +675,15 @@ async function handlePdfEditorApi(request,env) {
   try { body=await request.json(); } catch { return json({ok:false,error:"طلب غير صالح."},400); }
   const userId=await validatePdfEditorInitData(body?.initData,env.TELEGRAM_BOT_TOKEN);
   if(!userId) return json({ok:false,error:"تعذر التحقق من جلسة Telegram. افتح المحرر من البوت مرة أخرى."},401);
+  if(body.action==="start") {
+    const operation=["text_to_pdf","text_to_word"].includes(body.operation)?body.operation:null;
+    if(!operation) return json({ok:false,error:"الأداة المختارة غير متاحة."},400);
+    const sourceName=operation==="text_to_pdf"?"document.pdf":"document.docx";
+    await env.DB.prepare("INSERT INTO hs_pdf_pending_word(telegram_user_id,chat_id,text_value,source_name,operation,updated_at) VALUES(?,?, '',?,?,CURRENT_TIMESTAMP) ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,text_value='',source_name=excluded.source_name,operation=excluded.operation,updated_at=CURRENT_TIMESTAMP")
+      .bind(String(userId),String(userId),sourceName,operation+":multi").run();
+  }
   const row=await env.DB.prepare("SELECT text_value,source_name,operation,chat_id FROM hs_pdf_pending_word WHERE telegram_user_id=?").bind(String(userId)).first();
-  if(!row) return json({ok:false,error:"انتهت جلسة الملف. أعد إرسال النص أو ملف PDF📑."},404);
+  if(!row) return json({ok:false,error:"اختر أداة من المنصة أولاً."},404);
   const {sourceOperation,colorMode,layoutOptions:stored}=pendingDocumentFields(row);
   const options=clampEditorOptions({...stored,...(body.options||{}),...(typeof body.alignment==="string"?{alignment:body.alignment}:{})});
   if(body.action==="config") {
