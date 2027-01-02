@@ -968,9 +968,20 @@ body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-f
  document.querySelectorAll(".platform-tool").forEach(button=>{
   button.addEventListener("click",event=>{
    event.preventDefault();
+   if(button.dataset.operation==="text_to_file"){
+    // Open the dedicated live-formatting editor URL, preserving Telegram WebApp data.
+    const target=new URL("/pdf-editor/",location.origin);
+    target.searchParams.set("tool","text_to_file");
+    location.assign(target.pathname+target.search+location.hash);
+    return;
+   }
    openEditor(button.dataset.operation);
   });
  });
+ const requestedTool=new URLSearchParams(location.search).get("tool");
+ if(requestedTool==="text_to_file"){
+  openEditor("text_to_file");
+ }
  el("back-to-tools").addEventListener("click",()=>{morphSwitch(()=>document.body.classList.add("choosing-tool"));document.querySelectorAll(".platform-tool").forEach(button=>button.disabled=false);el("save").hidden=false;el("save").disabled=false;});
  el("platform-reconnect").addEventListener("click",connect);
  el("reconnect").addEventListener("click",connect);
