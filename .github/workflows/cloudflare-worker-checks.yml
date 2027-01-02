@@ -5,6 +5,7 @@ on:
     branches:
       - hard-study-cloudflare-webhook
       - hard-study-restore-main-menu
+      - uase-telegram-bridge-integration
     paths:
       - "cloudflare-worker/**"
       - ".github/workflows/cloudflare-worker-checks.yml"
@@ -12,6 +13,7 @@ on:
     branches:
       - hard-study-cloudflare-webhook
       - hard-study-restore-main-menu
+      - uase-telegram-bridge-integration
     paths:
       - "cloudflare-worker/**"
       - ".github/workflows/cloudflare-worker-checks.yml"
