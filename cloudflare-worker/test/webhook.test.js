@@ -140,7 +140,7 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     const commandSetup = telegramCalls.filter(call => call.method === "setMyCommands");
     const menuSetup = telegramCalls.filter(call => call.method === "setChatMenuButton");
     assert.equal(commandSetup.length, 1, "the /start command list should be configured on start");
-    assert.ok(commandSetup[0].payload.commands.some(command => command.command === "start"), "/start must remain available");
+    assert.deepEqual(commandSetup[0].payload.commands, [{ command: "start", description: "قائمة المهام" }], "only /start must remain in the Telegram command menu");
     assert.equal(menuSetup.length, 1, "Telegram menu button should be fixed to commands");
     assert.deepEqual(menuSetup[0].payload, { menu_button: { type: "commands" } });
     const homePanel = telegramCalls.find(call => call.method === "sendMessage" && call.payload.reply_markup?.inline_keyboard);
