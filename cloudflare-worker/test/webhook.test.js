@@ -133,8 +133,16 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.deepEqual(table.cells[0].map(cell => cell.text), ["المهمة", "التاريخ", "الأهمية", "الإجراءات"]);
     assert.ok(table.cells[1][3].text.some(item => item.type === "button" && item.button.callback_data === "task:toggle:1"));
     assert.ok(taskCalls.some(call => call.method === "deleteMessage"), "previous panel should be removed before a new user-facing panel");
-    assert.ok(taskCalls.some(call => call.method === "deleteMyCommands"), "bot command scopes should be cleared");
-    assert.ok(!taskCalls.some(call => call.method === "setChatMenuButton"), "do not restore Telegram's default command menu button");
+    const commandCalls = telegramCalls.filter(call => call.method === "setMyCommands");
+    assert.ok(commandCalls.length >= 1, "the permanent /start command should be configured");
+    assert.ok(commandCalls.every(call => call.payload.commands.length === 1
+      && call.payload.commands[0].command === "start"
+      && call.payload.commands[0].description === "بدء تشغيل البوت"),
+      "Telegram command menu must contain only the stable /start quick-entry command");
+    assert.ok(!telegramCalls.some(call => call.method === "deleteMyCommands"),
+      "bot command scopes must never be cleared during normal operation");
+    assert.ok(!telegramCalls.some(call => call.method === "setChatMenuButton"),
+      "keep Telegram's native command-menu button instead of replacing it with a Web App");
 
     assert.deepEqual(await sendUpdate(callback(4, "task:toggle:1")), { ok: true });
     assert.equal(DB.database.prepare("SELECT is_done FROM hs_tasks WHERE id=1").get().is_done, 1);
