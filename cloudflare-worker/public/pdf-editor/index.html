@@ -151,13 +151,25 @@ body.choosing-tool .compact-header,body.choosing-tool .workspace,body.choosing-t
 body:not(.choosing-tool) .platform-screen{display:none!important}
 @media(max-width:390px){.platform-tools{gap:8px}.platform-tool{min-height:88px;padding:10px;gap:8px;font-size:12px}.platform-tool .tool-icon{flex-basis:38px;height:38px;font-size:20px}}
 @media(min-width:721px){.platform-screen{padding-top:7vh}}
+
+.platform-tool{flex-direction:row;min-width:0;min-height:104px}
+.platform-tool>strong{display:block;text-align:right;min-width:0}
+.platform-tool>small{display:block;font-size:11px;font-weight:450;color:#738096;text-align:right;line-height:1.5}
+.platform-screen{view-transition-name:liftpdf-screen}
+.workspace,.compact-header{view-transition-name:liftpdf-screen}
+::view-transition-old(liftpdf-screen){animation:liftpdf-morph-out .34s cubic-bezier(.2,.75,.25,1) both}
+::view-transition-new(liftpdf-screen){animation:liftpdf-morph-in .48s cubic-bezier(.2,.75,.25,1) both}
+@keyframes liftpdf-morph-out{to{opacity:0;transform:scale(.94);filter:blur(5px)}}
+@keyframes liftpdf-morph-in{from{opacity:0;transform:scale(1.045);filter:blur(5px)}to{opacity:1;transform:scale(1);filter:blur(0)}}
+body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-fallback .compact-header{animation:liftpdf-morph-in .45s cubic-bezier(.2,.75,.25,1) both}
+@media(max-width:390px){.platform-tool{min-height:98px}.platform-tool>small{font-size:10px}}
 </style>
 </head>
 <body class="choosing-tool">
 <main id="platform-screen" class="platform-screen" dir="rtl">
   <div class="platform-brand">Lift PDF</div>
   <h1>منصة معالجة الملفات</h1>
-  <p class="platform-description">كل أدوات ملفاتك في مكان واحد. اختر الأداة للانتقال إلى محرر التنسيق المباشر.</p>
+  <p class="platform-description">كل أدوات ملفاتك في مكان واحد، حوّل وعدّل وحسّن ملفاتك بسهولة واحترافية.</p>
   <div class="platform-tools">
     <button class="platform-tool" type="button" data-operation="pdf_to_word"><span class="tool-icon">📕</span><strong>من PDF إلى Word</strong></button>
     <button class="platform-tool" type="button" data-operation="word_to_pdf"><span class="tool-icon">📘</span><strong>من Word إلى PDF</strong></button>
@@ -170,9 +182,9 @@ body:not(.choosing-tool) .platform-screen{display:none!important}
     <button class="platform-tool" type="button" data-operation="split_pdf"><span class="tool-icon">✂️</span><strong>تقسيم الملف</strong></button>
     <button class="platform-tool" type="button" data-operation="merge_files"><span class="tool-icon">📎</span><strong>دمج الملفات</strong></button>
     <button class="platform-tool" type="button" data-operation="compress_files"><span class="tool-icon">🗜️</span><strong>ضغط الملفات</strong></button>
-    <button class="platform-tool" type="button" data-operation="scanner"><span class="tool-icon">📷</span><strong>تحسين الملفات (Scanner)</strong></button>
-    <button class="platform-tool" type="button" data-operation="edit_pdf"><span class="tool-icon">🖊️</span><strong>تعديل ملف PDF</strong></button>
-    <button class="platform-tool" type="button" data-operation="translate_pdf"><span class="tool-icon">🌐</span><strong>ترجمة ملف PDF</strong></button>
+    <button class="platform-tool" type="button" data-operation="scanner"><span class="tool-icon">📷</span><strong>عمل الملفات بشكل Scanner</strong><small>تبييض الصفحات وتحسين الجودة</small></button>
+    <button class="platform-tool" type="button" data-operation="edit_pdf"><span class="tool-icon">🖊️</span><strong>تعديل ملف PDF</strong><small>علامة مائية، كتابة، تأشير، Highlighter وتدوير وترتيب الصفحات</small></button>
+    <button class="platform-tool" type="button" data-operation="translate_pdf"><span class="tool-icon">🌐</span><strong>ترجمة ملف PDF</strong><small>استخراج محتوى الملف وترجمته</small></button>
   </div>
   <p id="platform-status" class="platform-status" aria-live="polite">جارٍ الاتصال بتيليجرام...</p>
   <button id="platform-reconnect" class="secondary platform-reconnect" type="button" hidden>إعادة الاتصال</button>
@@ -286,6 +298,18 @@ body:not(.choosing-tool) .platform-screen{display:none!important}
  const keys=["font_size","title_size","h1_size","h2_size","margin","line_spacing","paragraph_spacing"];
  const defaults={font_size:12,title_size:18,h1_size:16,h2_size:14,margin:2,line_spacing:1.15,paragraph_spacing:4,font_name:"Arial",page_size:"A4",orientation:"auto",border_style:"none",border_width:1,border_color:"#1F4E79",page_number_position:"none",alignment:"auto",title_color:"#1F4E79",h1_color:"#1F4E79",h2_color:"#007078",body_color:"#000000"};
  let selectedOperation="",selectedOperationLabel="",options={...defaults,heading_overrides:{},inline_styles:[]},history=[],timer=null,requestNo=0,previewController=null,initData="",tg=null,connecting=false,sdkPromise=null,headingLines=[],selectedRange={start:0,end:0},lastTextValue="",textEditSnapshot=false,rangeTouchGuard=null;
+
+ function morphSwitch(callback){
+  if(typeof document.startViewTransition==="function"){
+   document.startViewTransition(callback);
+  }else{
+   callback();
+   document.body.classList.remove("morph-fallback");
+   void document.body.offsetWidth;
+   document.body.classList.add("morph-fallback");
+   setTimeout(()=>document.body.classList.remove("morph-fallback"),520);
+  }
+ }
  const el=id=>document.getElementById(id);
  const status=value=>{el("status").textContent=value};
  function getDocumentText(){return el("document_text").textContent||""}
@@ -431,7 +455,7 @@ body:not(.choosing-tool) .platform-screen{display:none!important}
   const query=new URLSearchParams(location.search);
   return hash.get("tgWebAppData")||query.get("tgWebAppData")||window.Telegram?.WebApp?.initData||"";
  }
- async function connect(){
+ async async function connect(){
   if(connecting)return;
   connecting=true;
   el("platform-reconnect").hidden=true;
@@ -465,7 +489,7 @@ body:not(.choosing-tool) .platform-screen{display:none!important}
   selectedOperationLabel=chosen?.innerText?.trim()||"محرر Lift PDF";
   el("platform-status").textContent="جارٍ فتح محرر التنسيق...";
   try{
-   document.body.classList.remove("choosing-tool");
+   morphSwitch(()=>document.body.classList.remove("choosing-tool"));
    document.querySelector(".header-title").textContent=selectedOperationLabel;
    if(operation==="text_to_file"){
     const choice=window.prompt("اكتب pdf لإنشاء PDF أو word لإنشاء Word","pdf");
@@ -688,7 +712,7 @@ body:not(.choosing-tool) .platform-screen{display:none!important}
  el("preview_full_toggle").addEventListener("click",()=>setPreviewFullscreen(!document.body.classList.contains("preview-fullscreen")));
  document.addEventListener("keydown",event=>{if(event.key==="Escape"&&document.body.classList.contains("preview-fullscreen"))setPreviewFullscreen(false)});
  document.querySelectorAll(".platform-tool").forEach(button=>button.addEventListener("click",()=>openEditor(button.dataset.operation)));
- el("back-to-tools").addEventListener("click",()=>{document.body.classList.add("choosing-tool");el("save").hidden=false;el("save").disabled=false;});
+ el("back-to-tools").addEventListener("click",()=>{morphSwitch(()=>document.body.classList.add("choosing-tool"));el("save").hidden=false;el("save").disabled=false;});
  el("platform-reconnect").addEventListener("click",connect);
  el("reconnect").addEventListener("click",connect);
  el("save").disabled=false;
