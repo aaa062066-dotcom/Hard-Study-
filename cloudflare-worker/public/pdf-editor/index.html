@@ -136,9 +136,43 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
 .preview-fullscreen .preview-panel .pdf-page img{width:100%;height:auto}
 .preview-fullscreen #reconnect{flex:0 0 auto}
 
+.platform-screen{max-width:720px;margin:0 auto;padding:clamp(18px,5vw,42px) 8px 28px;color:#172033}
+.platform-brand{font-size:13px;font-weight:800;letter-spacing:2px;color:#2457a6;margin-bottom:10px}
+.platform-screen h1{font-size:25px;margin:0 0 9px}
+.platform-description{font-size:14px;line-height:1.8;color:#64748b;margin:0 0 22px}
+.platform-tools{display:grid;gap:12px}
+.platform-tool{display:flex;align-items:center;gap:13px;width:100%;min-height:82px;padding:15px;text-align:right;background:#fff;color:#172033;border:1px solid #dce3ed;border-radius:15px;box-shadow:0 4px 15px #1b2c460d}
+.platform-tool:active{transform:scale(.99)}
+.platform-tool .tool-icon{display:grid;place-items:center;flex:0 0 46px;height:46px;border-radius:12px;background:#edf3ff;font-size:23px}
+.platform-tool strong,.platform-tool small{display:block}
+.platform-tool strong{font-size:14px;margin-bottom:5px}
+.platform-tool small{font-size:11px;font-weight:400;color:#718096}
+.platform-tool .tool-arrow{margin-inline-start:auto;font-size:28px;color:#8a98ad}
+.platform-status{font-size:12px;color:#64748b;margin:18px 2px 0}
+.platform-reconnect{margin-top:8px}
+.platform-note{font-size:11px;line-height:1.7;color:#8490a0;margin-top:24px}
+body.choosing-tool .compact-header,body.choosing-tool .workspace,body.choosing-tool .footer{display:none!important}
+body:not(.choosing-tool) .platform-screen{display:none!important}
+@media(min-width:721px){.platform-screen{padding-top:7vh}}
 </style>
 </head>
-<body>
+<body class="choosing-tool">
+<main id="platform-screen" class="platform-screen" dir="rtl">
+  <div class="platform-brand">LiftPDF</div>
+  <h1>منصة معالجة الملفات</h1>
+  <p class="platform-description">اختر نوع المستند، ثم اكتب المحتوى وعدّل تنسيقه مباشرة مع معاينة فورية قبل الاعتماد.</p>
+  <div class="platform-tools">
+    <button class="platform-tool" type="button" data-operation="text_to_pdf">
+      <span class="tool-icon">📄</span><span><strong>تحويل نص إلى PDF</strong><small>إنشاء PDF مع محرر تنسيق مباشر</small></span><span class="tool-arrow">‹</span>
+    </button>
+    <button class="platform-tool" type="button" data-operation="text_to_word">
+      <span class="tool-icon">📝</span><span><strong>إنشاء Word من نص</strong><small>إنشاء DOCX مع معاينة وتنسيق مباشر</small></span><span class="tool-arrow">‹</span>
+    </button>
+  </div>
+  <p id="platform-status" class="platform-status" aria-live="polite">جارٍ الاتصال بتيليجرام...</p>
+  <button id="platform-reconnect" class="secondary platform-reconnect" type="button" hidden>إعادة الاتصال</button>
+  <p class="platform-note">عمليات ضغط ودمج وتقسيم ملفات PDF متاحة من أدوات البوت في المحادثة.</p>
+</main>
 <header class="compact-header">
   <div class="header-title">محرر التنسيق المباشر</div>
   <div class="toolbar">
@@ -337,6 +371,11 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  }
  async function render(){
   if(!initData){status("بيانات جلسة Telegram غير متاحة. افتح المحرر من زر البوت.");return false}
+  if(!getDocumentText().trim()){
+   el("preview").innerHTML='<div class="note">اكتب النص في مساحة التحرير لتظهر معاينة المستند هنا مباشرة.</div>';
+   status("المحرر جاهز. اكتب النص للبدء.");
+   return true;
+  }
   const number=++requestNo;
   previewController?.abort();previewController=new AbortController();
   try{
@@ -382,41 +421,51 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  }
  async function connect(){
   if(connecting)return;
-  connecting=true;el("reconnect").disabled=true;el("reconnect").hidden=true;status("جارٍ قراءة جلسة Telegram...");
+  connecting=true;
+  el("platform-reconnect").hidden=true;
+  el("platform-status").textContent="جارٍ قراءة جلسة Telegram...";
   try{
    initData=readTelegramInitData();
    if(!initData){
-    status("جارٍ تحميل مكتبة Telegram...");
     const sdk=await loadTelegramSdk();
     tg=sdk||window.Telegram?.WebApp||null;
     initData=readTelegramInitData();
    }
    if(!initData){
-    status("لم تصل بيانات جلسة Telegram. افتح هذا الرابط من زر المحرر داخل Telegram، وليس من متصفح خارجي، ثم اضغط إعادة المحاولة.");
-    el("reconnect").hidden=false;el("save").disabled=true;return;
+    el("platform-status").textContent="لم تصل جلسة Telegram. افتح المنصة من زر البوت داخل المحادثة.";
+    el("platform-reconnect").hidden=false;
+    return;
    }
    tg=tg||window.Telegram?.WebApp||null;
    try{tg?.ready?.();tg?.expand?.()}catch{}
-   status("تم التحقق من جلسة Telegram. جارٍ تحميل إعدادات المستند...");
+   el("platform-status").textContent="متصل بتيليجرام. اختر الأداة للبدء.";
+  }catch(error){
+   el("platform-status").textContent="تعذّر الاتصال: "+(error.message||"خطأ غير معروف");
+   el("platform-reconnect").hidden=false;
+  }finally{connecting=false}
+ }
+ async function openEditor(operation){
+  if(!initData){await connect();if(!initData)return}
+  const buttons=[...document.querySelectorAll(".platform-tool")];
+  buttons.forEach(button=>button.disabled=true);
+  el("platform-status").textContent="جارٍ تجهيز محرر التنسيق...";
+  try{
+   await api("start",{operation});
    const config=await api("config");
    options={...defaults,...config.options,heading_overrides:{...(config.options?.heading_overrides||{})},inline_styles:Array.isArray(config.options?.inline_styles)?config.options.inline_styles:[]};
    options.margin=options.margin_top??options.margin??2;
-   if(!options.title_color)options.title_color="#000000";
-   if(!options.h1_color)options.h1_color="#000000";
-   if(!options.h2_color)options.h2_color="#000000";
-   if(!options.body_color)options.body_color="#000000";
-   setDocumentText(typeof config.text==="string"?config.text:"");lastTextValue=getDocumentText();
+   for(const key of ["title_color","h1_color","h2_color","body_color"])if(!options[key])options[key]="#000000";
+   setDocumentText(typeof config.text==="string"?config.text:"");
+   lastTextValue=getDocumentText();
    renderHeadingLines(config.headingLines||[]);
    showValues();
+   document.body.classList.remove("choosing-tool");
    el("save").disabled=false;
-   const previewReady=await render();
-   el("reconnect").hidden=previewReady;
-   if(!previewReady)status("تم الاتصال، لكن المعاينة لم تكتمل. اضغط إعادة الاتصال للمحاولة مجدداً.");
+   await render();
+   status(operation==="text_to_pdf"?"محرر PDF جاهز. اكتب النص وعدّل التنسيق.":"محرر Word جاهز. اكتب النص وعدّل التنسيق.");
   }catch(error){
-   status("تعذّر الاتصال أو تحميل إعدادات الملف: "+(error.message||"خطأ غير معروف"));
-   el("reconnect").hidden=false;
-   el("save").disabled=!initData;
-  }finally{connecting=false;el("reconnect").disabled=false}
+   el("platform-status").textContent="تعذّر فتح المحرر: "+(error.message||"أعد المحاولة.");
+  }finally{buttons.forEach(button=>button.disabled=false)}
  }
  ["font_size","title_size","h1_size","h2_size"].forEach(key=>el(key+"_number").addEventListener("change",()=>{const value=Math.max(1,Math.min(72,Math.round(Number(el(key+"_number").value)||1)));snapshot();options[key]=value;el(key).value=value;el(key+"_number").value=value;el(key+"_v").textContent=value+" pt";schedule()}));
  window.addEventListener("pointerup",event=>{if(rangeTouchGuard&&rangeTouchGuard.pointerId===event.pointerId)rangeTouchGuard=null},true);
@@ -601,9 +650,12 @@ html,body{height:100%;min-height:0}body{height:100dvh;overflow:hidden;display:fl
  }
  el("preview_full_toggle").addEventListener("click",()=>setPreviewFullscreen(!document.body.classList.contains("preview-fullscreen")));
  document.addEventListener("keydown",event=>{if(event.key==="Escape"&&document.body.classList.contains("preview-fullscreen"))setPreviewFullscreen(false)});
+ document.querySelectorAll(".platform-tool").forEach(button=>button.addEventListener("click",()=>openEditor(button.dataset.operation)));
+ el("platform-reconnect").addEventListener("click",connect);
  el("reconnect").addEventListener("click",connect);
  el("save").disabled=false;
  el("save").addEventListener("click",async()=>{
+  if(!getDocumentText().trim()){status("أدخل النص أولاً قبل اعتماد الملف.");return}
   if(!initData){await connect();if(!initData){status("لم يتم اعتماد التنسيق. افتح المحرر من زر البوت واتصل بـ Telegram أولاً.");return}}
   const button=el("save");
   if(button.dataset.saving==="true")return;
