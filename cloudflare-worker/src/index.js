@@ -111,6 +111,13 @@ async function ensureBotCommandMenu(env) {
     { command: "start", description: "قائمة المهام" }
   ];
   await telegram(env, "setMyCommands", { commands });
+  await telegram(env, "setMyCommands", { commands, scope: { type: "all_private_chats" } });
+  await telegram(env, "setMyCommands", { commands, language_code: "ar" });
+  await telegram(env, "setMyCommands", {
+    commands,
+    scope: { type: "all_private_chats" },
+    language_code: "ar"
+  });
   await telegram(env, "setChatMenuButton", { menu_button: { type: "commands" } });
 }
 async function removeLegacyReplyKeyboard(env, chatId) {
