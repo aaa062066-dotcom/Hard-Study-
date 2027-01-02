@@ -110,7 +110,7 @@ async function movePanelToBottom(env, chatId, userId) {
   }
 }
 async function configureStartMenu(env) {
-  const commands = [{ command: "start", description: "إبدأ" }];
+  const commands = [{ command: "start", description: "قائمة المهام" }];
   let commandsSet = false;
   try {
     await telegram(env, "setMyCommands", { commands });
@@ -146,7 +146,6 @@ function deferWebhookTask(ctx, task, label) {
   else void pending;
 }
 function configureStartMenuInBackground(env, ctx) {
-  if (commandMenuCleaned) return;
   if (!commandMenuSetupPromise) {
     commandMenuSetupPromise = configureStartMenu(env)
       .then(ok => { commandMenuCleaned = ok; return ok; })
