@@ -108,7 +108,7 @@ async function movePanelToBottom(env, chatId, userId) {
 }
 async function ensureBotCommandMenu(env) {
   const commands = [
-    { command: "start", description: "قائمة المهام" }
+    { command: "start", description: "إبدأ" }
   ];
   await telegram(env, "setMyCommands", { commands });
   await telegram(env, "setMyCommands", { commands, scope: { type: "all_private_chats" } });
