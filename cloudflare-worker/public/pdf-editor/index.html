@@ -684,6 +684,8 @@ body.choosing-tool .platform-tools{
   el("platform-status").textContent="جارٍ فتح محرر التنسيق...";
   try{
    morphSwitch(()=>document.body.classList.remove("choosing-tool"));
+   window.scrollTo({top:0,behavior:"auto"});
+   document.documentElement.scrollTop=0;document.body.scrollTop=0;
    document.querySelector(".header-title").textContent=selectedOperationLabel;
    el("output-type-wrap").hidden=!textFileTool;
    el("output_file_type").value=operation;
