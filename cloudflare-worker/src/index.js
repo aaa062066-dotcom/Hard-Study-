@@ -110,7 +110,7 @@ async function movePanelToBottom(env, chatId, userId) {
   }
 }
 async function configureStartMenu(env) {
-  const commands = [{ command: "start", description: "قائمة المهام" }];
+  const commands = [{ command: "start", description: "إبدأ" }];
   let commandsSet = false;
   try {
     await telegram(env, "setMyCommands", { commands });
