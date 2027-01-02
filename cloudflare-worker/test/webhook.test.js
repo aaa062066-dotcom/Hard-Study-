@@ -142,7 +142,7 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.deepEqual(menuSetup[0].payload, { menu_button: { type: "commands" } });
     const homePanel = telegramCalls.find(call => call.method === "sendMessage" && call.payload.reply_markup?.inline_keyboard);
     assert.ok(homePanel.payload.reply_markup.inline_keyboard.flat().some(button =>
-      button.text === "🎓 المنصة التعليمية" && button.web_app?.url === "https://aaa062066-dotcom-production.up.railway.app/"
+      button.text === "منصة UASE التعليمية" && button.web_app?.url === "https://aaa062066-dotcom-production.up.railway.app/"
     ), "the UASE educational platform must open as a Web App from the original bot welcome message");
     assert.ok(!homePanel.payload.reply_markup.inline_keyboard.flat().some(button =>
       button.text === "منصة معالجة الملفات" || button.web_app?.url?.includes("/liftpdf/")
