@@ -168,7 +168,7 @@ function homeKeyboard(env, workerOrigin) {
   const calculatorUrl = `${workerOrigin}/calculator/`;
   return { inline_keyboard: [
     [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: calculatorUrl } }],
-    [{ text: "✈️ فتح منصة UASE", url: "https://t.me/UASE_bot?startapp&mode=compact" }]
+    [{ text: "🎓 المنصة التعليمية", web_app: { url: "https://aaa062066-dotcom-production.up.railway.app/" } }]
   ] };
 }
 
