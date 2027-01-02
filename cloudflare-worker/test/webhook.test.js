@@ -116,8 +116,8 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.deepEqual(await sendUpdate(message(1, "/start")), { ok: true });
     const configuredCommands = telegramCalls.filter(call => call.method === "setMyCommands");
     assert.ok(configuredCommands.some(call =>
-      call.payload.commands?.some(command => command.command === "start" && command.description === "إبدأ")
-    ), "bot command menu must expose /start with the Arabic label إبدأ");
+      call.payload.commands?.some(command => command.command === "start" && command.description === "قائمة المهام")
+    ), "bot command menu must expose /start with the Arabic label قائمة المهام");
     assert.ok(configuredCommands.some(call =>
       call.payload.scope?.type === "all_private_chats" && call.payload.language_code === "ar"
     ), "Arabic /start command must be configured for all private chats");
