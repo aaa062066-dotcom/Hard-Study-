@@ -26,3 +26,20 @@ test("direct text-to-file entry point still opens the same editor", () => {
   assert.match(html, /new URLSearchParams\(location\.search\)\.get\("tool"\)/);
   assert.match(html, /if\(requestedTool==="text_to_file"\)\{\s*openEditor\("text_to_file"\)/);
 });
+
+test("Lift PDF catalogue redesign preserves all 14 tool operations and adds accessible scroll navigation", () => {
+  const operations = [...html.matchAll(/class="platform-tool" type="button" data-operation="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(operations, [
+    "pdf_to_word", "word_to_pdf", "pdf_to_images", "images_to_pdf",
+    "text_to_file", "file_to_text", "excel_to_pdf", "pdf_to_excel",
+    "split_pdf", "merge_files", "compress_files", "scanner",
+    "edit_pdf", "translate_pdf"
+  ]);
+  assert.match(html, /id="liftpdf-back-to-top"[^>]*aria-label="العودة إلى أعلى الصفحة"/);
+  assert.match(html, /window\.addEventListener\("scroll",updateScrollControl,\{passive:true\}\)/);
+  assert.match(html, /window\.scrollTo\(\{top:0,behavior:reduceMotion\?"auto":"smooth"\}\)/);
+  assert.match(html, /@keyframes liftpdf-ambient/);
+  assert.match(html, /prefers-reduced-motion:reduce/);
+  assert.match(html, /body\.choosing-tool \.platform-tool:active/);
+  assert.match(html, /@media\(max-width:360px\)/);
+});
