@@ -376,8 +376,16 @@ body:not(.choosing-tool) .platform-screen{display:none!important}
  async function render(){
   if(!initData){status("بيانات جلسة Telegram غير متاحة. افتح المحرر من زر البوت.");return false}
   if(!getDocumentText().trim()){
-   el("preview").innerHTML='<div class="note">اكتب النص في مساحة التحرير لتظهر معاينة المستند هنا مباشرة.</div>';
+   el("preview").innerHTML='<div class="note">اكتب النص في مساحة التحرير لتظهر المعاينة هنا.</div>';
    status("المحرر جاهز. اكتب النص للبدء.");
+   return true;
+  }
+  if(!["text_to_pdf","text_to_word"].includes(selectedOperation)){
+   const preview=el("preview");preview.replaceChildren();
+   const page=document.createElement("div");page.className="pdf-page";
+   const content=document.createElement("pre");content.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;padding:24px;text-align:start;font:14px/1.8 Arial,sans-serif;color:#172033";
+   content.textContent=getDocumentText();page.appendChild(content);preview.appendChild(page);
+   status("معاينة النص المباشرة جاهزة. محرك تنفيذ هذه الأداة لم يُربط بعد.");
    return true;
   }
   const number=++requestNo;
