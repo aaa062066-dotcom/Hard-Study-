@@ -541,11 +541,91 @@ async function showHomePanelFast(env,chatId,userId,messageUser,workerOrigin,ctx)
   }
   return result;
 }
+
+async function receiveUaseUpload(env,message,token) {
+  const base=String(env.UASE_PLATFORM_URL||"https://aaa062066-dotcom-production.up.railway.app").replace(/\/+$/,"");
+  const bridgeSecret=String(env.UASE_BRIDGE_SECRET||"").trim();
+  if(!bridgeSecret) throw new Error("خدمة رفع UASE غير مهيأة في البوت.");
+  let file=null,filename="",mimeType="application/octet-stream";
+  if(message.document?.file_id) {
+    file=message.document;
+    filename=String(file.file_name||"uase_file");
+    mimeType=String(file.mime_type||mimeType);
+  } else if(Array.isArray(message.photo)&&message.photo.length) {
+    file=message.photo[message.photo.length-1];
+    filename="telegram_photo.jpg";
+    mimeType="image/jpeg";
+  } else if(message.video?.file_id) {
+    file=message.video;
+    filename=String(file.file_name||"telegram_video.mp4");
+    mimeType=String(file.mime_type||"video/mp4");
+  } else if(message.animation?.file_id) {
+    file=message.animation;
+    filename=String(file.file_name||"telegram_animation.mp4");
+    mimeType=String(file.mime_type||"video/mp4");
+  }
+  if(!file?.file_id) throw new Error("أرسل مستنداً أو صورة أو فيديو مدعوماً.");
+  filename=filename.replace(/\\/g,"/").split("/").pop().slice(0,180)||"uase_file";
+  const extension=(filename.match(/\.[^.]+$/)||[""])[0].toLowerCase();
+  const allowed=new Set([".pdf",".png",".jpg",".jpeg",".webp",".gif",".doc",".docx",".ppt",".pptx",".xls",".xlsx",".txt",".zip",".mp4"]);
+  if(!allowed.has(extension)) throw new Error("امتداد الملف غير مدعوم في منصة UASE.");
+  const maxBytes=20*1024*1024;
+  if(Number(file.file_size||0)>maxBytes) throw new Error("الحد الأقصى للرفع عبر تيليجرام هو 20 MB.");
+  const info=await telegram(env,"getFile",{file_id:file.file_id});
+  if(!info?.file_path) throw new Error("تعذر العثور على الملف في تيليجرام.");
+  const download=await fetch(TELEGRAM_API+"/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+info.file_path);
+  if(!download.ok) throw new Error("تعذر تنزيل الملف من تيليجرام.");
+  const bytes=await download.arrayBuffer();
+  if(!bytes.byteLength) throw new Error("الملف فارغ.");
+  if(bytes.byteLength>maxBytes) throw new Error("الحد الأقصى للرفع عبر تيليجرام هو 20 MB.");
+  const form=new FormData();
+  form.append("token",token);
+  form.append("admin_id",String(message.from.id));
+  form.append("file",new Blob([bytes],{type:mimeType}),filename);
+  const response=await fetch(base+"/api/telegram-upload/complete",{
+    method:"POST",
+    headers:{"X-UASE-Bridge-Secret":bridgeSecret},
+    body:form
+  });
+  let result={};
+  try { result=await response.json(); } catch {}
+  if(!response.ok||!result.ok) {
+    const detail=typeof result.detail==="string"?result.detail:"تعذر حفظ الملف في منصة UASE.";
+    throw new Error(detail);
+  }
+  const finishForm=new FormData();
+  finishForm.append("token",token);
+  finishForm.append("admin_id",String(message.from.id));
+  try {
+    const finish=await fetch(base+"/api/telegram-upload/finish",{
+      method:"POST",
+      headers:{"X-UASE-Bridge-Secret":bridgeSecret},
+      body:finishForm
+    });
+    if(!finish.ok) console.error("UASE upload saved, but session finalization failed:",finish.status);
+  } catch(error) {
+    console.error("UASE upload saved, but session finalization failed:",error?.message||"Unknown error");
+  }
+  return {filename,size:bytes.byteLength};
+}
+
 async function handleMessage(env,message,requestUrl,ctx) {
   if(!message?.chat?.id||!message?.from?.id) return;
   const workerOrigin=new URL(requestUrl).origin;
   const chatId=message.chat.id,userId=message.from.id,text=message.text||"";
   const parsed=commandOf(text);
+  if(parsed?.command==="start" && parsed.argument.startsWith("uaseupload_")) {
+    if(message.chat.type!=="private") return;
+    const token=parsed.argument.slice("uaseupload_".length).trim();
+    if(!token||token.length>100) {
+      await sendMessage(env,chatId,"⚠️ رمز جلسة الرفع غير صالح.");
+      return;
+    }
+    await rememberUser(env.DB,message.from);
+    await setState(env.DB,userId,"uaseupload:"+token);
+    await showPanel(env,chatId,userId,"📨 استقبال ملف لمنصة UASE\n\nأرسل الملف أو الصورة الآن كمستند أو صورة. سيتم حفظه مباشرةً في المادة والقسم اللذين اخترتهما في المنصة.\n\nالحد الأقصى عبر تيليجرام 20 MB.\nللإلغاء أرسل /cancel.");
+    return;
+  }
   if(parsed && (parsed.command==="start" || parsed.command==="menu")) {
     deferWebhookTask(ctx,removeLegacyReplyKeyboard(env,chatId),"Could not remove legacy reply keyboard:");
     deferWebhookTask(ctx,ensureBotCommandMenu(env),"Could not configure Telegram command menu:");
@@ -555,8 +635,20 @@ async function handleMessage(env,message,requestUrl,ctx) {
   await removeLegacyReplyKeyboard(env,chatId);
   await movePanelToBottom(env,chatId,userId);
   await rememberUser(env.DB,message.from);
+  const activeState=await getState(env.DB,userId);
+  if(!parsed && activeState.startsWith("uaseupload:")) {
+    const token=activeState.slice("uaseupload:".length);
+    try {
+      const uploaded=await receiveUaseUpload(env,message,token);
+      await setState(env.DB,userId,"");
+      await showPanel(env,chatId,userId,"✅ تم رفع الملف إلى منصة UASE بنجاح.\n\n📄 "+uploaded.filename+"\n📦 "+(uploaded.size/1024/1024).toFixed(2)+" MB\n\nارجع إلى المنصة وحدّث قائمة الملفات.",{inline_keyboard:homeButton()});
+    } catch(error) {
+      await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذر رفع الملف.")+"\n\nأعد إرسال الملف للمحاولة مرة أخرى، أو أرسل /cancel للإلغاء.");
+    }
+    return;
+  }
   if(!parsed) {
-    const state=await getState(env.DB,userId);
+    const state=activeState;
     if(state) {
       try { if(await finishTaskInput(env,message,state)) return; }
       catch(error) { await showPanel(env,chatId,userId,`⚠️ ${error.message}\n\nأرسل القيمة مرة أخرى أو /cancel للإلغاء.`); return; }
