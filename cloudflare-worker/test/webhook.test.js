@@ -1,3 +1,10 @@
+function homeCallHasStudentPortalButton(calls) {
+  return calls.some(call => call.method === "sendMessage" &&
+    call.payload.reply_markup?.inline_keyboard?.flat().some(button =>
+      /open student portal/i.test(String(button.text || ""))
+    ));
+}
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -116,11 +123,24 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.deepEqual(await sendUpdate(message(1, "/start")), { ok: true });
     const configuredCommands = telegramCalls.filter(call => call.method === "setMyCommands");
     assert.ok(configuredCommands.some(call =>
-      call.payload.commands?.some(command => command.command === "start" && command.description === "قائمة المهام")
-    ), "bot command menu must expose /start with the Arabic label قائمة المهام");
+      call.payload.commands?.length === 1 &&
+      call.payload.commands[0].command === "start" &&
+      call.payload.commands[0].description === "إبدأ"
+    ), "the default bot command menu must contain only /start with the Arabic label إبدأ");
     assert.ok(configuredCommands.some(call =>
-      call.payload.scope?.type === "all_private_chats" && call.payload.language_code === "ar"
+      call.payload.scope?.type === "all_private_chats" &&
+      !call.payload.language_code &&
+      call.payload.commands?.length === 1 &&
+      call.payload.commands[0].command === "start"
+    ), "all private chats must expose only /start regardless of Telegram language");
+    assert.ok(configuredCommands.some(call =>
+      call.payload.scope?.type === "all_private_chats" &&
+      call.payload.language_code === "ar" &&
+      call.payload.commands?.length === 1 &&
+      call.payload.commands[0].command === "start" &&
+      call.payload.commands[0].description === "إبدأ"
     ), "Arabic /start command must be configured for all private chats");
+    assert.ok(!homeCallHasStudentPortalButton(telegramCalls), "home keyboard must not expose an Open Student Portal button");
     assert.ok(telegramCalls.some(call =>
       call.method === "setChatMenuButton" && call.payload.menu_button?.type === "commands"
     ), "Telegram chat menu button must open the command list");
