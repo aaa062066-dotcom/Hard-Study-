@@ -76,6 +76,7 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     TELEGRAM_WEBHOOK_SECRET: "unit-test-webhook-secret"
   };
   const sendUpdate = async (update) => {
+    const backgroundTasks = [];
     const response = await worker.fetch(new Request("https://worker.test/telegram/webhook", {
       method: "POST",
       headers: {
@@ -83,9 +84,11 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
         "X-Telegram-Bot-Api-Secret-Token": env.TELEGRAM_WEBHOOK_SECRET
       },
       body: JSON.stringify(update)
-    }), env);
+    }), env, { waitUntil(task) { backgroundTasks.push(task); } });
     assert.equal(response.status, 200);
-    return response.json();
+    const result = await response.json();
+    await Promise.all(backgroundTasks);
+    return result;
   };
   const message = (update_id, text) => ({
     update_id,
@@ -124,8 +127,18 @@ test("Telegram webhook supports start, task CRUD, filters, and silent reminders"
     assert.equal(DB.database.prepare("SELECT COUNT(*) AS n FROM hs_users").get().n, 1);
     assert.equal(DB.database.prepare("SELECT COUNT(*) AS n FROM hs_user_panels").get().n, 1);
     const homeCall = telegramCalls.find(call => call.method === "sendMessage" && String(call.payload.text || "").includes("هلا بيك"));
-    assert.ok(homeCall?.payload.reply_markup?.inline_keyboard?.flat().some(button => button.callback_data === "pdf:menu"),
-      "home keyboard must expose the PDF tools menu");
+    assert.ok(homeCall?.payload.reply_markup?.inline_keyboard?.flat().some(button =>
+      button.text === "منصة معالجة الملفات" && button.callback_data === "pdf:menu"
+    ), "home keyboard must expose the file processing platform entry");
+
+    const previousPanelId = Number(DB.database.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?").get("12345").message_id);
+    const beforeSecondStart = telegramCalls.length;
+    assert.deepEqual(await sendUpdate(message(99, "/start")), { ok: true });
+    const secondStartCalls = telegramCalls.slice(beforeSecondStart);
+    const homeSendIndex = secondStartCalls.findIndex(call => call.method === "sendMessage" && String(call.payload.text || "").includes("هلا بيك"));
+    const previousPanelDeleteIndex = secondStartCalls.findIndex(call => call.method === "deleteMessage" && Number(call.payload.message_id) === previousPanelId);
+    assert.ok(homeSendIndex >= 0 && previousPanelDeleteIndex > homeSendIndex,
+      "the refreshed home panel must be sent before the previous panel is deleted");
 
     assert.deepEqual(await sendUpdate(callback(2, "pdf:menu")), { ok: true });
     const pdfMenuCall = telegramCalls.filter(call => call.method === "editMessageText").at(-1);
