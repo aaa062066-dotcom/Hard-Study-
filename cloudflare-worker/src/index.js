@@ -1,7 +1,7 @@
 const TELEGRAM_API = "https://api.telegram.org";
 const CALCULATOR_URL = "https://hard-study-bot.aaa062066.workers.dev/calculator/";
 const BAGHDAD_OFFSET_MINUTES = 180;
-let commandMenuCleaned = false;
+let commandMenuConfigured = false;
 const replyKeyboardRemoved = new Set();
 
 function json(data, status = 200) {
@@ -107,26 +107,31 @@ async function movePanelToBottom(env, chatId, userId) {
     return false;
   }
 }
-async function clearBotCommandMenu(env, chatId = null) {
-  const scopes = chatId == null
-    ? [{}, { scope: { type: "all_private_chats" } }]
-    : [{ scope: { type: "chat", chat_id: chatId } }];
+async function configureBotCommandMenu(env) {
+  // Keep Telegram's native command-menu button available with /start as the
+  // permanent quick-entry command. Never delete commands or replace the menu
+  // button with a Web App / custom button from webhook message handling.
+  const commands = [{ command: "start", description: "بدء تشغيل البوت" }];
+  const scopes = [
+    {},
+    { scope: { type: "all_private_chats" } },
+    { scope: {}, language_code: "ar" },
+    { scope: { type: "all_private_chats" }, language_code: "ar" },
+    { scope: {}, language_code: "en" },
+    { scope: { type: "all_private_chats" }, language_code: "en" }
+  ];
   let allSucceeded = true;
-  for (const base of scopes) {
-    for (const language_code of [null, "ar", "en"]) {
-      try {
-        await telegram(env, "deleteMyCommands", language_code ? { ...base, language_code } : base);
-      } catch (error) {
-        allSucceeded = false;
-        console.error("Could not clear bot commands:", JSON.stringify({
-          message: error?.message || "Unknown error",
-          description: error?.telegram?.description || null
-        }));
-      }
+  for (const scope of scopes) {
+    try {
+      await telegram(env, "setMyCommands", { ...scope, commands });
+    } catch (error) {
+      allSucceeded = false;
+      console.error("Could not set the permanent /start command:", JSON.stringify({
+        message: error?.message || "Unknown error",
+        description: error?.telegram?.description || null
+      }));
     }
   }
-  // Telegram always displays a menu control in bot chats. Do not reset it to
-  // MenuButtonDefault here, because the default behavior opens the command list.
   return allSucceeded;
 }
 async function removeLegacyReplyKeyboard(env, chatId) {
@@ -529,10 +534,9 @@ async function handleMessage(env,message,requestUrl,ctx) {
   const chatId=message.chat.id,userId=message.from.id,text=message.text||"";
   await removeLegacyReplyKeyboard(env,chatId);
   await movePanelToBottom(env,chatId,userId);
-  if (!commandMenuCleaned) {
-    commandMenuCleaned = await clearBotCommandMenu(env);
+  if (!commandMenuConfigured) {
+    commandMenuConfigured = await configureBotCommandMenu(env);
   }
-  await clearBotCommandMenu(env,chatId);
   await rememberUser(env.DB,message.from);
   const parsed=commandOf(text);
   const currentState=await getState(env.DB,userId);
@@ -743,9 +747,8 @@ export default {
       if(!safeEqual(body?.key||"",env.WEBHOOK_SETUP_SECRET)) return json({ok:false,error:"رمز الإعداد غير صحيح"},403);
       try {
         const result=await telegram(env,"setWebhook",{url:new URL("/telegram/webhook",request.url).toString(),ip_address:"104.21.17.253",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"],drop_pending_updates:false});
-        const commandMenuCleared = await clearBotCommandMenu(env);
-        commandMenuCleaned = commandMenuCleared;
-        return json({ok:true,webhook_registered:result,command_menu_cleared:commandMenuCleared,message:commandMenuCleared ? "Webhook registered and command list cleared" : "Webhook registered, but one or more command scopes could not be cleared"});
+        const commandMenuConfigured = await configureBotCommandMenu(env);
+        return json({ok:true,webhook_registered:result,command_menu_configured:commandMenuConfigured,menu_button:"Telegram default command menu",start_command:"/start",message:commandMenuConfigured ? "Webhook registered and permanent /start command configured" : "Webhook registered, but one or more /start command scopes could not be configured"});
       } catch(error) {
         const telegramError = error?.telegram || null;
         console.error("Webhook setup failed:", JSON.stringify({
