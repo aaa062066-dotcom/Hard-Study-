@@ -341,14 +341,7 @@ body.choosing-tool .platform-tools{
 .platform-tool .pdf-word>.pdf-sticker{
  width:7px!important;height:9px!important;
 }
-.platform-tool[data-operation="text_to_file"]{
- border:2px solid #8eaddb!important;
- background:linear-gradient(145deg,#fff 0%,#f0f6ff 100%)!important;
-}
-.platform-tool[data-operation="text_to_file"]>small{
- color:#2457a6!important;
- font-weight:650!important;
-}
+/* All tools use the same neutral appearance; none is preselected. */
 @media(prefers-reduced-motion:reduce){
  html:has(body.choosing-tool){scroll-behavior:auto}
  .platform-tool{transition:none!important}
@@ -972,7 +965,12 @@ body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-f
   const nextOperation=el("output_file_type").value,currentText=getDocumentText();selectedOperation=nextOperation;status("جارٍ تغيير نوع الملف...");
   try{await api("start",{operation:nextOperation});const config=await api("config");options={...defaults,...config.options,heading_overrides:{...(config.options?.heading_overrides||{})},inline_styles:Array.isArray(config.options?.inline_styles)?config.options.inline_styles:[]};options.margin=options.margin_top??options.margin??2;for(const key of ["title_color","h1_color","h2_color","body_color"])if(!options[key])options[key]="#000000";setDocumentText(currentText||config.text||"");renderHeadingLines(config.headingLines||[]);showValues();await render();document.querySelector(".header-title").textContent=nextOperation==="text_to_pdf"?"من نص إلى <span class="pdf-word"><span>PDF</span></span>":"من نص إلى Word";}catch(error){status(error.message||"تعذر تغيير نوع الملف.");}
  });
- document.querySelectorAll(".platform-tool").forEach(button=>button.addEventListener("click",()=>openEditor(button.dataset.operation)));
+ document.querySelectorAll(".platform-tool").forEach(button=>{
+  button.addEventListener("click",event=>{
+   event.preventDefault();
+   openEditor(button.dataset.operation);
+  });
+ });
  el("back-to-tools").addEventListener("click",()=>{morphSwitch(()=>document.body.classList.add("choosing-tool"));document.querySelectorAll(".platform-tool").forEach(button=>button.disabled=false);el("save").hidden=false;el("save").disabled=false;});
  el("platform-reconnect").addEventListener("click",connect);
  el("reconnect").addEventListener("click",connect);
