@@ -114,8 +114,6 @@ async function ensureBotCommandMenu(env) {
   await telegram(env, "setMyCommands", { commands, scope: { type: "all_private_chats" } });
   await telegram(env, "setMyCommands", { commands, language_code: "ar" });
   await telegram(env, "setMyCommands", { commands, scope: { type: "all_private_chats" }, language_code: "ar" });
-  await telegram(env, "deleteMyCommands", { scope: { type: "all_group_chats" } });
-  await telegram(env, "deleteMyCommands", { scope: { type: "all_chat_administrators" } });
   await telegram(env, "setChatMenuButton", { menu_button: { type: "commands" } });
 }
 async function removeLegacyReplyKeyboard(env, chatId) {
