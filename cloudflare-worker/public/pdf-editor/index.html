@@ -642,7 +642,19 @@ body.morph-fallback .platform-screen,body.morph-fallback .workspace,body.morph-f
   return number===requestNo;
  }
  async function render(){
-  if(!initData){status("بيانات جلسة Telegram غير متاحة. افتح المحرر من زر البوت.");return false}
+  if(!initData){
+   const preview=el("preview");preview.replaceChildren();
+   if(!getDocumentText().trim()){
+    preview.innerHTML='<div class="note">اكتب النص هنا لتظهر معاينة مباشرة للصفحة.</div>';
+   }else{
+    const page=document.createElement("div");page.className="pdf-page";
+    const content=document.createElement("div");
+    content.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;padding:28px 22px;text-align:"+((options.alignment==="center"||options.alignment==="right"||options.alignment==="left")?options.alignment:"right")+";font-family:"+((options.font_name||"Arial").replace(/[^a-zA-Z0-9 ,_-]/g,""))+";font-size:"+Math.max(8,Number(options.font_size)||12)+"pt;line-height:"+Math.max(1,Number(options.line_spacing)||1.15)+";color:"+(options.body_color||"#000000");
+    content.textContent=getDocumentText();page.appendChild(content);preview.appendChild(page);
+   }
+   status("المحرر جاهز. المعاينة المحلية مباشرة، والاتصال مطلوب فقط لاعتماد الملف النهائي.");
+   return true;
+  }
   if(!getDocumentText().trim()){
    el("preview").innerHTML='<div class="note">اكتب النص في مساحة التحرير لتظهر المعاينة هنا.</div>';
    status("المحرر جاهز. اكتب النص للبدء.");
