@@ -866,7 +866,7 @@ export default {
         const required=['hs_users','hs_tasks','hs_processed_updates','hs_user_states','hs_task_reminder_settings','hs_task_reminder_queue','hs_user_panels'];
         const missing=required.filter(name=>!present.has(name));
         if(missing.length) return json({service:"Hard Study",status:"degraded",database:"connected",schema:"incomplete",missing_tables:missing},503);
-        return json({service:"Hard Study",status:"online",database:"connected",schema:"ready"});
+        return json({service:"Hard Study",status:"online",database:"connected",schema:"ready",uase_bridge_configured:Boolean(String(env.UASE_BRIDGE_SECRET||"").trim())});
       } catch(error) {
         console.error("Database health check failed:",error?.message||"Unknown error");
         return json({service:"Hard Study",status:"degraded",database:"unavailable"},503);
