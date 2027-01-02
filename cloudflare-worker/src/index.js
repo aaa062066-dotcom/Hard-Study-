@@ -3,6 +3,7 @@ const CALCULATOR_URL = "https://hard-study-bot.aaa062066.workers.dev/calculator/
 const PLATFORM_URL = "https://aaa062066-dotcom-production.up.railway.app";
 const BAGHDAD_OFFSET_MINUTES = 180;
 let commandMenuCleaned = false;
+let commandMenuSetupPromise = null;
 const replyKeyboardRemoved = new Set();
 
 function json(data, status = 200) {
@@ -137,6 +138,42 @@ async function configureStartMenu(env) {
   }
   return commandsSet && menuSet;
 }
+function deferWebhookTask(ctx, task, label) {
+  const pending = Promise.resolve(task).catch(error => {
+    console.error(label, error?.message || "Unknown error");
+  });
+  if (typeof ctx?.waitUntil === "function") ctx.waitUntil(pending);
+  else void pending;
+}
+function configureStartMenuInBackground(env, ctx) {
+  if (commandMenuCleaned) return;
+  if (!commandMenuSetupPromise) {
+    commandMenuSetupPromise = configureStartMenu(env)
+      .then(ok => { commandMenuCleaned = ok; return ok; })
+      .finally(() => { commandMenuSetupPromise = null; });
+  }
+  deferWebhookTask(ctx, commandMenuSetupPromise, "Could not configure Telegram command menu:");
+}
+async function showHomePanelFast(env,chatId,userId,messageUser,workerOrigin,ctx) {
+  const [previousPanel] = await Promise.all([
+    env.DB.prepare("SELECT message_id FROM hs_user_panels WHERE telegram_user_id=?").bind(String(userId)).first(),
+    rememberUser(env.DB,messageUser),
+    setState(env.DB,userId,"")
+  ]);
+  const result = await sendMessage(env,chatId,homeText(),homeKeyboard(env,workerOrigin));
+  if (result?.message_id) {
+    await env.DB.prepare(`INSERT INTO hs_user_panels(telegram_user_id,chat_id,message_id,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP)
+      ON CONFLICT(telegram_user_id) DO UPDATE SET chat_id=excluded.chat_id,message_id=excluded.message_id,updated_at=CURRENT_TIMESTAMP`)
+      .bind(String(userId),String(chatId),result.message_id).run();
+  }
+  if (previousPanel?.message_id && Number(previousPanel.message_id) !== Number(result?.message_id)) {
+    deferWebhookTask(ctx,
+      telegram(env,"deleteMessage",{chat_id:chatId,message_id:Number(previousPanel.message_id)}),
+      "Could not remove previous home panel:"
+    );
+  }
+  return result;
+}
 async function removeLegacyReplyKeyboard(env, chatId) {
   const key = String(chatId);
   if (replyKeyboardRemoved.has(key)) return;
@@ -181,7 +218,7 @@ function homeKeyboard(env, workerOrigin) {
   const calculatorUrl = `${workerOrigin}/calculator/`;
   return { inline_keyboard: [
     [{ text: "📝 قائمة المهام", callback_data: "nav:tasks" }, { text: "🧮 الحاسبة العلمية", web_app: { url: calculatorUrl } }],
-    [{ text: "📄 أدوات PDF📑", callback_data: "pdf:menu" }],
+    [{ text: "منصة معالجة الملفات", callback_data: "pdf:menu" }],
     [{ text: "منصة UASE التعليمية ✈️", web_app: { url: PLATFORM_URL } }]
   ] };
 }
@@ -935,13 +972,19 @@ async function handleMessage(env,message,requestUrl,ctx) {
   if(!message?.chat?.id||!message?.from?.id) return;
   const workerOrigin=new URL(requestUrl).origin;
   const chatId=message.chat.id,userId=message.from.id,text=message.text||"";
+  const parsed=commandOf(text);
+  if(parsed && (parsed.command==="start" || parsed.command==="menu")) {
+    deferWebhookTask(ctx,removeLegacyReplyKeyboard(env,chatId),"Could not remove legacy reply keyboard:");
+    configureStartMenuInBackground(env,ctx);
+    await showHomePanelFast(env,chatId,userId,message.from,workerOrigin,ctx);
+    return;
+  }
   await removeLegacyReplyKeyboard(env,chatId);
   await movePanelToBottom(env,chatId,userId);
   if (!commandMenuCleaned) {
     commandMenuCleaned = await configureStartMenu(env);
   }
   await rememberUser(env.DB,message.from);
-  const parsed=commandOf(text);
   const currentState=await getState(env.DB,userId);
   if (!parsed && currentState === "pdf:split_range") {
     const rangeParts = normalizeDigits(text).trim().split(/[-–]/).map(value => Number(value.trim()));
