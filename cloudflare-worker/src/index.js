@@ -113,11 +113,9 @@ async function ensureBotCommandMenu(env) {
   await telegram(env, "setMyCommands", { commands });
   await telegram(env, "setMyCommands", { commands, scope: { type: "all_private_chats" } });
   await telegram(env, "setMyCommands", { commands, language_code: "ar" });
-  await telegram(env, "setMyCommands", {
-    commands,
-    scope: { type: "all_private_chats" },
-    language_code: "ar"
-  });
+  await telegram(env, "setMyCommands", { commands, scope: { type: "all_private_chats" }, language_code: "ar" });
+  await telegram(env, "deleteMyCommands", { scope: { type: "all_group_chats" } });
+  await telegram(env, "deleteMyCommands", { scope: { type: "all_chat_administrators" } });
   await telegram(env, "setChatMenuButton", { menu_button: { type: "commands" } });
 }
 async function removeLegacyReplyKeyboard(env, chatId) {
@@ -593,19 +591,6 @@ async function receiveUaseUpload(env,message,token) {
     const detail=typeof result.detail==="string"?result.detail:"تعذر حفظ الملف في منصة UASE.";
     throw new Error(detail);
   }
-  const finishForm=new FormData();
-  finishForm.append("token",token);
-  finishForm.append("admin_id",String(message.from.id));
-  try {
-    const finish=await fetch(base+"/api/telegram-upload/finish",{
-      method:"POST",
-      headers:{"X-UASE-Bridge-Secret":bridgeSecret},
-      body:finishForm
-    });
-    if(!finish.ok) console.error("UASE upload saved, but session finalization failed:",finish.status);
-  } catch(error) {
-    console.error("UASE upload saved, but session finalization failed:",error?.message||"Unknown error");
-  }
   return {filename,size:bytes.byteLength};
 }
 
@@ -622,8 +607,8 @@ async function handleMessage(env,message,requestUrl,ctx) {
       return;
     }
     await rememberUser(env.DB,message.from);
-    await setState(env.DB,userId,"uaseupload:"+token);
-    await showPanel(env,chatId,userId,"📨 استقبال ملف لمنصة UASE\n\nأرسل الملف أو الصورة الآن كمستند أو صورة. سيتم حفظه مباشرةً في المادة والقسم اللذين اخترتهما في المنصة.\n\nالحد الأقصى عبر تيليجرام 20 MB.\nللإلغاء أرسل /cancel.");
+    await setState(env.DB,userId,"uaseupload:"+token+":0");
+    await showPanel(env,chatId,userId,"📨 جلسة رفع متعددة الملفات إلى منصة UASE\n\nأرسل الملفات واحداً تلو الآخر. انتظر تأكيد استلام كل ملف قبل إرسال التالي حتى يُحفظ ترتيبها كما أرسلتها.\n\nبعد الانتهاء اضغط زر «إنهاء الرفع».\nالحد الأقصى لكل ملف 20 MB.\nللإلغاء أرسل /cancel.");
     return;
   }
   if(parsed && (parsed.command==="start" || parsed.command==="menu")) {
@@ -636,14 +621,17 @@ async function handleMessage(env,message,requestUrl,ctx) {
   await movePanelToBottom(env,chatId,userId);
   await rememberUser(env.DB,message.from);
   const activeState=await getState(env.DB,userId);
-  if(!parsed && activeState.startsWith("uaseupload:")) {
-    const token=activeState.slice("uaseupload:".length);
+  const uploadState=activeState.match(/^uaseupload:([^:]+):(\d+)$/);
+  if(!parsed && uploadState) {
+    const token=uploadState[1];
+    const uploadedCount=Number(uploadState[2]||0);
     try {
       const uploaded=await receiveUaseUpload(env,message,token);
-      await setState(env.DB,userId,"");
-      await showPanel(env,chatId,userId,"✅ تم رفع الملف إلى منصة UASE بنجاح.\n\n📄 "+uploaded.filename+"\n📦 "+(uploaded.size/1024/1024).toFixed(2)+" MB\n\nارجع إلى المنصة وحدّث قائمة الملفات.",{inline_keyboard:homeButton()});
+      const nextCount=uploadedCount+1;
+      await setState(env.DB,userId,"uaseupload:"+token+":"+nextCount);
+      await showPanel(env,chatId,userId,"✅ تم استلام الملف رقم "+nextCount+" وحفظه في المنصة.\n\n📄 "+uploaded.filename+"\n📦 "+(uploaded.size/1024/1024).toFixed(2)+" MB\n\nأرسل الملف التالي بعد هذا التأكيد، أو اضغط «إنهاء الرفع» عند الانتهاء.",{inline_keyboard:[[{text:"🏁 إنهاء الرفع ("+nextCount+" ملفات)",callback_data:"uaseupload:finish"}],[{text:"✖️ إلغاء الجلسة",callback_data:"uaseupload:cancel"}]]});
     } catch(error) {
-      await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذر رفع الملف.")+"\n\nأعد إرسال الملف للمحاولة مرة أخرى، أو أرسل /cancel للإلغاء.");
+      await showPanel(env,chatId,userId,"⚠️ "+(error?.message||"تعذر رفع الملف.")+"\n\nلم تُغلق الجلسة. أعد إرسال الملف للمحاولة مرة أخرى، أو أرسل /cancel للإلغاء.");
     }
     return;
   }
@@ -670,7 +658,7 @@ async function handleMessage(env,message,requestUrl,ctx) {
       } else await promptState(env,chatId,userId,"awaiting_task_title","➕ أرسل تفاصيل المهمة.\n\nمثال:\nفاينل ديناميك الطيران / 2027-01-07 / 5\n\nالتاريخ اختياري، والأهمية من 1 إلى 5. إذا لم تحدد الأهمية فستكون ⚪ بلا أهمية.");
       break;
     case "cancel":
-      await setState(env.DB,userId,""); await showPanel(env,chatId,userId,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); break;
+      await setState(env.DB,userId,""); await showPanel(env,chatId,userId,activeState.startsWith("uaseupload:")?"تم إلغاء جلسة رفع الملفات. الملفات التي تم حفظها قبل الإلغاء تبقى في المنصة.":"تم إلغاء العملية.",{inline_keyboard:homeButton()}); break;
     case "tasks": await taskScreen(env,chatId,userId,{category:"open"}); break;
     case "completed": await taskScreen(env,chatId,userId,{category:"done"}); break;
     case "search":
@@ -699,6 +687,44 @@ async function handleCallback(env,callback,requestUrl,ctx) {
   const workerOrigin=new URL(requestUrl).origin;
   const chatId=callback.message.chat.id,userId=callback.from.id,data=callback.data||"",mid=callback.message.message_id;
   await answerCallback(env,callback.id);
+  if(data==="uaseupload:cancel") {
+    const state=await getState(env.DB,userId);
+    if(state.startsWith("uaseupload:")) await setState(env.DB,userId,"");
+    await editMessage(env,chatId,mid,"تم إلغاء جلسة الرفع. الملفات التي وصلت إلى المنصة قبل الإلغاء تبقى محفوظة.",{inline_keyboard:homeButton()});
+    return;
+  }
+  if(data==="uaseupload:finish") {
+    const state=await getState(env.DB,userId);
+    const match=state.match(/^uaseupload:([^:]+):(\d+)$/);
+    if(!match) {
+      await editMessage(env,chatId,mid,"لا توجد جلسة رفع نشطة.",{inline_keyboard:homeButton()});
+      return;
+    }
+    const token=match[1],count=Number(match[2]||0);
+    if(count<1) {
+      await editMessage(env,chatId,mid,"أرسل ملفاً واحداً على الأقل قبل إنهاء الجلسة.");
+      return;
+    }
+    const base=String(env.UASE_PLATFORM_URL||"https://aaa062066-dotcom-production.up.railway.app").replace(/\/+$/,"");
+    const bridgeSecret=String(env.UASE_BRIDGE_SECRET||"").trim();
+    if(!bridgeSecret) {
+      await editMessage(env,chatId,mid,"⚠️ خدمة رفع UASE غير مهيأة في البوت.");
+      return;
+    }
+    const form=new FormData();
+    form.append("token",token);
+    form.append("admin_id",String(userId));
+    try {
+      const response=await fetch(base+"/api/telegram-upload/finish",{method:"POST",headers:{"X-UASE-Bridge-Secret":bridgeSecret},body:form});
+      let result={}; try { result=await response.json(); } catch {}
+      if(!response.ok||!result.ok) throw new Error(typeof result.detail==="string"?result.detail:"تعذر إنهاء جلسة الرفع.");
+      await setState(env.DB,userId,"");
+      await editMessage(env,chatId,mid,"🏁 انتهت جلسة الرفع بنجاح.\n\n📁 عدد الملفات المحفوظة: "+count+"\nتم الحفاظ على ترتيب إرسالها في منصة UASE.",{inline_keyboard:homeButton()});
+    } catch(error) {
+      await editMessage(env,chatId,mid,"⚠️ "+(error?.message||"تعذر إنهاء جلسة الرفع.")+"\n\nيمكنك إعادة المحاولة من الزر نفسه.");
+    }
+    return;
+  }
   if(data==="nav:home") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,homeText(),homeKeyboard(env,workerOrigin)); return; }
   if(data==="nav:tasks"||data==="task:filter:open") { await setState(env.DB,userId,""); await taskScreen(env,chatId,userId,{category:"open"},mid); return; }
   if(data==="task:cancel") { await setState(env.DB,userId,""); await editMessage(env,chatId,mid,"تم إلغاء العملية.",{inline_keyboard:homeButton()}); return; }
